@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode } from "react";
+import { useCallback, useRef, type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from "react";
 import clsx from "clsx";
 import { Coins as CoinsIcon, Star } from "lucide-react";
 import { sfx } from "../audio/sfx";
@@ -8,6 +8,19 @@ import type { Avatar } from "../types";
 import { Icon } from "./icons";
 
 export const cx = clsx;
+
+/** A short shake of an element (a wrong key, a hit taken) without drawing it again. */
+export function useShake<T extends HTMLElement>(): [RefObject<T | null>, () => void] {
+  const ref = useRef<T>(null);
+  const shake = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.classList.remove("tq-shake");
+    void el.offsetWidth;
+    el.classList.add("tq-shake");
+  }, []);
+  return [ref, shake];
+}
 
 export function Panel({ className, lit, flat, children, ...rest }: HTMLAttributes<HTMLDivElement> & { lit?: boolean; flat?: boolean }) {
   return (

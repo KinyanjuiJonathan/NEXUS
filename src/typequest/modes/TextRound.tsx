@@ -13,7 +13,7 @@ import { Keyboard, type KeyboardHandle } from "../ui/Keyboard";
 import { PauseMenu } from "../ui/PauseMenu";
 import { TypingLane, type LaneHandle } from "../ui/TypingLane";
 import { ZenBackdrop } from "../ui/ZenBackdrop";
-import { Bar, Chip, Panel, cx } from "../ui/kit";
+import { Bar, Chip, Panel, cx, useShake } from "../ui/kit";
 import type { TextOutcome, TextPlan, TextSave } from "./text";
 import { useRound } from "./useRound";
 
@@ -58,7 +58,7 @@ export function TextRound({ plan, spec, save, onDone, onSave, onQuit, onRestart 
   const [view, setView] = useState({ hp: boss.current.hp, hearts: boss.current.hearts, charge: 0, trace: trace.current, errors: collector.errors, progress: engine.progress });
   const [kbUp, setKbUp] = useState(plan.guide === "full" || plan.guide === "plain");
   const [flash, setFlash] = useState(0);
-  const [shake, setShake] = useState(0);
+  const [stage, shake] = useShake<HTMLDivElement>();
   const kbTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTick = useRef(0);
   const lastSave = useRef(0);
@@ -125,7 +125,7 @@ export function TextRound({ plan, spec, save, onDone, onSave, onQuit, onRestart 
         sfx.error();
         lane.current?.miss();
         kb.current?.wrong(out.typed);
-        setShake((n) => n + 1);
+        shake();
         if (plan.guide === "errors") {
           setKbUp(true);
           if (kbTimer.current) clearTimeout(kbTimer.current);
@@ -169,7 +169,7 @@ export function TextRound({ plan, spec, save, onDone, onSave, onQuit, onRestart 
           b.charge = 0;
           b.hearts -= 1;
           sfx.hurt();
-          setShake((n) => n + 1);
+          shake();
           if (b.hearts <= 0) return finish(true, "hearts");
         }
       }
@@ -286,7 +286,7 @@ export function TextRound({ plan, spec, save, onDone, onSave, onQuit, onRestart 
       <div className="relative flex-1 min-h-0 flex flex-col items-center justify-center gap-5 px-6 py-4">
         {!zen && <Hud collector={collector} active={round.phase === "playing"} className={cx(ready && "opacity-40")} />}
 
-        <div key={`s${shake}`} className={cx("w-full max-w-[980px]", shake > 0 && "tq-shake")}>
+        <div ref={stage} className="w-full max-w-[980px]">
           {terminal ? (
             <div className="rounded-2xl overflow-hidden" style={{ border: "1px solid color-mix(in oklab, #4ade80 35%, transparent)", background: "color-mix(in oklab, #020a06 88%, transparent)", boxShadow: "0 0 50px -20px #4ade80" }}>
               <div className="flex items-center gap-2 h-8 px-3" style={{ borderBottom: "1px solid color-mix(in oklab, #4ade80 22%, transparent)" }}>

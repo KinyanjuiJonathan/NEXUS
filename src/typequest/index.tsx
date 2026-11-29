@@ -30,6 +30,9 @@ import { closeWindow, Shell } from "./ui/Shell";
 
 let started = false;
 
+// the browser preview and the automated play-throughs drive the game through this
+if (import.meta.env.DEV) (window as unknown as { __tq?: typeof game }).__tq = game;
+
 function Welcome() {
   const [name, setName] = useState("");
   const begin = (trial: boolean) => {
