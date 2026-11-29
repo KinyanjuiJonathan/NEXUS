@@ -135,7 +135,7 @@ impl Stream {
 pub fn http_error(status: u16, body: &str) -> String {
     let detail = serde_json::from_str::<Value>(body).ok().and_then(|v| error_message(&v));
     let what = match status {
-        401 => "OpenAI did not accept the API key. Check it in the linked chat settings.".to_string(),
+        401 => "OpenAI did not accept the API key. Change it with the API key button.".to_string(),
         403 => "This API key is not allowed to use that model or this feature.".to_string(),
         404 => "OpenAI could not find that model, or the conversation it was continuing.".to_string(),
         429 => "OpenAI is limiting requests from this key: too many at once, or the account is out of credit.".to_string(),

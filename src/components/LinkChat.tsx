@@ -52,7 +52,7 @@ export async function sendPadToChat(): Promise<void> {
   await s.send(text);
 }
 
-function KeySetup({ compact }: { compact?: boolean }) {
+function KeySetup({ compact, onSaved }: { compact?: boolean; onSaved?: () => void }) {
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +61,10 @@ function KeySetup({ compact }: { compact?: boolean }) {
     const why = await linkChat().setKey(key);
     setBusy(false);
     setError(why);
-    if (!why) setKey("");
+    if (!why) {
+      setKey("");
+      onSaved?.();
+    }
   };
   return (
     <form
@@ -86,15 +89,64 @@ function KeySetup({ compact }: { compact?: boolean }) {
   );
 }
 
+/**
+ * The OpenAI API key: whether one is saved, and the way to change or remove it.
+ * Shown in the linked chat's key dialog and in Settings.
+ */
+export function ApiKeyManager() {
+  const { hasKey, modelsError, models } = useLinkChat((s) => ({ hasKey: s.hasKey, modelsError: s.modelsError, models: s.models }));
+  const [changing, setChanging] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    if (!linkChat().ready) void linkChat().load();
+  }, []);
+  const remove = async () => {
+    const ok = await confirm({ title: "Remove the OpenAI API key?", body: "Linked chats stop working until a key is added again. Your chats and their history stay.", confirmLabel: "Remove", danger: true });
+    if (!ok) return;
+    await linkChat().clearKey();
+    setChanging(false);
+    setDone(false);
+  };
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <KeyRound size={15} className={hasKey ? "text-success" : "text-muted"} />
+        <span className="min-w-0 flex-1">
+          {hasKey ? <>An OpenAI API key is saved in the Windows Credential Manager.</> : <>No OpenAI API key is saved yet.</>}
+          {hasKey && (modelsError ? <span className="block text-xs text-danger">{modelsError}</span> : models.length ? <span className="block text-xs text-muted">It works: {models.length} chat model{models.length === 1 ? "" : "s"} available.</span> : null)}
+          {done && <span className="block text-xs text-success">The new key is saved and in use.</span>}
+        </span>
+        {hasKey && !changing && <Button size="sm" variant="primary" icon={<KeyRound size={13} />} onClick={() => { setChanging(true); setDone(false); }}>Change key</Button>}
+        {hasKey && changing && <Button size="sm" variant="ghost" onClick={() => setChanging(false)}>Cancel</Button>}
+        {hasKey && <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} className="hover:!text-danger" onClick={() => void remove()}>Remove</Button>}
+      </div>
+      {(!hasKey || changing) && (
+        <>
+          {changing && <p className="text-xs text-fg-2">Paste the new key. It replaces the old one for every linked chat; the chats and their history stay.</p>}
+          <KeySetup compact onSaved={() => { setChanging(false); setDone(true); }} />
+          <p className="text-[11px] text-muted">Get a key at platform.openai.com → API keys. It is kept in the Windows Credential Manager, never in NEXUS's files. Use of the API is billed by OpenAI, separately from a ChatGPT subscription.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function KeyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Modal open={open} onClose={onClose} title="OpenAI API key" icon={<KeyRound size={18} className="text-accent" />} width={520} footer={<Button variant="ghost" className="ml-auto" onClick={onClose}>Close</Button>}>
+      <ApiKeyManager />
+    </Modal>
+  );
+}
+
 /** Create or change a linked chat. */
 function ChatDialog({ open, chat, onClose }: { open: boolean; chat: LinkChat | null; onClose: () => void }) {
-  const { models, suggested, modelsError, hasKey } = useLinkChat((s) => ({ models: s.models, suggested: s.suggested, modelsError: s.modelsError, hasKey: s.hasKey }));
+  const { models, suggested, modelsError } = useLinkChat((s) => ({ models: s.models, suggested: s.suggested, modelsError: s.modelsError }));
   const [name, setName] = useState("");
   const [model, setModel] = useState("");
   const [instructions, setInstructions] = useState("");
   const [sendCaptures, setSendCaptures] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [changeKey, setChangeKey] = useState(false);
   useEffect(() => {
     if (!open) return;
     setName(chat?.name ?? "");
@@ -102,7 +154,6 @@ function ChatDialog({ open, chat, onClose }: { open: boolean; chat: LinkChat | n
     setInstructions(chat?.instructions ?? "");
     setSendCaptures(chat?.sendCaptures ?? false);
     setError(null);
-    setChangeKey(false);
   }, [open, chat]); // eslint-disable-line react-hooks/exhaustive-deps
   const options = [...new Set([model, ...models].filter(Boolean))];
   const save = async () => {
@@ -151,13 +202,8 @@ function ChatDialog({ open, chat, onClose }: { open: boolean; chat: LinkChat | n
         <Toggle checked={sendCaptures} onChange={setSendCaptures} label="Send each reading-region capture to this chat" description="A right-click in the reading region captures the text and sends what is new to this chat straight away; the reply can be copied from the region's bar. Turning this on is your agreement to send to this chat." />
         {chat && (chat.model !== model || chat.instructions !== instructions) && <p className="text-[11px] text-warning">With a new model or new instructions, the next message starts the conversation at OpenAI afresh, with the history kept in NEXUS.</p>}
         {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-        <div className="border-t border-line pt-3 flex flex-col gap-2">
-          <div className="flex items-center gap-2 text-xs text-fg-2">
-            <KeyRound size={13} className="text-accent" /> OpenAI API key: {hasKey ? "saved in the Windows Credential Manager" : "not set"}
-            {hasKey && !changeKey && <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setChangeKey(true)}>Replace</Button>}
-            {hasKey && <Button size="sm" variant="ghost" className={cx(changeKey && "ml-auto", "hover:!text-danger")} onClick={() => void linkChat().clearKey()}>Remove</Button>}
-          </div>
-          {(!hasKey || changeKey) && <KeySetup compact />}
+        <div className="border-t border-line pt-3">
+          <ApiKeyManager />
         </div>
       </div>
     </Modal>
@@ -187,6 +233,8 @@ export function LinkChatPanel() {
   const s = useLinkChat((st) => ({ ready: st.ready, hasKey: st.hasKey, chats: st.chats, currentId: st.currentId, sending: st.sending, error: st.error, note: st.note, messages: st.messages }));
   const typing = useTyper((t) => isBusy(t.status) || t.starting);
   const [dialog, setDialog] = useState<"new" | "edit" | null>(null);
+  const [keyOpen, setKeyOpen] = useState(false);
+  const keyRejected = useLinkChat((st) => !!st.modelsError && /API key/i.test(st.modelsError));
   const [showHistory, setShowHistory] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -247,6 +295,7 @@ export function LinkChatPanel() {
           </>
         )}
         {s.hasKey && <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setDialog("new")} disabled={sending}>New chat</Button>}
+        {s.hasKey && <Button size="sm" variant="ghost" icon={<KeyRound size={14} />} onClick={() => setKeyOpen(true)} disabled={sending} title="Change or remove the OpenAI API key">API key</Button>}
         {s.hasKey && chat && (
           <span className="ml-auto flex items-center gap-2">
             {sending ? (
@@ -258,6 +307,12 @@ export function LinkChatPanel() {
         )}
       </div>
 
+      {s.hasKey && (keyRejected || (s.error && /API key/i.test(s.error))) && (
+        <div role="alert" className="rounded-lg border border-[color-mix(in_oklab,var(--danger)_45%,transparent)] bg-[color-mix(in_oklab,var(--danger)_8%,transparent)] px-3 py-2 text-xs text-danger flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-[200px]">OpenAI did not accept the saved API key.</span>
+          <Button size="sm" variant="soft" icon={<KeyRound size={13} />} onClick={() => setKeyOpen(true)}>Change key</Button>
+        </div>
+      )}
       {!s.ready ? null : !s.hasKey ? (
         <KeySetup />
       ) : !chat ? (
@@ -317,6 +372,7 @@ export function LinkChatPanel() {
         </>
       )}
       <ChatDialog open={!!dialog} chat={dialog === "edit" ? chat : null} onClose={() => setDialog(null)} />
+      <KeyDialog open={keyOpen} onClose={() => setKeyOpen(false)} />
     </section>
   );
 }

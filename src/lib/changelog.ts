@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.33",
+    date: "2026-11-29",
+    title: "Linked chats: change the API key easily",
+    changes: [
+      "An API key button in the Linked chat panel opens the key: change it or remove it.",
+      "The same controls are in Settings → Linked chats (OpenAI).",
+      "When OpenAI rejects the saved key, the panel says so with a Change key button.",
+    ],
+  },
+  {
     version: "1.1.32",
     date: "2026-11-29",
     title: "Linked chats: send text or screen captures to GPT",

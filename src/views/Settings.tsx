@@ -20,6 +20,8 @@ import { AMBIENT_PAGES } from "@/lib/ambient";
 import { UpdatesAndFeedback } from "@/components/Updates";
 import { ReminderPicker } from "@/components/ReminderPicker";
 import { confirm } from "@/components/Confirm";
+import { ApiKeyManager } from "@/components/LinkChat";
+import { KeyRound } from "lucide-react";
 
 function Section({ id, title, icon, children }: { id: string; title: string; icon: ReactNode; children: ReactNode }) {
   return (
@@ -483,6 +485,11 @@ export default function SettingsView() {
           <Field label="Language"><Select value={settings.voiceLanguage} onChange={(e) => set("voiceLanguage", e.target.value)}>{["en-US", "en-GB", "en-KE", "sw-KE"].map((l) => <option key={l}>{l}</option>)}</Select></Field>
         </div>
         <p className="text-[11px] text-muted">The microphone is used only while you hold a listening session (one command). NEXUS never records continuously. Status: {voiceSupported(settings.voiceEngine) ? "available" : "unavailable — type commands instead"}.</p>
+      </Section>
+
+      <Section id="linkchat" title="Linked chats (OpenAI)" icon={<KeyRound size={16} />}>
+        <p className="text-xs text-muted">The key the Auto Typer's linked chats use to send text to GPT. Changing it here changes it for every linked chat.</p>
+        <ApiKeyManager />
       </Section>
 
       <Section id="ai" title="AI assistant (optional)" icon={<Brain size={16} />}>

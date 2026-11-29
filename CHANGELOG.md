@@ -2,6 +2,14 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.33 (29 November 2026)
+
+**Linked chats: change the API key easily**
+- **API key button.** The Linked chat panel under the Auto Typer's text box now has an **API key** button next to **New chat**. It shows whether a key is saved and whether it works (how many chat models it can use, or why OpenAI refused it), with **Change key** and **Remove**. Before, changing the key was hidden at the bottom of a chat's settings.
+- **In Settings too.** Settings → **Linked chats (OpenAI)** has the same controls.
+- **When the key stops working.** If OpenAI does not accept the saved key, a red notice in the panel says so, with a **Change key** button.
+- Changing the key applies to every linked chat; the chats and their history stay.
+
 ## v1.1.32 (29 November 2026)
 
 **Linked chats: send text or screen captures to GPT**
