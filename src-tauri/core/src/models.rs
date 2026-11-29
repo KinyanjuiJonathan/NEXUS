@@ -196,4 +196,7 @@ pub struct ExportBundle {
     pub data: Snapshot,
     #[serde(default)]
     pub reminders: Vec<Reminder>,
+    /// TypeQuest (the typing game). Missing in exports made before it existed, and while it has never been played.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typequest: Option<crate::typequest::TqBundle>,
 }

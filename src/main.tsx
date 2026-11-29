@@ -8,10 +8,11 @@ const App = lazy(() => import("./App"));
 const OverlayApp = lazy(() => import("./overlay/OverlayApp"));
 const RegionPicker = lazy(() => import("./region/RegionPicker"));
 const RegionFrame = lazy(() => import("./region/RegionFrame"));
+const TypeQuestApp = lazy(() => import("./typequest"));
 
-async function detectWindow(): Promise<"main" | "overlay" | "region" | "frame"> {
+async function detectWindow(): Promise<"main" | "overlay" | "region" | "frame" | "typequest"> {
   // one picker window per monitor: region-0, region-1, …
-  const named = (label: string | null) => (label === "overlay" ? "overlay" : label === "frame" ? "frame" : label?.startsWith("region") ? "region" : "main");
+  const named = (label: string | null) => (label === "overlay" ? "overlay" : label === "frame" ? "frame" : label === "typequest" ? "typequest" : label?.startsWith("region") ? "region" : "main");
   if (isTauri()) {
     const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     return named(getCurrentWebviewWindow().label);
@@ -39,6 +40,18 @@ async function boot() {
       <Suspense fallback={null}>
         <RegionPicker />
       </Suspense>,
+    );
+    return;
+  }
+  if (kind === "typequest") {
+    // The typing game keeps its own state and talks to the database through its own commands:
+    // it never loads the NEXUS store, so nothing it does can touch tasks, timers or settings.
+    createRoot(document.getElementById("root")!).render(
+      <StrictMode>
+        <Suspense fallback={null}>
+          <TypeQuestApp />
+        </Suspense>
+      </StrictMode>,
     );
     return;
   }

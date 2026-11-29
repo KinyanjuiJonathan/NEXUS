@@ -93,6 +93,7 @@ export function backupKind(name: string): string {
   if (name.startsWith("nexus-pre-v")) return "Before an update";
   if (name.startsWith("nexus-before-restore-")) return "Before a restore";
   if (name.startsWith("nexus-before-import-")) return "Before an import";
+  if (name.startsWith("nexus-before-typequest-")) return "Before TypeQuest progress was replaced";
   if (name.startsWith("nexus-set-aside-")) return "Set aside during recovery";
   return "Backup";
 }

@@ -420,6 +420,83 @@ describe("work clock with idle auto-pause", () => {
   });
 });
 
+describe("time in the typing game is a break", () => {
+  const setup = async (shared?: KV) => {
+    const store = makeStore(shared);
+    await store.getState().init();
+    const { activeSession, openPause, workedBetween } = await import("@/lib/work");
+    return { store, pause: () => openPause(activeSession(store.getState().workSessions)), worked: () => workedBetween(store.getState().workSessions, 0, clock + 1, clock) };
+  };
+
+  it("pauses a running work clock while the game is in front and resumes it afterwards", async () => {
+    const { store, pause, worked } = await setup();
+    await store.getState().handleActivity({ kind: "back", at: clock });
+    clock += 10 * MIN;
+    await store.getState().setGameInFront(true);
+    expect(pause()?.by).toBe("typequest");
+    clock += 5 * MIN;
+    await store.getState().setGameInFront(false);
+    expect(pause()).toBeNull();
+    clock += 10 * MIN;
+    // twenty minutes of work, five in the game
+    expect(Math.round(worked() / MIN)).toBe(20);
+  });
+
+  it("leaves a pause alone that the user made", async () => {
+    const { store, pause } = await setup();
+    await store.getState().handleActivity({ kind: "back", at: clock });
+    clock += MIN;
+    await store.getState().pauseWork();
+    await store.getState().setGameInFront(true);
+    expect(pause()).not.toBeNull();
+    expect(pause()?.by).toBeUndefined();
+    clock += MIN;
+    await store.getState().setGameInFront(false);
+    expect(pause()).not.toBeNull();
+  });
+
+  it("does nothing when nobody is clocked in", async () => {
+    const { store } = await setup();
+    await store.getState().setGameInFront(true);
+    expect(store.getState().workSessions).toHaveLength(0);
+    await store.getState().setGameInFront(false);
+    expect(store.getState().workSessions).toHaveLength(0);
+  });
+
+  it("does not count typing in the game as work, even when the clock starts by itself", async () => {
+    const { store, pause, worked } = await setup();
+    await store.getState().setGameInFront(true);
+    // keys pressed in the game are activity like any other: the automatic clock starts, and is paused at once
+    await store.getState().handleActivity({ kind: "back", at: clock });
+    expect(pause()?.by).toBe("typequest");
+    clock += 8 * MIN;
+    expect(worked()).toBeLessThan(1000);
+    await store.getState().setGameInFront(false);
+    expect(pause()).toBeNull();
+    clock += 2 * MIN;
+    expect(Math.round(worked() / MIN)).toBe(2);
+  });
+
+  it("turns a pause the game left behind into an ordinary away-pause at the next start", async () => {
+    const { store } = await setup();
+    const shared = kv;
+    await store.getState().handleActivity({ kind: "back", at: clock });
+    clock += MIN;
+    await store.getState().setGameInFront(true);
+    clock += MIN;
+    // NEXUS is closed and started again while the game's pause is still open
+    const again = await setup(shared);
+    const p = again.pause();
+    expect(p).not.toBeNull();
+    expect(p?.by).toBeUndefined();
+    expect(p?.reason).toBe("idle");
+    // and the next real activity ends it, as after any absence
+    clock += MIN;
+    await again.store.getState().handleActivity({ kind: "back", at: clock });
+    expect(again.pause()).toBeNull();
+  });
+});
+
 describe("automatic work clock", () => {
   const worked = async (store: ReturnType<typeof makeStore>) => {
     const { workedBetween } = await import("@/lib/work");

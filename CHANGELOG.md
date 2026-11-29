@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.30 (29 November 2026)
+
+**TypeQuest: a touch-typing game inside NEXUS**
+- **A game, not a typing lesson.** TypeQuest teaches fast, accurate typing with your eyes on the screen. It opens in its own window (side bar, Dashboard card, tray, or `Ctrl+Shift+Q`), which can be resized, minimized, maximized, pinned on top, made compact or floating, or put in full screen, while NEXUS carries on.
+- **Ten ways to play.** A **campaign** of eight worlds, 56 missions and eight bosses; **Speed Highway**, a neon race where clean typing builds momentum and five clean words light the nitro, against computer rivals and your own ghost; **Keyboard Defender**, a space defence with waves, power-ups and a boss every fifth wave; **Adventure**, five stories with forks you choose by typing; **Speed Challenge** from 15 seconds to 5 minutes; **Code Hacker** in eight languages, against a trace if you like; **Knowledge**, where you type a fact and then recall it; **Zen**, with no clock and no score; a **Training Lab**; and **certification tests** that give a certificate.
+- **It learns how you type.** Every key is tracked: mistakes, what you pressed instead, slow reaches, hard letter pairs, capitals, punctuation, numbers and symbols. Practice text leans towards what is weak without becoming repetitive. The on-screen keyboard shows which finger types each key and fades away as you learn. Accuracy comes before speed everywhere.
+- **Progress that reflects real improvement.** Experience, levels, coins, achievements, trophies, daily and weekly missions, a monthly season, records, a rival ladder and ten ranks from Keyboard Rookie to Typing Legend. Ranks need accuracy, rhythm and key mastery across several kinds of exercise, not speed alone. A missed streak is covered by rest days and never wiped. Nothing is sold for money.
+- **Analytics.** Speed and accuracy over time, a keyboard heat map, finger and letter mastery, hard pairs, keys you mix up, results by mode, and every past round can be reviewed.
+- **Fits around work.** The game reads the keyboard only while its own window is in front, never opens by itself, and pauses the moment it loses the focus. Time in the game counts as a break: a running work clock is paused while the game is in front. Sessions come in sizes from 15 seconds to 20 minutes. NEXUS can offer a round when you come back from being away, start a break or finish a task early: a quiet note with a Play button, never during a focus timer, with a daily limit and a "Not today" link (*Settings → TypeQuest*).
+- **Your data.** Progress is saved after every round in the NEXUS database, in new tables of its own: nothing existing was changed, and the database is backed up before the update as always. Backups and the NEXUS export include it; the game can also export, restore and reset its own progress without touching anything else.
+
 ## v1.1.29 (27 November 2026)
 
 **Auto Typer: Stop can be clicked while locked**

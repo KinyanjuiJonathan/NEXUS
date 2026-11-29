@@ -211,6 +211,8 @@ export interface WorkPause {
   reason: "idle" | "manual";
   /** Timers that were paused together with the clock (resumed with it). */
   timerIds?: string[];
+  /** Set on the pause made while the TypeQuest window is in front: it ends by itself when the game is put away. */
+  by?: "typequest";
 }
 
 /** A clock-in period. */
@@ -243,7 +245,9 @@ export type ActivityKind =
   | "auto_planned"
   | "smart_scheduled"
   | "auto_rescheduled"
-  | "time_counted";
+  | "time_counted"
+  | "typing_session"
+  | "typing_milestone";
 
 /** One entry of the history of what has been done. */
 export interface ActivityEntry {
@@ -384,6 +388,7 @@ export interface Shortcuts {
   voice: string;
   showMain: string;
   toggleTyper: string;
+  toggleTypeQuest: string;
 }
 
 export const DEFAULT_SHORTCUTS: Shortcuts = {
@@ -393,6 +398,7 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   voice: "CommandOrControl+Shift+V",
   showMain: "CommandOrControl+Shift+H",
   toggleTyper: "F6",
+  toggleTypeQuest: "CommandOrControl+Shift+Q",
 };
 
 export interface Snapshot {

@@ -26,6 +26,8 @@ More screens: [Calendar](docs/screenshots/calendar.png) · [Tasks](docs/screensh
 - [Keyboard shortcuts](#keyboard-shortcuts)
 - [Voice commands](#voice-commands)
 - [The floating overlay](#the-floating-overlay)
+- [Auto Typer](#auto-typer)
+- [TypeQuest](#typequest)
 - [Accounts](#accounts)
 - [Reminders & background behaviour](#reminders--background-behaviour)
 - [AI assistant (optional)](#ai-assistant-optional)
@@ -70,6 +72,8 @@ More screens: [Calendar](docs/screenshots/calendar.png) · [Tasks](docs/screensh
 
 **Auto Typer**: types your text into any other app with a human rhythm: varied key holds and gaps, bursts, pauses, typos that get corrected and later revisions, ending with exactly your text. Formatting (`**bold**`, `*italic*`, `# headings`, or rich text pasted from Word / Google Docs) is typed as real formatting, never as symbols. See [below](#auto-typer).
 
+**TypeQuest**: a touch-typing game in its own window: a campaign of eight worlds with bosses, a neon highway race, a space defence, interactive stories, code hacking, knowledge rounds and a Zen mode, with a trainer that learns your weak keys and fades the on-screen keyboard as you improve. Time in it counts as a break for the work clock. See [below](#typequest).
+
 **System monitor**: live CPU, RAM (percentage plus used / total), GPU, VRAM and temperature with an animated graph, on the dashboard and in the overlay. Both read the same sample, so they always agree.
 
 ## Install (Windows)
@@ -104,6 +108,7 @@ A "Getting started" checklist on the dashboard tracks these steps for you.
 | `Ctrl+Shift+V` | Voice command |
 | `Ctrl+Shift+H` | Show the NEXUS window |
 | `F6` | Start / stop the Auto Typer (only claimed while the Auto Typer screen is open) |
+| `Ctrl+Shift+Q` | Open TypeQuest, or put it away when it is in front |
 | `Esc` | Stop the Auto Typer while it is typing |
 
 **In the app:**
@@ -357,6 +362,43 @@ Open **Auto Typer** in the sidebar (or press `9`).
 
 The target should be a plain text field: autocorrect, auto-indent or auto-closing brackets in the other app can throw corrections off. Apps running as administrator only accept the keystrokes if NEXUS runs as administrator too.
 
+## TypeQuest
+
+A touch-typing game inside NEXUS. Its aim is that your eyes stay on the screen: fast and accurate typing without looking at the keyboard. It opens in its own window (resizable, with minimize, maximize, pin on top, a compact and a floating size and full screen) and NEXUS carries on underneath.
+
+**Opening it:** the **TypeQuest** button in the side bar, the card on the Dashboard, the tray menu, or `Ctrl+Shift+Q` from anywhere (the same shortcut puts it away again; configurable in *Settings → Global keyboard shortcuts*).
+
+**Games**
+
+| Mode | What you do |
+|---|---|
+| **Campaign** | Eight worlds, 56 missions and a boss at the end of each: Keyboard Foundations, Finger Mastery, Word Explorer, Sentence City, Speed Highway, Programming Universe, Precision Arena, Master Typist. A world opens when the boss before it is beaten; a one-minute placement trial can open the campaign at your level. |
+| **Speed Highway** | A race seen from behind your car. Every correct key moves it, clean typing builds momentum, five clean words in a row light the nitro, a mistake costs speed. Computer rivals of adjustable strength, and your best run on each track comes back as a ghost. |
+| **Keyboard Defender** | Words fall towards your base in rocks, fighters and missiles. The first letter locks on, the rest destroys. Waves, power-ups (shield, slow, bomb, repair), a boss every fifth wave, and difficulty that follows how you are doing. |
+| **Adventure** | Five stories of five chapters (mystery, science fiction, business, adventure, fantasy) that move on as you type, with forks where typing a phrase chooses the path. |
+| **Speed Challenge** | 15 seconds to 5 minutes, with live speed, accuracy and records. |
+| **Code Hacker** | Real code in Python, JavaScript, TypeScript, HTML and CSS, SQL, PowerShell, JSON and terminal commands, typed exactly, optionally against a trace that every mistake shortens. |
+| **Knowledge** | Type a short fact (technology, science, history, finance, geography, business, general knowledge), read why it matters, then answer a question about each from memory. |
+| **Zen** | No clock, no score, quiet scenery and optional ambient sound. You can also bring your own text. |
+| **Training Lab** | Drills built fresh from your own weakest keys, pairs, capitals and marks. |
+| **Certification** | Timed tests with a fixed standard; a pass gives a certificate you can save as a picture. |
+
+**How it teaches.** The game keeps a record of every key: how often it goes wrong, what you press instead, how long it takes to reach, which letter pairs slow you down, and how capitals, punctuation, numbers and symbols are going. Practice text is then weighted towards what is weak, inside ordinary words rather than as repetition. The on-screen keyboard shows every key in the colour of the finger that should type it, lights the next key and names the finger, and fades as you learn: all of it at first, then only the next key, then only after a mistake, then gone. Accuracy comes before speed everywhere: experience is earned by words typed well, and stars, ranks and certificates all need accuracy as well as speed.
+
+**Progress.** Experience and levels, coins (earned only by playing, spent only on looks: avatars, cars, paint, themes, tracks), achievements, trophies, daily and weekly missions made from your recent typing, a monthly season generated on your PC, personal records, a ladder of computer rivals, and ten ranks from Keyboard Rookie to Typing Legend. A rank needs speed, accuracy, an even rhythm and key mastery shown in several kinds of exercise, and once reached it is kept. A streak that is missed is covered by rest days you earn, and is halved once rather than wiped. Nothing is sold for money.
+
+**Analytics.** Current, average and highest speed, accuracy, practice time, words and keystrokes, change by day, week and month, charts, a keyboard heat map, finger-by-finger and letter-by-letter mastery, hard letter pairs, keys you mix up, results by mode, and every past round can be opened again.
+
+**Around your work**
+
+- **It never opens by itself and never takes the keyboard.** The game reads keys only from its own window while a round is on screen. Nothing is listened to system-wide, a round pauses the moment its window loses the focus, and text cannot be pasted into a round.
+- **Time in the game is a break.** While the TypeQuest window is in front, a running work clock is paused, so practice is never counted as work; it carries on when you go back to something else (switch this off in the game's settings).
+- **Sessions sized to the time you have:** Micro Challenge (15 to 30 seconds), Quick Practice (1 minute), Mini Game (3 minutes), Standard Mission (5 minutes), Extended Training (10 to 20 minutes) and Free Play. Any round can be paused or left with `Esc`; missions, drills and chapters that are left can be carried on later.
+- **Optional suggestions.** When you come back after being away for a while, start a break or finish a task with time to spare, NEXUS can show a quiet note with a **Play** button (and, if you switch it on, a Windows notification). It is never shown while a focus timer runs, has a daily limit and a "Not today" link, and can be switched off in *Settings → TypeQuest*.
+- **The NEXUS history** lists finished rounds and milestones, and the Dashboard card shows today's practice.
+
+**Your progress** is saved after every round in the NEXUS database, so the automatic backups and a NEXUS export include it. *TypeQuest → Settings → Your progress* exports it to a file, restores it and resets it; these only ever touch the game, and a safety copy is written first.
+
 ## Accounts
 
 For managing accounts on behalf of other people. Open **Accounts** in the side bar and sign in: the manager with Windows Hello (fingerprint, face or PIN) or the manager passcode chosen on first use; a tasker with their name and PIN. The area locks again when you leave it.
@@ -394,6 +436,7 @@ Only task/appointment titles, times, priorities and working hours are sent, and 
 - **Automatic backups** in `…\backups\`: one a day (newest 14 kept), one every three hours while NEXUS is running (newest 8 kept), plus a full copy **before every schema migration, restore and import**. Only NEXUS's own rolling files are ever rotated out.
 - **Start-up never empties anything.** The database is opened and checked before anything else. If it cannot be opened, is damaged, or is missing while backups exist, NEXUS does not create or overwrite a file and does not show an empty dashboard: it shows a **recovery screen** with what happened, where the file is, and every backup on the computer (date, size, how many tasks and calendar entries it holds). From there: **Try again**, **Restore the latest backup** (or any other), **Open the data folder**, or, only on request, start empty. Every choice first copies the current file into `backups\` as `nexus-set-aside-…`, so nothing is ever deleted.
 - **Manual:** *Settings → Data*: **Back up database…** (`.db`), **Export JSON…** (portable, human-readable), **Restore backup…**, **Import JSON…**. Restore and import first save your current data, so they can be undone.
+- **TypeQuest** keeps its progress in the same database (its own tables), so every backup above covers it. Its own export, restore and reset (in the game's settings) change nothing else in NEXUS.
 - **Never in Git:** `.gitignore` excludes `*.db`, WAL/SHM files, backups, `.env` files and keys. No personal data, credentials or secrets belong in the repository.
 - Nothing leaves your PC except optional AI requests you trigger, and Windows' own speech service if you use native dictation.
 

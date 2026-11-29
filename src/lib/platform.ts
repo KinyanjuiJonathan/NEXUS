@@ -221,6 +221,20 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   return (await Notification.requestPermission()) === "granted";
 }
 
+/** A system notification that asks for nothing: it is shown only when notifications are already allowed, and it never takes the focus. */
+export async function notifyQuietly(title: string, body: string) {
+  try {
+    if (native) {
+      const n = await import("@tauri-apps/plugin-notification");
+      if (await n.isPermissionGranted()) n.sendNotification({ title, body });
+    } else if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+      new Notification(title, { body });
+    }
+  } catch {
+    /* a notification is never worth an error */
+  }
+}
+
 export async function testNotification() {
   if (native) {
     const n = await import("@tauri-apps/plugin-notification");

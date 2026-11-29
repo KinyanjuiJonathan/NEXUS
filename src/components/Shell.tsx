@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Landmark } from "lucide-react";
-import { CalendarDays, Globe, History, Keyboard, LayoutDashboard, LineChart, ListTodo, Mic, Minus, PanelTop, Plus, Settings, Sparkles, Square, Timer, X } from "lucide-react";
+import { CalendarDays, Gamepad2, Globe, History, Keyboard, LayoutDashboard, LineChart, ListTodo, Mic, Minus, PanelTop, Plus, Settings, Sparkles, Square, Timer, X } from "lucide-react";
+import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
 import { useUI, type View } from "@/store/ui";
 import { useNexus } from "@/store";
 import { closeWindow, minimizeWindow, native, setOverlayVisible, toggleMaximize, toggleOverlay } from "@/lib/platform";
@@ -106,6 +107,8 @@ export function Sidebar() {
   const overdue = useNexus((s) => s.tasks.filter((t) => !t.deletedAt && !t.archivedAt && t.status !== "done" && t.dueAt != null && t.dueAt < Date.now()).length);
   const overlay = useOverlayState();
   const typing = useTyper((s) => isBusy(s.status));
+  const gameOpen = useTypeQuest((s) => s.window.open);
+  const shortcut = useNexus((s) => s.settings.shortcuts.toggleTypeQuest);
   return (
     <nav aria-label="Main" className="w-[72px] lg:w-[220px] shrink-0 flex flex-col gap-1 p-3 border-r border-line">
       <button
@@ -138,6 +141,16 @@ export function Sidebar() {
         </button>
       ))}
       <div className="flex-1" />
+      {/* The typing game opens in its own window; NEXUS carries on underneath. */}
+      <button
+        onClick={() => launchTypeQuest()}
+        title={`TypeQuest, the typing game (${shortcut.replace("CommandOrControl", "Ctrl")})`}
+        className={cx("relative h-10 rounded-xl flex items-center justify-center lg:justify-start gap-3 lg:px-3 text-sm transition-colors", gameOpen ? "text-fg" : "text-muted hover:text-fg hover:bg-hover")}
+      >
+        <Gamepad2 size={18} className={cx(gameOpen && "text-accent")} />
+        <span className="hidden lg:inline">TypeQuest</span>
+        {gameOpen && <span className="lg:ml-auto absolute lg:static top-2 right-2 h-2 w-2 rounded-full bg-accent" title="The game window is open" />}
+      </button>
       {/* Always-visible switch for the floating overlay: closing the overlay only hides it. */}
       <button
         role="switch"

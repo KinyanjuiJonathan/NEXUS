@@ -117,7 +117,8 @@ export default function OverlayApp() {
     const offs: (() => void)[] = [];
     void getOverlayState().then(setOv);
     void onOverlayState(setOv).then((u) => offs.push(u));
-    offs.push(getBackend().onDataChanged(() => void nexus().reload()));
+    // the typing game saves after every round: nothing of it is shown here
+    offs.push(getBackend().onDataChanged((entity) => void (entity.startsWith("typequest") ? undefined : nexus().reload())));
     offs.push(
       getBackend().onReminder((r: ReminderItem) => {
         if (settings.notificationSound) playChime();
