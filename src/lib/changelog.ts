@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.31",
+    date: "2026-11-29",
+    title: "Update check: a second route, and a way forward when it fails",
+    changes: [
+      "When GitHub's API refuses or cannot be reached (it allows few requests an hour from one internet connection), the update check now reads the answer from the public release pages instead.",
+      "Updates found that way can still be installed with one click: each release now publishes the installer's checksum next to it.",
+      "If the check still fails, the notice says why and has an “Open download page” button.",
+    ],
+  },
+  {
     version: "1.1.30",
     date: "2026-11-29",
     title: "TypeQuest: a touch-typing game inside NEXUS",

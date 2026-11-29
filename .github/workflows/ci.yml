@@ -79,6 +79,24 @@ jobs:
           releaseBody: "See CHANGELOG.md for what changed. Install over your current version: your tasks, schedule, history and settings are kept."
           releaseDraft: ${{ !inputs.publish }}
           prerelease: false
+      - name: Publish the installer's checksum
+        # NEXUS checks a downloaded update against its SHA-256. GitHub's API reports one, but that API allows only a
+        # few anonymous requests an hour from one internet address, so on a shared connection the update check can be
+        # refused. With this file next to the installer, NEXUS can find and verify an update without the API.
+        # It never fails the release: without the file NEXUS asks the API, and failing that offers the download page.
+        if: ${{ inputs.publish }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $exe = Get-Item "src-tauri/target/release/bundle/nsis/NEXUS_${version}_x64-setup.exe"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe.FullName).Hash.ToLower()
+          $sum = "$($exe.FullName).sha256"
+          [IO.File]::WriteAllText($sum, "$hash  $($exe.Name)`n")
+          gh release upload "v$version" $sum --clobber --repo "${{ github.repository }}"
+          Write-Host "Published $($exe.Name).sha256 ($hash)"
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

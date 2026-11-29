@@ -1,0 +1,107 @@
+//! The parts of the update check that need no network: reading a version out
+//! of a release address, naming the installer of a version, reading a published
+//! checksum, and putting a refusal by the server into words.
+//!
+//! The check itself lives in the app (`src-tauri/src/updates.rs`). It asks
+//! GitHub's API first. That API allows few anonymous requests an hour from one
+//! internet address, so on a shared connection it can refuse; the app then
+//! reads the same answer from the public release pages, using what is here.
+
+/// A release tag of this project: "v" and a dotted number, such as "v1.2.3".
+/// Nothing else is ever used to build a download address.
+pub fn is_version_tag(tag: &str) -> bool {
+    let Some(version) = tag.strip_prefix('v') else { return false };
+    let parts: Vec<&str> = version.split('.').collect();
+    (2..=4).contains(&parts.len()) && parts.iter().all(|p| !p.is_empty() && p.len() <= 6 && p.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The tag a release page address is for: ".../releases/tag/v1.2.3" gives "v1.2.3".
+/// This is where the "latest release" address forwards to.
+pub fn tag_from_release_url(url: &str) -> Option<String> {
+    let rest = url.split("/releases/tag/").nth(1)?;
+    let tag = rest.split(['?', '#', '/']).next()?.trim();
+    is_version_tag(tag).then(|| tag.to_string())
+}
+
+/// The Windows installer of a release: "NEXUS_1.2.3_x64-setup.exe" for "v1.2.3".
+pub fn installer_name(tag: &str) -> Option<String> {
+    is_version_tag(tag).then(|| format!("NEXUS_{}_x64-setup.exe", &tag[1..]))
+}
+
+/// The SHA-256 in a published checksum file ("<64 hex digits>  <file name>"), in lower case.
+pub fn parse_sha256(text: &str) -> Option<String> {
+    let first = text.trim_start_matches('\u{feff}').split_whitespace().next()?;
+    (first.len() == 64 && first.bytes().all(|b| b.is_ascii_hexdigit())).then(|| first.to_ascii_lowercase())
+}
+
+/// Whether an answer is GitHub saying "too many requests from this address": 403 or 429 with
+/// nothing left of the hourly allowance, or with a time to wait.
+pub fn is_rate_limit(status: u16, remaining: Option<&str>, retry_after: Option<&str>) -> bool {
+    (status == 403 || status == 429) && (remaining.map(str::trim) == Some("0") || retry_after.is_some())
+}
+
+/// Why the update server said no, in words.
+pub fn refusal(status: u16, rate_limited: bool) -> String {
+    if rate_limited {
+        "GitHub is limiting how often this internet connection may ask for updates right now (this happens on shared connections).".to_string()
+    } else {
+        format!("The update server answered with an error ({status}).")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_dotted_numbers_are_version_tags() {
+        for ok in ["v1.2.3", "v1.1.30", "v2.0", "v10.20.30.4"] {
+            assert!(is_version_tag(ok), "{ok}");
+        }
+        for bad in ["1.2.3", "v1", "v1.", "v1..2", "v1.2.x", "v1.2.3-beta", "v1.2.3/../x", "v", "", "latest", "v1.2.3.4.5", "v1234567.1"] {
+            assert!(!is_version_tag(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_tag_is_read_from_where_the_latest_link_leads() {
+        assert_eq!(tag_from_release_url("https://github.com/KinyanjuiJonathan/NEXUS/releases/tag/v1.1.30").as_deref(), Some("v1.1.30"));
+        assert_eq!(tag_from_release_url("/KinyanjuiJonathan/NEXUS/releases/tag/v2.0.1?x=1").as_deref(), Some("v2.0.1"));
+        assert_eq!(tag_from_release_url("https://github.com/KinyanjuiJonathan/NEXUS/releases/tag/v1.2.3#notes").as_deref(), Some("v1.2.3"));
+        // no release yet: the link leads to the list, not to a tag
+        assert_eq!(tag_from_release_url("https://github.com/KinyanjuiJonathan/NEXUS/releases"), None);
+        // a tag that is not a version is never turned into a download address
+        assert_eq!(tag_from_release_url("https://github.com/x/y/releases/tag/nightly"), None);
+        assert_eq!(tag_from_release_url("https://github.com/x/y/releases/tag/v1.2.3%2F..%2Fevil"), None);
+    }
+
+    #[test]
+    fn the_installer_is_named_after_the_version() {
+        assert_eq!(installer_name("v1.1.30").as_deref(), Some("NEXUS_1.1.30_x64-setup.exe"));
+        assert_eq!(installer_name("1.1.30"), None);
+        assert_eq!(installer_name("v1.1.30/../other"), None);
+    }
+
+    #[test]
+    fn a_published_checksum_is_read_and_anything_else_refused() {
+        let sum = "2AC0F6145AE7A2B3F6FCEFC032A8077963A6FB7947D9CE6DCE831DA33FB0D7C0";
+        assert_eq!(parse_sha256(&format!("{sum}  NEXUS_1.1.30_x64-setup.exe\n")).as_deref(), Some(sum.to_ascii_lowercase().as_str()));
+        assert_eq!(parse_sha256(&format!("\u{feff}{}\r\n", sum.to_ascii_lowercase())).as_deref(), Some(sum.to_ascii_lowercase().as_str()));
+        assert_eq!(parse_sha256("Not Found"), None);
+        assert_eq!(parse_sha256(""), None);
+        assert_eq!(parse_sha256(&sum[..63]), None);
+        assert_eq!(parse_sha256(&format!("{}z", &sum[..63])), None);
+        assert_eq!(parse_sha256("<!DOCTYPE html><html>"), None);
+    }
+
+    #[test]
+    fn a_refusal_for_too_many_requests_is_told_apart() {
+        assert!(is_rate_limit(403, Some("0"), None));
+        assert!(is_rate_limit(429, None, Some("60")));
+        assert!(!is_rate_limit(403, Some("12"), None));
+        assert!(!is_rate_limit(500, Some("0"), None));
+        assert!(!is_rate_limit(404, None, None));
+        assert!(refusal(403, true).contains("limiting"));
+        assert_eq!(refusal(502, false), "The update server answered with an error (502).");
+    }
+}

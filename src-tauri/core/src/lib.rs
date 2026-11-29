@@ -12,6 +12,7 @@ pub mod perf;
 pub mod recovery;
 pub mod typequest;
 pub mod typer;
+pub mod update;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

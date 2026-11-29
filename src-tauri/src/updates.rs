@@ -4,23 +4,50 @@
 //! its version and download page to the UI, which compares it with the running
 //! version. The user can open the release page and run the installer by hand,
 //! or let NEXUS do it: `update_install` downloads the published installer,
-//! checks it against the checksum GitHub publishes for it, and runs it in
-//! passive mode (a progress bar and nothing to click), after which NEXUS
-//! starts again. Either way all data is kept: it lives in the user's profile,
-//! not in the program folder.
+//! checks it against the checksum published for it, and runs it in passive
+//! mode (a progress bar and nothing to click), after which NEXUS starts again.
+//! Either way all data is kept: it lives in the user's profile, not in the
+//! program folder.
+//!
+//! The check has two routes. GitHub's API answers everything in one request,
+//! but it allows only a few anonymous requests an hour from one internet
+//! address, so on a shared connection it can refuse, and some networks cannot
+//! reach it. When it fails, the same answer is read from the public release
+//! pages: the "latest" address forwards to the newest release, and the
+//! installer's checksum is published next to the installer.
 
+use nexus_core::update::{installer_name, is_rate_limit, parse_sha256, refusal, tag_from_release_url};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::state::CmdResult;
 
-const LATEST: &str = "https://api.github.com/repos/KinyanjuiJonathan/NEXUS/releases/latest";
 /// Installers are only ever taken from this project's own releases.
 const DOWNLOADS: &str = "https://github.com/KinyanjuiJonathan/NEXUS/releases/download/";
 const INSTALLER_SUFFIX: &str = "-setup.exe";
+const AGENT: &str = "NEXUS-desktop";
 
-#[derive(Serialize)]
+/// Where releases are looked up. Only the tests use other addresses.
+struct Source<'a> {
+    /// GitHub's API: the latest release as JSON.
+    api: &'a str,
+    /// Forwards to the page of the newest release.
+    latest_page: &'a str,
+    /// A release's page is this followed by its tag.
+    release_page: &'a str,
+    /// A release's files are under this, in a folder named after its tag.
+    downloads: &'a str,
+}
+
+const GITHUB: Source = Source {
+    api: "https://api.github.com/repos/KinyanjuiJonathan/NEXUS/releases/latest",
+    latest_page: "https://github.com/KinyanjuiJonathan/NEXUS/releases/latest",
+    release_page: "https://github.com/KinyanjuiJonathan/NEXUS/releases/tag/",
+    downloads: DOWNLOADS,
+};
+
+#[derive(Serialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
     /// The release tag, e.g. "v1.2.0".
@@ -35,26 +62,72 @@ pub struct Release {
     pub installer_size: u64,
 }
 
+fn client(follow_forwards: bool) -> Result<reqwest::Client, String> {
+    let builder = reqwest::Client::builder().connect_timeout(std::time::Duration::from_secs(8)).timeout(std::time::Duration::from_secs(15));
+    let builder = if follow_forwards { builder } else { builder.redirect(reqwest::redirect::Policy::none()) };
+    builder.build().map_err(|e| e.to_string())
+}
+
+/// What went wrong with a request, down to its cause. The outer message only names the address;
+/// the cause says whether it was the name lookup, the connection, the certificate or the wait.
+fn why(e: &reqwest::Error) -> String {
+    if e.is_timeout() {
+        return "no answer within 15 seconds".into();
+    }
+    let mut causes: Vec<String> = Vec::new();
+    let mut next = std::error::Error::source(e);
+    while let Some(cause) = next {
+        let text = cause.to_string();
+        if !text.is_empty() && causes.last() != Some(&text) {
+            causes.push(text);
+        }
+        next = cause.source();
+    }
+    if causes.is_empty() {
+        // no cause was recorded: say what kind of failure it was, without repeating the address
+        if e.is_connect() { "the connection could not be made".into() } else { "the request failed".into() }
+    } else {
+        causes.join(": ")
+    }
+}
+
 /// The latest published release, or None when nothing has been published yet.
 #[tauri::command]
 pub async fn update_check() -> CmdResult<Option<Release>> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(15))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let resp = client
-        .get(LATEST)
-        .header("user-agent", "NEXUS-desktop")
+    check(&GITHUB).await
+}
+
+async fn check(source: &Source<'_>) -> CmdResult<Option<Release>> {
+    let api_error = match from_api(source.api).await {
+        Ok(found) => return Ok(found),
+        Err(e) => e,
+    };
+    // The API said no, or could not be reached. The release pages are not limited to a few requests an hour,
+    // so the answer is looked for there before giving up.
+    match from_pages(source).await {
+        Ok(Some(found)) => Ok(Some(found)),
+        Ok(None) => Err(api_error),
+        Err(_) => Err(format!("{api_error} The releases page could not be reached either.")),
+    }
+}
+
+/// The latest release as GitHub's API describes it.
+async fn from_api(url: &str) -> Result<Option<Release>, String> {
+    let resp = client(true)?
+        .get(url)
+        .header("user-agent", AGENT)
         .header("accept", "application/vnd.github+json")
         .send()
         .await
-        .map_err(|e| format!("Could not reach the update server ({e})."))?;
+        .map_err(|e| format!("Could not reach the update server ({}).", why(&e)))?;
     let status = resp.status();
     if status.as_u16() == 404 {
         return Ok(None);
     }
     if !status.is_success() {
-        return Err(format!("The update server answered with an error ({}).", status.as_u16()));
+        let header = |k: &str| resp.headers().get(k).and_then(|v| v.to_str().ok());
+        let limited = is_rate_limit(status.as_u16(), header("x-ratelimit-remaining"), header("retry-after"));
+        return Err(refusal(status.as_u16(), limited));
     }
     let v: Value = resp.json().await.map_err(|e| format!("Unexpected answer from the update server: {e}"))?;
     let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
@@ -73,6 +146,31 @@ pub async fn update_check() -> CmdResult<Option<Release>> {
         installer_url: asset("browser_download_url"),
         installer_sha256: asset("digest").trim_start_matches("sha256:").to_ascii_lowercase(),
         installer_size: installer.and_then(|x| x["size"].as_u64()).unwrap_or(0),
+    }))
+}
+
+/// The latest release as the public release pages show it, without the API. None when they do not say.
+async fn from_pages(source: &Source<'_>) -> Result<Option<Release>, String> {
+    // The "latest" address answers with a forward to the newest release's page. Its tag is in that address.
+    let resp = client(false)?.get(source.latest_page).header("user-agent", AGENT).send().await.map_err(|e| why(&e))?;
+    let forward = resp.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok());
+    let Some(tag) = forward.and_then(tag_from_release_url) else { return Ok(None) };
+    let Some(file) = installer_name(&tag) else { return Ok(None) };
+    let installer = format!("{}{tag}/{file}", source.downloads);
+    // The checksum published next to the installer. Without one, the update is offered through the download page.
+    let sha256 = match client(true)?.get(format!("{installer}.sha256")).header("user-agent", AGENT).send().await {
+        Ok(r) if r.status().is_success() => r.bytes().await.ok().and_then(|b| parse_sha256(&String::from_utf8_lossy(&b[..b.len().min(512)]))),
+        _ => None,
+    };
+    Ok(Some(Release {
+        name: format!("NEXUS {tag}"),
+        notes: String::new(),
+        url: format!("{}{tag}", source.release_page),
+        published_at: String::new(),
+        installer_url: if sha256.is_some() { installer } else { String::new() },
+        installer_sha256: sha256.unwrap_or_default(),
+        installer_size: 0,
+        version: tag,
     }))
 }
 
@@ -148,4 +246,122 @@ fn open(url: &str) -> std::io::Result<()> {
 #[cfg(not(windows))]
 fn open(url: &str) -> std::io::Result<()> {
     std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(url).spawn().map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    type Answer = (u16, Vec<(&'static str, String)>, String);
+
+    /// A stand-in for GitHub on this computer: every request is answered with what `route` says for its
+    /// path. "{base}" in a header value is replaced with the stand-in's own address.
+    fn serve(route: impl Fn(&str) -> Answer + Send + 'static) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
+        let base = format!("http://{}", listener.local_addr().expect("an address"));
+        let own = base.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { continue };
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = head.split_whitespace().nth(1).unwrap_or("/");
+                let (status, headers, body) = route(path);
+                let mut out = format!("HTTP/1.1 {status} Answer\r\ncontent-length: {}\r\nconnection: close\r\n", body.len());
+                for (k, v) in headers {
+                    out.push_str(&format!("{k}: {}\r\n", v.replace("{base}", &own)));
+                }
+                out.push_str("\r\n");
+                out.push_str(&body);
+                let _ = stream.write_all(out.as_bytes());
+            }
+        });
+        base
+    }
+
+    fn run(base: &str) -> CmdResult<Option<Release>> {
+        let api = format!("{base}/api/latest");
+        let latest_page = format!("{base}/releases/latest");
+        let release_page = format!("{base}/releases/tag/");
+        let downloads = format!("{base}/releases/download/");
+        tauri::async_runtime::block_on(check(&Source { api: &api, latest_page: &latest_page, release_page: &release_page, downloads: &downloads }))
+    }
+
+    const SUM: &str = "2ac0f6145ae7a2b3f6fcefc032a8077963a6fb7947d9ce6dce831da33fb0d7c0";
+    const LIMITED: fn() -> Answer = || (403, vec![("x-ratelimit-remaining", "0".into())], r#"{"message":"API rate limit exceeded"}"#.into());
+
+    fn pages(path: &str, with_checksum: bool) -> Answer {
+        match path {
+            "/releases/latest" => (302, vec![("location", "{base}/releases/tag/v9.8.7".into())], String::new()),
+            "/releases/download/v9.8.7/NEXUS_9.8.7_x64-setup.exe.sha256" if with_checksum => (200, vec![], format!("{SUM}  NEXUS_9.8.7_x64-setup.exe\n")),
+            _ => (404, vec![], "Not Found".into()),
+        }
+    }
+
+    #[test]
+    fn the_api_answer_is_used_when_it_comes() {
+        let base = serve(|path| match path {
+            "/api/latest" => (
+                200,
+                vec![("content-type", "application/json".into())],
+                format!(
+                    r#"{{"tag_name":"v9.8.7","name":"NEXUS v9.8.7","body":"notes","html_url":"https://example.invalid/r","published_at":"2026-11-29T10:04:31Z","assets":[{{"name":"NEXUS_9.8.7_x64_en-US.msi","size":7}},{{"name":"NEXUS_9.8.7_x64-setup.exe","size":5239478,"digest":"sha256:{}","browser_download_url":"https://example.invalid/NEXUS_9.8.7_x64-setup.exe"}}]}}"#,
+                    SUM.to_ascii_uppercase()
+                ),
+            ),
+            _ => (500, vec![], String::new()),
+        });
+        let r = run(&base).expect("an answer").expect("a release");
+        assert_eq!(r.version, "v9.8.7");
+        assert_eq!(r.installer_url, "https://example.invalid/NEXUS_9.8.7_x64-setup.exe");
+        assert_eq!(r.installer_sha256, SUM);
+        assert_eq!(r.installer_size, 5239478);
+        assert_eq!(r.notes, "notes");
+    }
+
+    #[test]
+    fn a_refusal_by_the_api_is_answered_from_the_release_pages() {
+        let base = serve(|path| if path == "/api/latest" { LIMITED() } else { pages(path, true) });
+        let r = run(&base).expect("an answer").expect("a release");
+        assert_eq!(r.version, "v9.8.7");
+        assert_eq!(r.url, format!("{base}/releases/tag/v9.8.7"));
+        assert_eq!(r.installer_url, format!("{base}/releases/download/v9.8.7/NEXUS_9.8.7_x64-setup.exe"));
+        // with its checksum, so it can still be installed in one click
+        assert_eq!(r.installer_sha256, SUM);
+    }
+
+    #[test]
+    fn without_a_published_checksum_the_update_is_offered_through_the_download_page() {
+        let base = serve(|path| if path == "/api/latest" { (502, vec![], String::new()) } else { pages(path, false) });
+        let r = run(&base).expect("an answer").expect("a release");
+        assert_eq!(r.version, "v9.8.7");
+        assert_eq!(r.installer_url, "");
+        assert_eq!(r.installer_sha256, "");
+        assert_eq!(r.url, format!("{base}/releases/tag/v9.8.7"));
+    }
+
+    #[test]
+    fn nothing_published_is_not_an_error() {
+        let base = serve(|_| (404, vec![], r#"{"message":"Not Found"}"#.into()));
+        assert!(run(&base).expect("an answer").is_none());
+    }
+
+    #[test]
+    fn when_neither_route_answers_the_reason_is_given() {
+        // the API refuses for too many requests, and the "latest" address does not forward anywhere
+        let base = serve(|path| if path == "/api/latest" { LIMITED() } else { (200, vec![], "<html>".into()) });
+        let e = run(&base).expect_err("an error");
+        assert!(e.contains("limiting"), "{e}");
+
+        // nothing is listening at all
+        let port = TcpListener::bind("127.0.0.1:0").expect("a free port").local_addr().expect("an address").port();
+        let e = run(&format!("http://127.0.0.1:{port}")).expect_err("an error");
+        assert!(e.starts_with("Could not reach the update server ("), "{e}");
+        assert!(e.ends_with("The releases page could not be reached either."), "{e}");
+        // the cause is named, not just the address
+        assert!(!e.contains("/api/latest"), "{e}");
+    }
 }

@@ -38,7 +38,17 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
     }
     if (report) s.toast({ kind: "success", title: rel ? "NEXUS is up to date" : "No newer version has been published", body: `You have ${__APP_VERSION__}.`, ttl: 5000 });
   } catch (e) {
-    if (report) s.toast({ kind: "warning", title: "Could not check for updates", body: e instanceof Error ? e.message : String(e), ttl: 7000 });
+    // The check can fail for reasons outside NEXUS (no connection, a limit on the network). The download page
+    // opens in the browser and does not depend on any of that, so the user is never left without a way to update.
+    if (report) {
+      s.toast({
+        kind: "warning",
+        title: "Could not check for updates",
+        body: `${e instanceof Error ? e.message : String(e)} The newest version can still be installed from the download page.`,
+        action: { label: "Open download page", run: () => void openExternal(`${REPO_URL}/releases/latest`).catch(() => {}) },
+        ttl: 30_000,
+      });
+    }
   }
   return null;
 }

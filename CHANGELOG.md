@@ -2,6 +2,14 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.31 (29 November 2026)
+
+**Update check: a second route, and a way forward when it fails**
+- **The check no longer depends on one address.** To find a newer version NEXUS asks GitHub's API. That API allows only a few anonymous requests an hour from one internet address, so on a shared connection (an office, a mobile network, a VPN) it can refuse, and the check ended with "Could not check for updates" and nothing else. When the API refuses or cannot be reached, NEXUS now reads the same answer from the public release pages, which are not limited that way.
+- **One click still works on that route.** Every release now publishes the installer's checksum in a small file next to the installer, so an update found through the release pages is still downloaded, checked and installed with **Install now**.
+- **Never stuck.** If neither route answers, the notice says why (too many requests from this connection, no connection, a certificate problem, no answer in time) and has an **Open download page** button, which opens the newest release in your browser.
+- **If your current version cannot check for updates, install this one by hand once:** download `NEXUS_1.1.31_x64-setup.exe` from the release page and run it over your current version. Your tasks, history, settings and TypeQuest progress are kept. From this version on the check has both routes.
+
 ## v1.1.30 (29 November 2026)
 
 **TypeQuest: a touch-typing game inside NEXUS**
