@@ -203,8 +203,7 @@ button.tq-card:disabled { opacity: 0.5; cursor: default; }
 @keyframes tq-shine { 60%, 100% { transform: translateX(100%); } }
 
 /* ------------------------------------------------------------------ title bar and navigation */
-.tq-titlebar { position: relative; z-index: 30; height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 14px; border-bottom: 1px solid var(--tq-line); background: color-mix(in oklab, var(--tq-bg) 70%, transparent); backdrop-filter: blur(14px); -webkit-app-region: drag; }
-.tq-titlebar button, .tq-titlebar .no-drag { -webkit-app-region: no-drag; }
+.tq-titlebar { position: relative; z-index: 30; height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 14px; border-bottom: 1px solid var(--tq-line); background: color-mix(in oklab, var(--tq-bg) 70%, transparent); backdrop-filter: blur(14px); user-select: none; }
 .tq-win-btn { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; color: var(--tq-dim); transition: background 0.12s, color 0.12s; }
 .tq-win-btn:hover { background: var(--tq-raise); color: var(--tq-ink); }
 .tq-win-btn.close:hover { background: #dc2626; color: #fff; }

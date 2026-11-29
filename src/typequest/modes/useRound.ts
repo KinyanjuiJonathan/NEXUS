@@ -47,6 +47,14 @@ const INHUMAN_GAP_MS = 14;
 const INHUMAN_RUN = 14;
 const HEARTBEAT_MS = 10_000;
 
+/** The round on screen, so the window can pause it before it is put away or closed. */
+let activePause: (() => void) | null = null;
+
+/** Pause the round that is being played, if there is one (it saves itself when it pauses). */
+export function pauseActiveRound(): void {
+  activePause?.();
+}
+
 export function useRound(hooks: RoundHooks): RoundControl {
   const [phase, setPhase] = useState<Phase>("ready");
   const [capsLock, setCapsLock] = useState(false);
@@ -144,12 +152,14 @@ export function useRound(hooks: RoundHooks): RoundControl {
     const onHide = () => {
       if (document.hidden) pause();
     };
+    activePause = pause;
     window.addEventListener("keydown", onKeyDown, true);
     window.addEventListener("paste", block, true);
     window.addEventListener("drop", block, true);
     window.addEventListener("blur", onBlur);
     document.addEventListener("visibilitychange", onHide);
     return () => {
+      if (activePause === pause) activePause = null;
       window.removeEventListener("keydown", onKeyDown, true);
       window.removeEventListener("paste", block, true);
       window.removeEventListener("drop", block, true);

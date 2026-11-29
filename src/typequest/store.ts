@@ -104,6 +104,8 @@ export interface GameStore {
   claimSeason(): Promise<number>;
   notify(n: Omit<Notice, "id">): void;
   dismiss(id: number): void;
+  /** Resolves when everything that was changed has been written (or a write has failed and is waiting to be retried). */
+  settle(): Promise<void>;
   backend(): TqBackend | null;
 }
 
@@ -111,6 +113,7 @@ const DAY_MS = 86_400_000;
 let backend: TqBackend | null = null;
 let pending: Pending[] = [];
 let retry: ReturnType<typeof setTimeout> | null = null;
+let writing: Promise<void> = Promise.resolve();
 let noticeId = 0;
 let roundKey = 0;
 /** Full screen is not a saved mode: this remembers what to go back to. */
@@ -123,7 +126,7 @@ const withoutDetail = (s: Session): Session => {
 };
 
 export const useGame = create<GameStore>((set, get) => {
-  const flush = async () => {
+  const write = async () => {
     if (!backend || !pending.length) return;
     const batch = pending;
     pending = [];
@@ -145,6 +148,12 @@ export const useGame = create<GameStore>((set, get) => {
       if (retry) clearTimeout(retry);
       retry = setTimeout(() => void flush(), 6000);
     }
+  };
+
+  /** Writes go one after the other, so an older state can never land on top of a newer one. */
+  const flush = (): Promise<void> => {
+    writing = writing.then(write, write);
+    return writing;
   };
 
   const persist = (session: Session | null, keys: DocKey[], activity: ActivityNote[] = []) => {
@@ -196,6 +205,7 @@ export const useGame = create<GameStore>((set, get) => {
     notices: [],
 
     backend: () => backend,
+    settle: () => flush(),
 
     async init() {
       try {

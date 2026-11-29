@@ -348,6 +348,7 @@ export function TextRound({ plan, spec, save, onDone, onSave, onQuit, onRestart 
           onResume={round.resume}
           onRestart={onRestart}
           onLeave={plan.resumable ? () => { onSave(snapshot(round.now()), engine.progress); onQuit(); } : undefined}
+          onQuit={plan.resumable ? undefined : onQuit}
           onEnd={endEarly}
           endLabel={plan.endless ? "Finish" : "End round"}
           endText={plan.endless ? "Stop here and see how it went." : "Stop now. What you typed is kept as an unfinished round."}
