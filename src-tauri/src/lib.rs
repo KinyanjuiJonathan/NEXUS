@@ -10,6 +10,7 @@ mod shortcuts;
 mod speech;
 mod startup;
 mod state;
+mod typequest;
 mod typer;
 mod updates;
 #[cfg(windows)]
@@ -79,9 +80,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let overlay_item = MenuItem::with_id(app, "overlay", "Show / hide overlay", true, None::<&str>)?;
     let click = CheckMenuItem::with_id(app, "click", "Overlay click-through", true, app.state::<AppState>().is_click_through(), None::<&str>)?;
     let quick = MenuItem::with_id(app, "quick", "Quick add task…", true, None::<&str>)?;
+    let game = MenuItem::with_id(app, "typequest", "TypeQuest (typing game)", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit NEXUS", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &overlay_item, &click, &quick, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &overlay_item, &click, &quick, &game, &sep, &quit])?;
     let click_handle = click.clone();
 
     let mut builder = TrayIconBuilder::with_id("nexus-tray")
@@ -101,6 +103,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 show_main(app);
                 let _ = app.emit_to("main", "nexus://quick-add", ());
             }
+            "typequest" => typequest::open(app, None),
             "quit" => app_quit(app.clone()),
             _ => {}
         })
@@ -144,6 +147,7 @@ pub fn run() {
         .manage(typer::TyperState::new())
         .manage(activity::ActivityState::new())
         .manage(speech::DictationState::new())
+        .manage(typequest::TypeQuestState::new())
         .setup(|app| {
             let handle = app.handle().clone();
             // The database first; reminders, shortcuts and the overlay follow once it is open.
@@ -158,6 +162,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             screen::frame_event(window, event);
+            typequest::window_event(window, event);
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let app = window.app_handle();
                 if app.state::<AppState>().quitting.load(Ordering::SeqCst) {
@@ -172,7 +177,7 @@ pub fn run() {
                         api.prevent_close();
                         let _ = window.hide();
                     }
-                    // Helper windows (the screen-region picker) come and go; closing one must never quit NEXUS.
+                    // Helper windows (the screen-region picker, the TypeQuest game) come and go; closing one must never quit NEXUS.
                     label if label != "main" => {}
                     _ => {
                         activity::beat(app);
@@ -254,6 +259,23 @@ pub fn run() {
             typer::typer_status,
             activity::activity_state,
             activity::activity_configure,
+            typequest::typequest_open,
+            typequest::typequest_ready,
+            typequest::typequest_close,
+            typequest::typequest_status,
+            typequest::typequest_play,
+            typequest::typequest_window,
+            typequest::tq_load,
+            typequest::tq_commit,
+            typequest::tq_session,
+            typequest::tq_sessions,
+            typequest::tq_top,
+            typequest::tq_days,
+            typequest::tq_summary,
+            typequest::tq_export,
+            typequest::tq_import,
+            typequest::tq_reset,
+            typequest::tq_save_image,
         ])
         .run(tauri::generate_context!())
         .expect("error while running NEXUS");

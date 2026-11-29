@@ -20,10 +20,17 @@ pub struct Shortcuts {
     /// Added later than the others: older saved shortcut sets don't have it.
     #[serde(default = "default_toggle_typer")]
     pub toggle_typer: String,
+    /// Open TypeQuest, put it away when it is in front, bring it back when it is not. Added in 1.1.30.
+    #[serde(default = "default_toggle_type_quest")]
+    pub toggle_type_quest: String,
 }
 
 fn default_toggle_typer() -> String {
     "F6".into()
+}
+
+fn default_toggle_type_quest() -> String {
+    "CommandOrControl+Shift+Q".into()
 }
 
 impl Default for Shortcuts {
@@ -35,6 +42,7 @@ impl Default for Shortcuts {
             voice: "CommandOrControl+Shift+V".into(),
             show_main: "CommandOrControl+Shift+H".into(),
             toggle_typer: default_toggle_typer(),
+            toggle_type_quest: default_toggle_type_quest(),
         }
     }
 }
@@ -51,6 +59,7 @@ enum Action {
     Voice,
     ShowMain,
     ToggleTyper,
+    ToggleTypeQuest,
 }
 
 fn run(app: &AppHandle, action: Action) {
@@ -77,6 +86,7 @@ fn run(app: &AppHandle, action: Action) {
         }
         Action::ShowMain => show_main(app),
         Action::ToggleTyper => crate::typer::toggle(app),
+        Action::ToggleTypeQuest => crate::typequest::toggle(app),
     }
 }
 
@@ -101,6 +111,7 @@ pub fn register(app: &AppHandle, sc: &Shortcuts) -> Vec<String> {
         (&sc.voice, Action::Voice),
         (&sc.show_main, Action::ShowMain),
         (&sc.toggle_typer, Action::ToggleTyper),
+        (&sc.toggle_type_quest, Action::ToggleTypeQuest),
     ];
     for (accel, action) in pairs {
         if accel.trim().is_empty() {

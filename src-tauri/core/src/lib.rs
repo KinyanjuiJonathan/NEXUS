@@ -10,6 +10,7 @@ pub mod models;
 pub mod ocrprep;
 pub mod perf;
 pub mod recovery;
+pub mod typequest;
 pub mod typer;
 
 use std::collections::BTreeMap;
@@ -20,6 +21,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde_json::Value;
 
 pub use models::*;
+pub use typequest::{TqBundle, TqDay, TqSession, TqSummary};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -755,6 +757,8 @@ impl Store {
                 activity: self.list_activity(0, i64::MAX)?,
             },
             reminders,
+            // TypeQuest progress travels with the export once there is any.
+            typequest: if self.tq_is_empty()? { None } else { Some(self.tq_export()?) },
         })
     }
 
@@ -798,6 +802,10 @@ impl Store {
                 "INSERT INTO reminders (id, owner_kind, owner_id, title, body, fire_at, created_at) VALUES (?1,?2,?3,?4,?5,?6,?7)",
                 params![r.id, r.owner_kind, r.owner_id, r.title, r.body, r.fire_at, now_ms()],
             )?;
+        }
+        // An export made before TypeQuest existed says nothing about the game, so the game is left as it is.
+        if let Some(game) = &b.typequest {
+            self.tq_import(game)?;
         }
         Ok(())
     }

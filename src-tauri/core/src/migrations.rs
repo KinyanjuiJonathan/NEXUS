@@ -190,6 +190,49 @@ pub const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (kind, id)
     ) WITHOUT ROWID;
     "#,
+    // v6 — NEXUS TypeQuest, the typing game. Two new tables and nothing else:
+    // no existing table, row or setting is read or changed by this step.
+    // `tq_docs` holds the game's state as JSON documents by key (profile, key
+    // statistics, campaign, missions, inventory, settings …) so it can grow
+    // without a schema change per feature; `tq_sessions` is one row per round
+    // played, with the figures that are searched and charted as columns and
+    // the per-key detail of that round as JSON.
+    r#"
+    CREATE TABLE tq_docs (
+        key         TEXT PRIMARY KEY,
+        value       TEXT NOT NULL,
+        updated_at  INTEGER NOT NULL
+    ) WITHOUT ROWID;
+
+    CREATE TABLE tq_sessions (
+        id           TEXT PRIMARY KEY,
+        started_at   INTEGER NOT NULL,
+        ended_at     INTEGER NOT NULL,
+        day          TEXT NOT NULL,
+        mode         TEXT NOT NULL,
+        variant      TEXT NOT NULL DEFAULT '',
+        duration_ms  INTEGER NOT NULL DEFAULT 0,
+        wpm          REAL NOT NULL DEFAULT 0,
+        raw_wpm      REAL NOT NULL DEFAULT 0,
+        accuracy     REAL NOT NULL DEFAULT 0,
+        consistency  REAL NOT NULL DEFAULT 0,
+        chars        INTEGER NOT NULL DEFAULT 0,
+        keystrokes   INTEGER NOT NULL DEFAULT 0,
+        errors       INTEGER NOT NULL DEFAULT 0,
+        words        INTEGER NOT NULL DEFAULT 0,
+        max_combo    INTEGER NOT NULL DEFAULT 0,
+        score        INTEGER NOT NULL DEFAULT 0,
+        xp           INTEGER NOT NULL DEFAULT 0,
+        coins        INTEGER NOT NULL DEFAULT 0,
+        completed    INTEGER NOT NULL DEFAULT 1,
+        counted      INTEGER NOT NULL DEFAULT 1,
+        detail       TEXT NOT NULL DEFAULT '{}',
+        CHECK (ended_at >= started_at)
+    );
+    CREATE INDEX idx_tq_sessions_started ON tq_sessions(started_at);
+    CREATE INDEX idx_tq_sessions_day     ON tq_sessions(day);
+    CREATE INDEX idx_tq_sessions_mode    ON tq_sessions(mode, variant, wpm);
+    "#,
 ];
 
 pub const LATEST: i64 = MIGRATIONS.len() as i64;
