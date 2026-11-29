@@ -23,7 +23,8 @@ interface TyperStore {
   /** True between pressing Start and the native side taking over. */
   starting: boolean;
   setText(text: string): void;
-  start(): Promise<void>;
+  /** Type the text box, or `text` when given (the text box is left as it is). */
+  start(text?: string): Promise<void>;
   stop(): Promise<void>;
   toggle(): Promise<void>;
 }
@@ -45,11 +46,12 @@ export const useTyper = create<TyperStore>((set, get) => ({
       }
     }, 400);
   },
-  start: async () => {
+  start: async (given?: string) => {
     if (get().starting || isBusy(get().status)) return;
     const toast = nexus().toast;
     const options = nexus().settings.typer;
-    if (!get().text.trim()) {
+    const text = typeof given === "string" ? given : get().text;
+    if (!text.trim()) {
       toast({ kind: "warning", title: "Nothing to type", body: "Add some text to the Auto Typer first.", ttl: 4000 });
       return;
     }
@@ -59,7 +61,7 @@ export const useTyper = create<TyperStore>((set, get) => ({
     }
     set({ starting: true });
     try {
-      const plan = buildPlan(get().text, options);
+      const plan = buildPlan(text, options);
       await typerStart({ events: plan.events, countdown: Math.min(600, Math.max(0, Math.round(options.countdown) || 0)), lock: options.lock });
     } catch (e) {
       set({ status: { ...IDLE, state: "error", message: String(e) } });

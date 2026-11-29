@@ -2,6 +2,7 @@
 
 mod activity;
 mod ai;
+mod linkchat;
 mod commands;
 mod overlay;
 mod perf;
@@ -20,6 +21,8 @@ mod win_input;
 #[cfg(windows)]
 mod win_session;
 mod screen;
+#[cfg(windows)]
+mod win_clip;
 #[cfg(windows)]
 mod win_region;
 #[cfg(windows)]
@@ -228,6 +231,14 @@ pub fn run() {
             ai::ai_clear_key,
             ai::ai_has_key,
             ai::ai_request,
+            linkchat::openai_set_key,
+            linkchat::openai_clear_key,
+            linkchat::openai_has_key,
+            linkchat::openai_models,
+            linkchat::openai_status,
+            linkchat::linkchat_send,
+            linkchat::linkchat_cancel,
+            linkchat::clipboard_set,
             screen::screen_read,
             screen::region_pick,
             screen::region_done,

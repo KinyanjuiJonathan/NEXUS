@@ -411,6 +411,17 @@ For managing accounts on behalf of other people. Open **Accounts** in the side b
 
 Taskers see only their own tasks, accounts and pay. They sign in on this computer; signing in from other devices would need a hosted server and is not available yet. The code lives in `src/accounts/` (types, `finance.ts`, `rules.ts`, `store.ts`, a swappable `backend.ts`) so other interfaces can reuse it.
 
+## Linked chats (Auto Typer)
+
+Send the Auto Typer's text box to a GPT conversation and get the reply back in NEXUS.
+
+1. Under the text box, **Linked chat** → paste your OpenAI API key (platform.openai.com → API keys). It is stored in the Windows Credential Manager. API use is billed by OpenAI.
+2. **New chat**: a name, the model, and instructions sent with every message.
+3. Put text in the box (type, paste, or capture with the reading region) and press **Send to chat** or **Ctrl+Enter**. The first send to a chat asks for your agreement.
+4. Use the reply: **Copy**, **Put in text box**, or **Type it** into another app. **History** shows earlier messages.
+
+With **Send each reading-region capture to this chat** on, a right-click in the reading region sends what it captured, and the region's bar offers **COPY REPLY** when the answer is in. The connection lives in `src-tauri/src/linkchat.rs` (requests, streaming, key) and `src-tauri/core/src/openai.rs` (request body and stream parsing, tested); the app side is `src/lib/linkchat/` and `src/components/LinkChat.tsx`.
+
 ## Reminders & background behaviour
 
 - Reminders are scheduled into SQLite and delivered by a **background thread in the NEXUS process**. It keeps running while all windows are hidden in the tray, which is why closing the window minimizes to the tray by default.

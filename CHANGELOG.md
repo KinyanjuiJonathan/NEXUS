@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.32 (29 November 2026)
+
+**Linked chats: send text or screen captures to GPT**
+- **A linked chat under the Auto Typer's text box.** Connect your OpenAI API key once, create a chat (a name, the model, and standing instructions), and press **Send to chat** or **Ctrl+Enter**. Whatever is in the text box goes to the chat: typed, pasted, or captured with the reading region. The reply appears under the text box as it is written, and can be stopped at any time.
+- **Use the reply.** **Copy** it, **Put in text box** (replace what is there, or add it below), or **Type it** into another app with your usual rhythm settings; the text box is left as it is. Double-clicking the reply copies it too.
+- **It remembers like a chat.** Follow-up messages continue the same conversation. Each chat keeps its own history in NEXUS (**History**), which can be cleared; if OpenAI no longer has the earlier conversation, it is rebuilt from that history automatically.
+- **Several chats.** Pick the chat from the list; each has its own model and instructions. To carry on from a ChatGPT chat, paste what it needs to know into the instructions. Chats in the ChatGPT app itself cannot be reached by other apps, so they do not appear here.
+- **One press from the screen (optional).** With **Send each reading-region capture to this chat** on, a right-click in the reading region captures the text and sends what is new straight away. The region's bar shows "Sent to the linked chat…", then **Reply ready** with a **COPY REPLY** button, so you never have to switch to NEXUS.
+- **Privacy and cost.** The API key is kept in the Windows Credential Manager, never in NEXUS's screens or files. The first time you send to a chat, NEXUS shows where the text is going and asks; nothing is sent otherwise. Screen reading still happens on your PC. Use of the OpenAI API is billed by OpenAI, separately from a ChatGPT subscription.
+- Clear messages when something is wrong: no key, a key OpenAI does not accept, no credit or too many requests, a model the key cannot use, or no connection. The text stays in the box.
+
 ## v1.1.31 (29 November 2026)
 
 **Update check: a second route, and a way forward when it fails**

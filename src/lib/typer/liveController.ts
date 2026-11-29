@@ -6,6 +6,7 @@ import { buildPlan } from "./engine";
 import { isBusy, useTyper } from "./controller";
 import { NEW_DICTATION, backspaceEvents, dictate, type DictationState } from "./live";
 import { Stitcher, layout, mergeIntoPad, render } from "./extract";
+import { linkChat } from "@/lib/linkchat/useLinkChat";
 
 export type LiveSource = "voice" | "screen";
 export type LivePhase = "idle" | "listening" | "reading" | "typing";
@@ -286,6 +287,18 @@ export const useLive = create<LiveStore>((set, get) => {
           }
           set((s) => ({ input: seen.map((l) => l.text), fresh: r.fresh, extract: { lines: stitcher.lines.length, added: r.added, readings: s.extract.readings + 1, aligned: r.aligned, done: stitcher.lines.length > 0 } }));
           void regionNote(seen.length ? (r.added ? `found:${r.added}` : "none") : "empty");
+          // One press: what this capture added goes straight to the linked chat that asks for captures.
+          const chats = linkChat();
+          const chat = chats.chats.find((c) => c.id === chats.currentId);
+          if (r.added && chat?.sendCaptures && chat.allowed && chats.hasKey && !chats.sending) {
+            const fresh = r.added - r.prepended > 0 ? render(stitcher.lines, false, count + r.prepended) : render(stitcher.lines.slice(0, r.prepended), false);
+            void (async () => {
+              await regionNote("sent");
+              const reply = await chats.send(fresh, { source: "capture", chatId: chat.id });
+              const now = linkChat();
+              await regionNote(reply && !reply.partial ? `reply:${reply.text}` : `chatfail:${now.error ?? now.note ?? "No reply came back."}`);
+            })();
+          }
         } catch (e) {
           set({ error: e instanceof Error ? e.message : String(e) });
           void regionNote("error");

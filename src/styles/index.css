@@ -391,6 +391,8 @@ html.overlay body {
 .frame-root { position: fixed; inset: 0; font-family: "Segoe UI", system-ui, sans-serif; user-select: none; overflow: hidden; }
 .frame-bar { position: absolute; left: 5px; top: 4px; height: 24px; max-width: calc(100% - 10px); padding: 0 2px 0 6px; display: flex; align-items: center; gap: 6px; border-radius: 7px 7px 0 0; font-size: 11px; font-weight: 600; color: #04121a; background: #22d3ee; white-space: nowrap; cursor: move; transition: background-color 0.2s; }
 .frame-bar.frame-ok { background: #34d399; }
+.frame-bar.frame-chat { background: #a78bfa; }
+.frame-bar.frame-bad { background: #f87171; }
 .frame-grip { opacity: 0.6; font-size: 12px; line-height: 1; }
 .frame-text { overflow: hidden; text-overflow: ellipsis; }
 .frame-x { width: 20px; height: 20px; border: 0; border-radius: 5px; background: transparent; color: #04121a; font-size: 16px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
@@ -410,3 +412,7 @@ html.overlay body {
 .frame-ne { right: 0; top: 28px; width: 16px; height: 16px; cursor: nesw-resize; }
 .frame-sw { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
 .frame-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
+
+/* ------------------------------------------------------------------ Auto Typer: linked chat */
+.linkchat { transition: border-color 0.25s, box-shadow 0.25s; background: color-mix(in oklab, var(--text) 2%, transparent); }
+.linkchat-on { border-color: color-mix(in oklab, var(--accent) 55%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent), 0 10px 30px -16px var(--accent); }

@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.32",
+    date: "2026-11-29",
+    title: "Linked chats: send text or screen captures to GPT",
+    changes: [
+      "New in the Auto Typer: a linked chat under the text box. Send the text box to a GPT chat and the reply appears in NEXUS as it is written.",
+      "Copy the reply, put it in the text box, or have it typed into another app. Each chat keeps its history and remembers the conversation.",
+      "Optional one press: each reading-region capture is sent to the chat, and the reply can be copied from the region's bar.",
+      "Uses your OpenAI API key, kept in the Windows Credential Manager. Nothing is sent until you allow it for each chat.",
+    ],
+  },
+  {
     version: "1.1.31",
     date: "2026-11-29",
     title: "Update check: a second route, and a way forward when it fails",

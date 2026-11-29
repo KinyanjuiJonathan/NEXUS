@@ -473,3 +473,48 @@ export async function helloVerify(message: string): Promise<boolean> {
   if (!native) return false;
   return invokeSafe<boolean>("hello_verify", { message });
 }
+
+
+// ------------------------------------------------------------------ linked chats (OpenAI)
+
+export interface LinkChatSend {
+  id: string;
+  model: string;
+  instructions: string;
+  input: string;
+  previous: string | null;
+  history: { role: "user" | "assistant"; text: string }[];
+}
+export interface LinkChatResult {
+  responseId: string;
+  text: string;
+  rebuilt: boolean;
+}
+
+export const openaiHasKey = () => (native ? invokeSafe<boolean>("openai_has_key") : Promise.resolve(false));
+export const openaiSetKey = (key: string) => invokeSafe<void>("openai_set_key", { key });
+export const openaiClearKey = () => invokeSafe<void>("openai_clear_key");
+export const openaiModels = () => invokeSafe<{ models: string[]; suggested: string | null }>("openai_models");
+
+/** Send one message to a linked chat; `onDelta` gets the answer as it is written. */
+export async function linkChatSend(req: LinkChatSend, onDelta: (text: string) => void): Promise<LinkChatResult> {
+  if (!native) throw new Error("Linked chats run in the NEXUS desktop app for Windows.");
+  const off = await listenTo<{ id: string; delta: string }>("nexus://linkchat", (e) => e.id === req.id && onDelta(e.delta));
+  try {
+    return await invokeSafe<LinkChatResult>("linkchat_send", { req });
+  } finally {
+    off();
+  }
+}
+export const linkChatCancel = (id: string) => invokeSafe<void>("linkchat_cancel", { id }).catch(() => {});
+
+/** Copy text: through the page when it has focus, otherwise through Windows directly. */
+export async function copyText(text: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    if (!native) throw new Error("Could not copy. Select the text and press Ctrl+C.");
+  }
+  await invokeSafe<void>("clipboard_set", { text });
+}

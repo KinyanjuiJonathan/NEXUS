@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "nexus"
-version = "1.1.31"
+version = "1.1.32"
 description = "NEXUS — futuristic AI productivity & time management command center"
 authors = ["NEXUS contributors"]
 
@@ -57,6 +57,8 @@ windows = { version = "0.58", features = [
   "Win32_System_Threading",
   "Win32_Media",
   "Win32_System_RemoteDesktop",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
   "Wdk_Graphics_Direct3D",
 ] }
 ferrisetw = "1.2"

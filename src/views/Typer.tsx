@@ -9,6 +9,7 @@ import { DEFAULT_TYPER, MAX_REPEAT, buildPlan, htmlToMarkup, markupToHtml, prepa
 import { isBusy, useTyper } from "@/lib/typer/controller";
 import { LiveTyper } from "@/components/LiveTyper";
 import { useLive } from "@/lib/typer/liveController";
+import { LinkChatPanel } from "@/components/LinkChat";
 import { Button, Card, CardHeader, Field, Input, Kbd, ProgressBar, Segmented, Select, Toggle, cx } from "@/components/ui";
 
 const accel = (s: string) => s.replace("CommandOrControl", "Ctrl");
@@ -335,6 +336,7 @@ export default function TyperView() {
               <>
                 <ExtractBar text={text} literal={literal} busy={busy} />
                 <Editor value={text} onChange={setText} literal={literal} disabled={busy} follow={capturing} />
+                <LinkChatPanel />
               </>
             ) : (
               <LiveTyper source="voice" />
