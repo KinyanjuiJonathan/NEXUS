@@ -192,7 +192,8 @@ export class Collector {
 
   resume(now: number): void {
     if (this.s.pausedAt == null) return;
-    this.s.pausedMs += Math.max(0, now - this.s.pausedAt);
+    // not clamped: a round carried on in a later session meets a clock that started again from zero
+    this.s.pausedMs += now - this.s.pausedAt;
     this.s.pausedAt = null;
     // the first key after a pause says nothing about how quickly it was reached
     this.s.lastAt = null;
@@ -364,6 +365,18 @@ export class Collector {
 
   snapshot(): CollectorSnapshot {
     return structuredClone(this.s);
+  }
+
+  /**
+   * A snapshot that can be carried on at any later time, even after the
+   * program was closed: the clock is stopped at the typing time so far, and
+   * starts again with the next key.
+   */
+  freeze(now: number): CollectorSnapshot {
+    const copy = structuredClone(this.s);
+    if (copy.startedAt == null) return copy;
+    const elapsed = this.elapsed(now);
+    return { ...copy, startedAt: 0, pausedAt: elapsed, pausedMs: 0, idleMs: 0, lastAt: null, lastOk: false };
   }
 
   /** The round's figures. `durationMs` overrides the measured time when a clock decided it (a 60-second test lasts 60 seconds). */

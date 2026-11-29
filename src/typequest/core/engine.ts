@@ -92,8 +92,9 @@ export class TextEngine {
     return e;
   }
 
-  snapshot(): TextSnapshot {
-    return { text: this.chars.join(""), marks: [...this.marks], erred: this.erred.map((x) => (x ? 1 : 0)), pos: this.pos, rules: { ...this.rules }, collector: this.collector.snapshot() };
+  /** The round as it stands. With `now`, the clock is stopped so that it can be carried on at any later time. */
+  snapshot(now?: number): TextSnapshot {
+    return { text: this.chars.join(""), marks: [...this.marks], erred: this.erred.map((x) => (x ? 1 : 0)), pos: this.pos, rules: { ...this.rules }, collector: now == null ? this.collector.snapshot() : this.collector.freeze(now) };
   }
 
   get length(): number {

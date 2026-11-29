@@ -215,6 +215,32 @@ describe("typing a text", () => {
   });
 });
 
+describe("carrying on later", () => {
+  it("a round saved with its clock stopped continues in a new session, whatever the clock says there", () => {
+    const e = new TextEngine("one two three", { errorMode: "stop" });
+    type(e, "one two", 50_000, 250); // keys at 50.0 s … 51.5 s of this session's clock
+    const saved = JSON.parse(JSON.stringify(e.snapshot(52_000))); // left half a second later
+    // a new session: its clock starts again near zero
+    const again = TextEngine.restore(saved);
+    expect(again.pos).toBe(7);
+    expect(again.collector.paused).toBe(true);
+    expect(again.collector.elapsed(123)).toBe(2000);
+    type(again, " three", 900, 200); // 0.9 s … 1.9 s
+    expect(again.done).toBe(true);
+    const s = again.collector.finish(1900);
+    expect(s.durationMs).toBe(2000 + 1000);
+    expect(s.chars).toBe(13);
+    expect(s.words).toBe(3);
+    // the first key after carrying on is not timed against the last one before
+    expect(s.keys[" "].n).toBe(1);
+  });
+
+  it("freezing before the first key changes nothing", () => {
+    const e = new TextEngine("ab");
+    expect(TextEngine.restore(e.snapshot(5000)).collector.started).toBe(false);
+  });
+});
+
 describe("typing code", () => {
   const code = "if x:\n    y = 1\n\nz()";
 
