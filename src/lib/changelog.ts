@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.34",
+    date: "2026-11-29",
+    title: "Settings: the OpenAI key is accepted wherever it is pasted",
+    changes: [
+      "An OpenAI key pasted into the AI assistant's key field in Settings is now saved for Linked chats, instead of being refused.",
+      "The two key fields in Settings say clearly which is which: OpenAI for Linked chats, Anthropic (Claude) for the AI assistant.",
+    ],
+  },
+  {
     version: "1.1.33",
     date: "2026-11-29",
     title: "Linked chats: change the API key easily",

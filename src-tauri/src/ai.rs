@@ -30,7 +30,7 @@ fn read_key() -> Option<String> {
 pub fn ai_set_key(key: String) -> CmdResult<()> {
     let key = key.trim();
     if !key.starts_with("sk-ant-") || key.len() < 20 {
-        return Err("That doesn't look like an Anthropic API key (it should start with sk-ant-).".into());
+        return Err("That doesn't look like an Anthropic API key (it should start with sk-ant-). An OpenAI key goes in Settings → Linked chats.".into());
     }
     entry()?.set_password(key).map_err(|e| format!("could not save the key: {e}"))
 }

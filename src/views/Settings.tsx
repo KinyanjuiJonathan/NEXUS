@@ -21,6 +21,7 @@ import { UpdatesAndFeedback } from "@/components/Updates";
 import { ReminderPicker } from "@/components/ReminderPicker";
 import { confirm } from "@/components/Confirm";
 import { ApiKeyManager } from "@/components/LinkChat";
+import { linkChat } from "@/lib/linkchat/useLinkChat";
 import { KeyRound } from "lucide-react";
 
 function Section({ id, title, icon, children }: { id: string; title: string; icon: ReactNode; children: ReactNode }) {
@@ -488,7 +489,7 @@ export default function SettingsView() {
       </Section>
 
       <Section id="linkchat" title="Linked chats (OpenAI)" icon={<KeyRound size={16} />}>
-        <p className="text-xs text-muted">The key the Auto Typer's linked chats use to send text to GPT. Changing it here changes it for every linked chat.</p>
+        <p className="text-xs text-muted">The OpenAI key (it starts with sk-) that the Auto Typer's linked chats use to send text to GPT. Changing it here changes it for every linked chat. The Anthropic key further down is a different key, for the AI assistant.</p>
         <ApiKeyManager />
       </Section>
 
@@ -496,11 +497,21 @@ export default function SettingsView() {
         <Toggle checked={settings.aiEnabled} onChange={(v) => set("aiEnabled", v)} label="Enable Claude-powered suggestions" description="NEXUS works fully without this. When on, task/appointment titles and times (not notes) are sent to Anthropic only when you ask for an AI action." />
         <Toggle checked={settings.aiConsent} disabled={!settings.aiEnabled} onChange={(v) => set("aiConsent", v)} label="I consent to sending this data to Anthropic's API" />
         <div className="grid sm:grid-cols-[1fr_auto] gap-2 items-end">
-          <Field label={hasKey ? "API key saved in Windows Credential Manager ✓" : "Anthropic API key"} hint="Stored by the Rust backend in the OS credential vault; the UI can never read it back.">
+          <Field label={hasKey ? "Anthropic (Claude) API key saved in Windows Credential Manager ✓" : "Anthropic (Claude) API key"} hint="For the AI assistant only. The OpenAI key for linked chats goes in Linked chats above (an OpenAI key pasted here is saved there).">
             <Input type="password" placeholder={hasKey ? "•••••••• (replace)" : "sk-ant-…"} value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" disabled={!native} />
           </Field>
           <div className="flex gap-2">
-            <Button variant="primary" disabled={!key.trim() || !native} onClick={async () => { try { await aiSetKey(key); setKey(""); setHasKey(true); s.toast({ kind: "success", title: "API key saved securely" }); } catch (e) { s.toast({ kind: "error", title: "Couldn't save key", body: String(e) }); } }}>Save key</Button>
+            <Button variant="primary" disabled={!key.trim() || !native} onClick={async () => {
+              const k = key.trim();
+              // an OpenAI key pasted here belongs to the linked chats: save it there instead of refusing it
+              if (k.startsWith("sk-") && !k.startsWith("sk-ant-")) {
+                const why = await linkChat().setKey(k);
+                if (why && !linkChat().hasKey) return s.toast({ kind: "error", title: "Couldn't save the OpenAI key", body: why });
+                setKey("");
+                return s.toast({ kind: "success", title: "Saved as the OpenAI key for Linked chats", body: why ? `That is an OpenAI key, so it was saved for the Auto Typer's linked chats (see Linked chats above). ${why}` : "That is an OpenAI key, so it was saved for the Auto Typer's linked chats (see Linked chats above). This field is for an Anthropic (Claude) key.", ttl: 9000 });
+              }
+              try { await aiSetKey(k); setKey(""); setHasKey(true); s.toast({ kind: "success", title: "Anthropic API key saved securely" }); } catch (e) { s.toast({ kind: "error", title: "Couldn't save the key", body: String(e) }); }
+            }}>Save key</Button>
             {hasKey && <Button variant="danger" onClick={async () => { await aiClearKey(); setHasKey(false); }}>Remove</Button>}
           </div>
         </div>

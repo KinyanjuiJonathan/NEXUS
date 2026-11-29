@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.34 (29 November 2026)
+
+**Settings: the OpenAI key is accepted wherever it is pasted**
+- **Fixed: saving the OpenAI key from Settings could fail.** Settings has two key fields: **Linked chats (OpenAI)** and, further down, **AI assistant (optional)**, which takes an Anthropic (Claude) key and refused anything else ("That doesn't look like an Anthropic API key"). Its label only said "API key saved…" once a key was there, so it was easy to use the wrong one. In v1.1.32 it was the only key field in Settings.
+- An OpenAI key (starting with sk-) pasted into the AI assistant's field is now recognised and saved for Linked chats, with a notice saying so. Anthropic keys are saved for the AI assistant as before.
+- Both fields now say which key they take and what it is for.
+
 ## v1.1.33 (29 November 2026)
 
 **Linked chats: change the API key easily**
