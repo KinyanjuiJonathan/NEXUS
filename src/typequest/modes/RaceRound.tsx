@@ -270,7 +270,7 @@ export function RaceRound({ spec, onDone, onQuit, onRestart }: ModeProps) {
       <div ref={stage} className="relative flex-1 min-h-0 mx-4 rounded-2xl overflow-hidden" style={{ border: "1px solid var(--tq-line)" }}>
         <canvas ref={canvas} className="absolute inset-0 w-full h-full" aria-hidden />
 
-        <div className="absolute left-3 bottom-3 tq-hide-compact rounded-xl px-3.5 py-2.5" style={{ background: "rgba(6,8,18,0.62)", backdropFilter: "blur(6px)" }}>
+        <div className="absolute left-3 bottom-3 tq-hide-compact rounded-xl px-3.5 py-2.5" style={{ background: "rgba(6,8,18,0.74)" }}>
           <div className="flex items-end gap-4">
             <div>
               <div className="tq-num text-[30px] font-bold leading-none" style={{ color: hud.nitro > 0 ? setup.trail.a : "var(--tq-ink)" }}>{Math.round(hud.kmh)}</div>
@@ -289,7 +289,7 @@ export function RaceRound({ spec, onDone, onQuit, onRestart }: ModeProps) {
           </div>
         </div>
 
-        <div className="absolute right-3 bottom-3 rounded-xl px-3.5 py-2.5" style={{ background: "rgba(6,8,18,0.62)", backdropFilter: "blur(6px)" }} title="Five words in a row without a mistake light the nitro.">
+        <div className="absolute right-3 bottom-3 rounded-xl px-3.5 py-2.5" style={{ background: "rgba(6,8,18,0.74)" }} title="Five words in a row without a mistake light the nitro.">
           <div className="flex items-center gap-2">
             <Flame size={16} style={{ color: hud.nitro > 0 ? setup.trail.a : "var(--tq-dim)" }} className={hud.nitro > 0 ? "tq-pulse" : undefined} />
             <span className="tq-label" style={{ color: hud.nitro > 0 ? setup.trail.a : undefined }}>{hud.nitro > 0 ? "Nitro!" : "Nitro"}</span>
@@ -321,7 +321,7 @@ export function RaceRound({ spec, onDone, onQuit, onRestart }: ModeProps) {
 
         {ready && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="rounded-2xl px-6 py-4 text-center tq-rise" style={{ background: "rgba(6,8,18,0.7)", backdropFilter: "blur(8px)", border: "1px solid var(--tq-line2)" }}>
+            <div className="rounded-2xl px-6 py-4 text-center tq-rise" style={{ background: "rgba(6,8,18,0.82)", border: "1px solid var(--tq-line2)" }}>
               <div className="flex justify-center gap-2 mb-2">
                 {[0, 1, 2].map((i) => (
                   <i key={i} className="h-3.5 w-3.5 rounded-full tq-pulse" style={{ background: "#ef4444", boxShadow: "0 0 12px #ef4444", animationDelay: `${i * 0.25}s` }} />

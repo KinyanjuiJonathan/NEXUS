@@ -261,7 +261,7 @@ export function Results() {
                 ))}
               </ul>
             ) : (
-              <p className="text-xs tq-dim mt-3">{result.counted ? "Too short to earn experience. Rounds earn by what was typed well, not by time spent." : "Rounds that are not counted earn nothing, and cost nothing."}</p>
+              <p className="text-xs tq-dim mt-3">{!result.counted ? "Rounds that are not counted earn nothing, and cost nothing." : st.chars < 10 ? "Too short to earn experience. Rounds earn by what was typed well, not by time spent." : "Experience comes from what is typed well, and this round had too many mistakes to earn any. Slower and clean is the way: the speed follows."}</p>
             )}
             {s.coins > 0 && (
               <div className="mt-3 pt-3" style={{ borderTop: "1px solid var(--tq-line)" }}>

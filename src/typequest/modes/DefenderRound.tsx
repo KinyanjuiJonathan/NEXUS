@@ -319,7 +319,7 @@ export function DefenderRound({ spec, onDone, onQuit, onRestart }: ModeProps) {
 
         {ready && (
           <div className="absolute left-0 right-0 flex justify-center pointer-events-none" style={{ top: `${SHIP_Y * 100 - 34}%` }}>
-            <div className="rounded-2xl px-6 py-3.5 text-center tq-rise" style={{ background: "rgba(6,8,18,0.72)", backdropFilter: "blur(8px)", border: "1px solid var(--tq-line2)" }}>
+            <div className="rounded-2xl px-6 py-3.5 text-center tq-rise" style={{ background: "rgba(6,8,18,0.84)", border: "1px solid var(--tq-line2)" }}>
               <p className="tq-display text-[19px] font-bold">Type a word to open fire</p>
               <p className="text-xs tq-dim mt-1">The first letter locks on · <span className="tq-kbd">Backspace</span> lets go of a word · green capsules are power-ups</p>
             </div>

@@ -14,6 +14,7 @@
 |---|---|---|
 | `main` window | React 19, TypeScript, Tailwind 4, Framer Motion | Full app UI. Also the only window that finishes expired timers (`processTimers`), so expiry is processed exactly once. |
 | `overlay` window | Same bundle (`index.html?window=overlay`) | Transparent, undecorated, `alwaysOnTop`, `skipTaskbar`, `focus: false`. Renders `OverlayApp`. |
+| `typequest` window | Same bundle (`index.html?window=typequest`), created on demand | The typing game. Undecorated with its own title bar, resizable, never created or focused except on a user action (button, tray, shortcut). Does **not** load the app store: see [TypeQuest](#typequest). |
 | Rust shell (`src-tauri/src`) | Tauri 2 | IPC commands, tray, global shortcuts, overlay state (pin / click-through via `set_ignore_cursor_events`), autostart, single instance, window-state persistence, reminder scheduler, AI proxy, WinRT speech. |
 | `activity.rs`, `win_session.rs` (`src-tauri/src`) | `GetLastInputInfo`, `WTSQuerySessionInformation` | Activity monitor thread. Once a second it samples system-wide idle time and the session lock state and feeds `nexus_core::activity::Tracker`, which reports going away (idle past the limit, locked for 5 s, or a jump between samples = sleep) and coming back, each with the exact timestamp of the last/first input. Reports are broadcast as `nexus://activity`; the main window applies them to the work clock (`store.handleActivity`), so tracking is correct while the window is hidden or its timers are throttled. A `workHeartbeat` setting is written every 30 s and on quit; at start-up an open session with an old heartbeat gets a pause from that moment, so time while NEXUS was not running is never counted. |
 | `typer.rs`, `win_input.rs` (`src-tauri/src`) | `SendInput`, `WH_MOUSE_LL` | Auto Typer playback. The UI plans every key press and release (`lib/typer/engine.ts`); `nexus_core::typer::play` replays the plan on a worker thread through a `Host` trait (timing, pause/resume, release-everything-on-exit; unit-tested with a fake host). The Windows host sends letters, digits and modified keys as virtual keys and everything else as Unicode packets, never types into NEXUS's own windows, treats Esc as an emergency stop, and for *Lock onto the text box* installs a low-level mouse hook that swallows clicks and pauses when the foreground window changes. Status is broadcast as `nexus://typer`. The start/stop shortcut is registered only while the Auto Typer view is mounted. |
@@ -52,6 +53,7 @@ Both windows hold their own copy of the app store. After every successful mutati
 | `lib/perf.ts` | One shared 1 Hz poller per window with a one-minute history, metric selection and the SVG path maths for the live graph (`components/PerfGraph.tsx`) |
 | `lib/typer/engine.ts` | Auto Typer planner: markup parsing, the humanised keystroke plan (holds, gaps, overlap, bursts, typos, revisions) and rich-text paste conversion; tested by replaying plans into a model editor |
 | `lib/ticker.ts` | Shared second-aligned clock; pauses when hidden, re-syncs on resume |
+| `typequest/` | The typing game: `core/` (pure rules, unit-tested), `content/` (built-in words, sentences, facts, code, stories), `modes/` (the games), `screens/`, `ui/`, `audio/` (synthesised), `store.ts` (the game window's own state). `nexus.ts`, `NexusCard.tsx`, `suggest.ts` and `bridge.ts` are the only parts the main window loads |
 
 ## Time handling
 
@@ -78,7 +80,7 @@ scheduler thread (own SQLite connection, WAL):
 
 Snooze sets `fire_at = now + m` and clears `fired_at`. Recurring events get two weeks of reminders, refreshed hourly and at startup.
 
-## Database schema (SQLite, schema v3)
+## Database schema (SQLite, schema v6)
 
 All timestamps are UTC epoch milliseconds (`INTEGER`). JSON columns are UTF-8 text.
 
@@ -135,6 +137,12 @@ Indexes: `due_at`; `(status, deleted_at, archived_at)`; `completed_at`.
 ### `app_meta` (v2)
 `key` PK · `value`: internal bookkeeping, e.g. `last_auto_backup`.
 
+### `tq_docs`, `tq_sessions` (v6)
+TypeQuest's data, in tables of its own so that nothing else in the schema changed.
+`tq_docs`: `key` PK · `value` (JSON) · `updated_at`. One document each for `profile`, `keys` (per-key statistics), `records`, `campaign`, `missions`, `inventory`, `settings`, `ghosts`, `resume`. Every document carries a version and is normalised when read, so a missing or damaged document comes out complete instead of stopping the game.
+`tq_sessions`: one row per round: `id` PK · `started_at` · `ended_at` · `day` (in the home zone) · `mode` · `variant` · `duration_ms` · `wpm` · `raw_wpm` · `accuracy` · `consistency` · `chars` · `keystrokes` · `errors` · `words` · `max_combo` · `score` · `xp` · `coins` · `completed` · `counted` · `detail` (JSON: per-key figures, speed over time, mistakes). Indexed by start time, by day and by mode/variant/speed.
+`Store::tq_commit` writes a round, the documents it changed and its history entries in **one transaction**, after validating all of it.
+
 ## Migration strategy
 
 - Versioned with `PRAGMA user_version`; migrations are an append-only list in `core/src/migrations.rs`.
@@ -149,6 +157,19 @@ Indexes: `due_at`; `(status, deleted_at, archived_at)`; `completed_at`.
 - `restore_from(path, safety_copy)`: opens the file read-only, runs `PRAGMA integrity_check`, verifies it is a NEXUS database and not from a newer schema, writes a safety copy of the current data, then uses the SQLite online-backup API to replace the live database, and finally migrates.
 - JSON export/import: schema-versioned `ExportBundle`; import is preceded by a safety backup.
 - Daily rolling auto-backup (keep 7) at startup.
+
+## TypeQuest
+
+The typing game is a second application in the same bundle, kept apart from the rest of NEXUS on purpose:
+
+- **Its own window and state.** `main.tsx` renders `typequest/index.tsx` for the `typequest` window *without* `bootstrapStore()`. The game never holds tasks, timers or settings, so nothing it does can change them. It talks to the database through its own commands (`tq_load`, `tq_commit`, `tq_session`, `tq_export`, `tq_import`, `tq_reset`, …) in `src-tauri/src/typequest.rs`, which only read and write the `tq_*` tables (plus history entries, see below).
+- **Input.** Keys are read from `keydown` events of the game window while a round is mounted (`modes/useRound.ts`): only trusted events, never during IME composition, never with Ctrl/Alt/Meta held. There is no global hook and no native key reading for the game. A round pauses on `blur` and `visibilitychange`; `paste` and `drop` are blocked. Rounds typed implausibly fast, or while the Auto Typer was sending keys, are saved as "not counted".
+- **Rules are pure.** Everything that decides an outcome lives in `typequest/core`: the typing engine (`engine.ts`), statistics (`stats.ts`: WPM is correct characters ÷ 5 per minute; accuracy counts every wrong key, corrected or not), key statistics and the adaptive text builder (`keystats.ts`, `adaptive.ts`), experience, levels, combos and the streak (`progression.ts`), the campaign, ranks, rewards, achievements, missions, the race (`race.ts`) and the defence (`defender.ts`). `round.ts: applyResult(state, result)` returns the new state and everything to celebrate without touching anything else, so the store writes a round with a single `tq_commit`. Failed writes are kept and retried; writes are serialised.
+- **Drawing.** The typing lane and the on-screen keyboard update the DOM directly per key press (no React render on a key). The race and the defence draw on a canvas at 60 or 30 frames a second (a setting), at a device-pixel ratio capped at 1.5, and stop drawing while paused or hidden. Art is vector shapes and audio is synthesised with Web Audio: no image, sound or font is fetched.
+- **Work clock.** The Rust side announces the game window's state (`nexus://typequest-state`). While the window is in front, the main window's store adds a pause marked `by: "typequest"` to a running work session and ends only that pause when the window is put away (`setGameInFront`). Activity inside the game therefore never starts or resumes the clock. A marked pause left open by a crash becomes an ordinary away-pause at the next start.
+- **Suggestions.** `typequest/suggest.ts` decides (pure, tested) whether an offer may be shown: enabled, not "Not today", under the daily limit, past the cool-down, no focus timer running, the game not already open, and enough free time before the next planned block. `App.tsx` calls it when the user comes back from being away, starts a break or completes a task, and shows a toast with a Play button. Nothing else ever opens the game.
+- **History and sync.** `tq_commit` may carry `activity_log` entries (`typing_session`, `typing_milestone`); it then broadcasts `typequest-activity` so the main window reloads its history, and otherwise `typequest`, which only refreshes the dashboard card (`typequest/nexus.ts`, read through `tq_summary`).
+- **Backups.** The v5 → v6 migration is preceded by the usual `nexus-pre-v6-…` backup and adds tables only. Game data is part of every database backup and of the JSON export (`ExportBundle.typequest`, optional, so older exports import unchanged). The game's own restore and reset write `nexus-before-typequest-…` first.
 
 ## Security & privacy
 

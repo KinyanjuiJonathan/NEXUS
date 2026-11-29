@@ -11,6 +11,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.30",
+    date: "2026-11-29",
+    title: "TypeQuest: a touch-typing game inside NEXUS",
+    changes: [
+      "A typing game in its own window: open it from the side bar, the Dashboard card, the tray or with Ctrl+Shift+Q.",
+      "Ten ways to play: a campaign of eight worlds with bosses, a neon highway race, a space defence, stories, speed tests, code hacking, knowledge rounds, Zen, a training lab and certification tests.",
+      "It learns your weak keys and builds practice around them; the on-screen keyboard shows the right finger and fades as you learn.",
+      "Levels, coins, achievements, missions, records, rivals and ten ranks that need accuracy and mastery, not speed alone. Nothing is sold for money.",
+      "Analytics with charts, a keyboard heat map, finger and letter mastery, and a review of every round.",
+      "It never opens by itself and reads the keyboard only in its own window. Time in the game counts as a break for the work clock.",
+      "Progress is kept in the NEXUS database in new tables of its own; existing data is untouched and backups include it.",
+    ],
+  },
+  {
     version: "1.1.29",
     date: "2026-11-27",
     title: "Auto Typer: Stop can be clicked while locked",

@@ -117,14 +117,22 @@ export function followTypeQuest(onFront: (inFront: boolean) => void): () => void
   let off: (() => void) | undefined;
   let gone = false;
   let last = false;
+  let settle: ReturnType<typeof setTimeout> | null = null;
+  const tell = (inFront: boolean) => {
+    if (inFront === last) return;
+    last = inFront;
+    onFront(inFront);
+  };
   const apply = (status: GameWindowStatus) => {
     useTypeQuest.setState({ window: status });
     const wanted = useTypeQuest.getState().state?.settings.pauseWorkClock !== false;
     const inFront = wanted && status.open && status.visible && status.focused && !status.minimized;
-    if (inFront !== last) {
-      last = inFront;
-      onFront(inFront);
-    }
+    if (settle) clearTimeout(settle);
+    settle = null;
+    // Leaving the game counts at once. Arriving counts after a moment, so a window that only flickers
+    // through the focus (Alt+Tab passing over it) does not leave a pause of a split second behind.
+    if (!inFront) tell(false);
+    else if (!last) settle = setTimeout(() => tell(true), 1200);
   };
   void useTypeQuest
     .getState()
@@ -136,6 +144,7 @@ export function followTypeQuest(onFront: (inFront: boolean) => void): () => void
   return () => {
     gone = true;
     off?.();
-    if (last) onFront(false);
+    if (settle) clearTimeout(settle);
+    tell(false);
   };
 }

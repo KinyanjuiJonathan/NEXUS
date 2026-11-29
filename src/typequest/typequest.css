@@ -31,7 +31,7 @@
   --tq-gold: #fbbf24;
   --tq-line: color-mix(in oklab, var(--tq-ink) 11%, transparent);
   --tq-line2: color-mix(in oklab, var(--tq-ink) 22%, transparent);
-  --tq-panel: color-mix(in oklab, var(--tq-bg2) 72%, transparent);
+  --tq-panel: color-mix(in oklab, var(--tq-bg2) 90%, transparent);
   --tq-raise: color-mix(in oklab, var(--tq-ink) 6%, transparent);
   --tq-display: "Oxanium", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --tq-mono: "JetBrains Mono", "Cascadia Code", "Cascadia Mono", ui-monospace, Consolas, monospace;
@@ -118,11 +118,9 @@
   background: linear-gradient(180deg, color-mix(in oklab, var(--tq-ink) 5%, transparent), transparent 42%), var(--tq-panel);
   border: 1px solid var(--tq-line);
   border-radius: 18px;
-  backdrop-filter: blur(16px) saturate(140%);
-  -webkit-backdrop-filter: blur(16px) saturate(140%);
 }
 .tq-panel.lit { border-color: color-mix(in oklab, var(--tq-a) 45%, transparent); box-shadow: 0 0 0 1px color-mix(in oklab, var(--tq-a) 16%, transparent), 0 18px 50px -24px var(--tq-a); }
-.tq-panel.flat { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--tq-raise); }
+.tq-panel.flat { background: var(--tq-raise); }
 .tq-well { background: color-mix(in oklab, black 26%, transparent); border: 1px solid var(--tq-line); border-radius: 14px; }
 
 .tq-card {
@@ -199,11 +197,11 @@ button.tq-card:disabled { opacity: 0.5; cursor: default; }
 /* ------------------------------------------------------------------ bars and rings */
 .tq-bar { position: relative; height: 8px; border-radius: 999px; background: color-mix(in oklab, var(--tq-ink) 10%, transparent); overflow: hidden; }
 .tq-bar > i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, var(--tone, var(--tq-a)), var(--tone2, var(--tq-b))); transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.tq-bar > i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%); transform: translateX(-100%); animation: tq-shine 2.6s ease-in-out infinite; }
+.tq-bar > i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%); transform: translateX(-100%); animation: tq-shine 2.6s ease-in-out 2; }
 @keyframes tq-shine { 60%, 100% { transform: translateX(100%); } }
 
 /* ------------------------------------------------------------------ title bar and navigation */
-.tq-titlebar { position: relative; z-index: 30; height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 14px; border-bottom: 1px solid var(--tq-line); background: color-mix(in oklab, var(--tq-bg) 70%, transparent); backdrop-filter: blur(14px); user-select: none; }
+.tq-titlebar { position: relative; z-index: 30; height: 40px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 14px; border-bottom: 1px solid var(--tq-line); background: color-mix(in oklab, var(--tq-bg) 88%, transparent); user-select: none; }
 .tq-win-btn { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; color: var(--tq-dim); transition: background 0.12s, color 0.12s; }
 .tq-win-btn:hover { background: var(--tq-raise); color: var(--tq-ink); }
 .tq-win-btn.close:hover { background: #dc2626; color: #fff; }
