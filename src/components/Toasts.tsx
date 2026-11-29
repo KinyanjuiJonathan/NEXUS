@@ -54,6 +54,11 @@ function ToastCard({ t }: { t: Toast }) {
               {t.action.label}
             </button>
           )}
+          {t.secondary && (
+            <button className="mt-1.5 ml-4 text-xs text-muted hover:text-fg hover:underline" onClick={() => { t.secondary!.run(); s.dismissToast(t.id); }}>
+              {t.secondary.label}
+            </button>
+          )}
         </div>
         <button aria-label="Dismiss" className="text-muted hover:text-fg h-6 w-6 flex items-center justify-center rounded-md shrink-0" onClick={() => s.dismissToast(t.id)}>
           <X size={14} />

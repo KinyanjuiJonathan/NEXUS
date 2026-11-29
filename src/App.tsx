@@ -3,7 +3,8 @@ import { useUpdates } from "@/components/Updates";
 import { AmbientLayer, pageMotion, useAmbient } from "@/components/Ambient";
 import { formatTime } from "@/lib/time";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { useNexus, nexus, getBackend } from "@/store";
+import { useNexus, nexus, getBackend, getStore } from "@/store";
+import { followTypeQuest, offerPractice, useTypeQuest } from "@/typequest/nexus";
 import { useUI, type View } from "@/store/ui";
 import { Sidebar, TitleBar, NAV } from "@/components/Shell";
 import { Toasts } from "@/components/Toasts";
@@ -27,7 +28,7 @@ import { useTheme } from "@/lib/useTheme";
 import { usePerfKeepAlive } from "@/lib/perf";
 import { native } from "@/lib/platform";
 import { onTick } from "@/lib/ticker";
-import { activityConfigure, activityState, idleSeconds, listenTo, playChime, signalReady } from "@/lib/platform";
+import { activityConfigure, activityState, idleSeconds, listenTo, notifyQuietly, playChime, signalReady } from "@/lib/platform";
 import { initTyper } from "@/lib/typer/controller";
 import type { ActivityEvent, ReminderItem } from "@/data/types";
 import Dashboard from "@/views/Dashboard";
@@ -85,7 +86,16 @@ export default function App() {
   useEffect(() => {
     const be = getBackend();
     const offs: (() => void)[] = [];
-    offs.push(be.onDataChanged(() => void nexus().reload()));
+    offs.push(
+      be.onDataChanged((entity) => {
+        // The typing game saves after every round. Only its dashboard card needs that, unless it also wrote into the history.
+        if (entity.startsWith("typequest")) {
+          void useTypeQuest.getState().refresh();
+          if (entity !== "typequest-activity") return;
+        }
+        void nexus().reload();
+      }),
+    );
     offs.push(
       be.onReminder((r: ReminderItem) => {
         if (nexus().settings.notificationSound) playChime();
@@ -102,6 +112,56 @@ export default function App() {
       offs.forEach((o) => o());
       un1?.();
       un2?.();
+    };
+  }, []);
+
+  // TypeQuest, the typing game in its own window. Time spent in it is a break for the work clock, and at
+  // moments that are free anyway (back from being away, a break, a task done early) NEXUS may offer a round.
+  // An offer is a note with a Play button: the game never opens by itself and never takes the keyboard.
+  useEffect(() => {
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const later = (ms: number, fn: () => void) => timers.push(setTimeout(fn, ms));
+    const offer = (reason: "back" | "break" | "task", awayMs = 0) => {
+      const st = nexus();
+      if (!st.ready) return;
+      const now = Date.now();
+      const soon = st.events.reduce((m, e) => (e.startAt > now && e.startAt - now < 3 * 3600_000 ? Math.min(m, e.startAt) : m), Infinity);
+      offerPractice(reason, {
+        zone: st.settings.homeZone,
+        awayMs,
+        freeMin: Number.isFinite(soon) ? (soon - now) / 60_000 : null,
+        focusRunning: st.timers.some((t) => t.state === "running" && (t.phase == null || t.phase === "focus")),
+        show: (o) => nexus().toast({ kind: "info", title: o.title, body: o.body, action: { label: "Play", run: o.play }, secondary: { label: "Not today", run: o.notToday }, ttl: 25_000 }),
+        notify: (title, body) => void notifyQuietly(title, body),
+      });
+    };
+    const stopFollowing = followTypeQuest((inFront) => void nexus().setGameInFront(inFront));
+    const unsub = getStore().subscribe((s, prev) => {
+      const e = s.activity[0];
+      if (e && e !== prev.activity[0] && Date.now() - e.at < 5000) {
+        if (e.kind === "task_completed") later(1500, () => offer("task"));
+        else if (e.kind === "paused") later(1500, () => offer("break"));
+      }
+      if (s.timers !== prev.timers && s.timers.some((t) => t.state === "running" && !!t.phase && t.phase !== "focus" && prev.timers.find((x) => x.id === t.id)?.phase === "focus")) later(1500, () => offer("break"));
+    });
+    let awaySince: number | null = null;
+    let unActivity: (() => void) | undefined;
+    let gone = false;
+    void listenTo<ActivityEvent>("nexus://activity", (ev) => {
+      if (ev.kind !== "back") awaySince = awaySince ?? ev.since;
+      else {
+        const away = awaySince != null ? ev.at - awaySince : 0;
+        awaySince = null;
+        // after the welcome-back note, and once the user has had a moment
+        if (away > 0) later(5000, () => offer("back", away));
+      }
+    }).then((u) => (gone ? u() : (unActivity = u)));
+    return () => {
+      gone = true;
+      timers.forEach(clearTimeout);
+      stopFollowing();
+      unsub();
+      unActivity?.();
     };
   }, []);
 

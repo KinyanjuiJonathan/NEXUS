@@ -131,7 +131,10 @@ export function roundXp(stats: RoundStats, ctx: XpContext): XpResult {
     total *= keep;
   }
   // a few seconds of typing cannot be worth much, however it went
-  if (stats.durationMs < 6000) total = Math.min(total, 6);
+  if (stats.durationMs < 6000 && total > 6) {
+    parts.push({ label: "A very short round", xp: 6 - total });
+    total = 6;
+  }
   const xp = Math.max(stats.accuracy >= 85 && stats.chars >= 20 ? 1 : 0, Math.round(total));
   return { xp, parts: parts.map((p) => ({ label: p.label, xp: Math.round(p.xp) })).filter((p) => p.xp !== 0) };
 }

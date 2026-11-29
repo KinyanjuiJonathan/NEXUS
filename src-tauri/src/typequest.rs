@@ -341,8 +341,10 @@ pub fn tq_commit(
     docs: BTreeMap<String, Value>,
     activity: Option<Vec<ActivityEntry>>,
 ) -> CmdResult<()> {
-    state.store()?.tq_commit(session.as_ref(), &docs, activity.as_deref().unwrap_or(&[])).map_err(friendly)?;
-    broadcast_change(&app, win.label(), "typequest");
+    let activity = activity.unwrap_or_default();
+    state.store()?.tq_commit(session.as_ref(), &docs, &activity).map_err(friendly)?;
+    // Other windows only need to reload the NEXUS history when something was written into it.
+    broadcast_change(&app, win.label(), if activity.is_empty() { "typequest" } else { "typequest-activity" });
     Ok(())
 }
 

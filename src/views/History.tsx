@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { DateTime } from "luxon";
 import {
-  CalendarClock, CalendarPlus, CalendarX, CheckCircle2, Flame, History as HistoryIcon, LogIn, LogOut, Pause, Play, Plus, RotateCcw, Search, Trash2, Undo2, Wand2,
+  CalendarClock, CalendarPlus, CalendarX, CheckCircle2, Flame, History as HistoryIcon, Keyboard, LogIn, LogOut, Pause, Play, Plus, RotateCcw, Search, Trash2, Trophy, Undo2, Wand2,
 } from "lucide-react";
 import type { ActivityEntry, ActivityKind } from "@/data/types";
 import { useNexus, nexus } from "@/store";
@@ -29,9 +29,11 @@ const META: Record<ActivityKind, { icon: React.ReactNode; color: string; group: 
   paused: { icon: <Pause size={15} />, color: "var(--warning)", group: "clock" },
   resumed: { icon: <Play size={15} />, color: "var(--success)", group: "clock" },
   time_counted: { icon: <Play size={15} />, color: "var(--success)", group: "clock" },
+  typing_session: { icon: <Keyboard size={15} />, color: "var(--accent)", group: "typing" },
+  typing_milestone: { icon: <Trophy size={15} />, color: "var(--warning)", group: "typing" },
 };
 
-type Filter = "all" | "completed" | "focus" | "clock" | "schedule" | "tasks";
+type Filter = "all" | "completed" | "focus" | "clock" | "schedule" | "tasks" | "typing";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Everything" },
   { id: "completed", label: "Completed" },
@@ -39,6 +41,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "clock", label: "Work clock" },
   { id: "schedule", label: "Scheduling" },
   { id: "tasks", label: "Task changes" },
+  { id: "typing", label: "Typing practice" },
 ];
 
 export default function History() {

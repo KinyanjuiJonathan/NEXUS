@@ -123,6 +123,8 @@ export interface Toast {
   title: string;
   body?: string;
   action?: { label: string; run: () => void };
+  /** A second, quieter choice next to the action ("Not today"). */
+  secondary?: { label: string; run: () => void };
   reminder?: ReminderItem;
   ttl?: number;
 }
@@ -201,6 +203,8 @@ export interface NexusState {
   clockOut(): Promise<void>;
   pauseWork(): Promise<void>;
   resumeWork(): Promise<void>;
+  /** The TypeQuest window came to the front, or was put away: time in the game is a break, never work. */
+  setGameInFront(inFront: boolean): Promise<void>;
   /** Feed the system idle time; auto-pauses/resumes per settings (used where the native activity monitor is unavailable). */
   handleIdle(idleSeconds: number): Promise<void>;
   /** Apply an away / back report from the native activity monitor. Reports are handled strictly in order. */
@@ -436,6 +440,40 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       get().toast({ kind: "info", title: AWAY_TOAST, body: `Nothing was counted after ${formatWithZone(since, s.homeZone, s.hour12)}.`, ttl: 0 });
     };
 
+    /**
+     * The typing game is in front. Typing in it is keyboard activity like any
+     * other, so without this the work clock would count practice as work.
+     */
+    let gameInFront = false;
+
+    /** Pause a running work clock for the game. The pause carries the game's mark, so only this pause is ended when the game is put away. */
+    const pauseForGame = async () => {
+      const w = activeSession(get().workSessions);
+      if (!w || openPause(w)) return;
+      const ts = now();
+      await saveWork({ ...w, pauses: [...w.pauses, { start: ts, end: null, reason: "manual", by: "typequest" }], updatedAt: ts });
+    };
+
+    const resumeFromGame = async () => {
+      const w = activeSession(get().workSessions);
+      const p = openPause(w);
+      if (!w || !p || p.by !== "typequest") return;
+      const ts = now();
+      await saveWork({ ...w, pauses: w.pauses.map((x) => (x === p ? { ...x, end: ts } : x)), updatedAt: ts });
+    };
+
+    /**
+     * A pause the game made was still open when NEXUS last stopped: the game
+     * is gone, so it becomes an ordinary away-pause that ends with the next
+     * real activity.
+     */
+    const releaseGamePause = async () => {
+      const w = activeSession(get().workSessions);
+      const p = openPause(w);
+      if (!w || !p || p.by !== "typequest") return;
+      await saveWork({ ...w, pauses: w.pauses.map((x) => (x === p ? { start: x.start, end: null, reason: "idle" as const, ...(x.timerIds ? { timerIds: x.timerIds } : {}) } : x)) });
+    };
+
     /** More than one open session (see closeStraySessions): close the strays so only real work is counted. */
     const repairWork = async () => {
       const fixed = closeStraySessions(get().workSessions, now());
@@ -493,6 +531,8 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         }
       }
       await ensureAutoWork(at);
+      // activity inside the typing game is not work: a clock that was just started or resumed is paused again
+      if (gameInFront) await pauseForGame();
     };
 
     /**
@@ -816,6 +856,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           const last = (snap.settings as Record<string, unknown> | undefined)?.lastVersion;
           const updatedFrom = typeof last === "string" && version && last !== version ? last : null;
           await reconcileWork((snap.settings as Record<string, unknown> | undefined)?.workHeartbeat, updatedFrom).catch(() => {});
+          await releaseGamePause().catch(() => {});
           await tidySchedule().catch(() => {});
         } catch (e) {
           // Not ready: nothing is shown as if it were the user's (empty) data, and nothing schedules or saves on top of it.
@@ -1345,6 +1386,15 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           if (t && t.state === "paused") await get().resumeTimer(tid);
         }
         get().log("resumed", "Work resumed", `after ${humanDuration(ts - p.start)}`, w.id);
+        });
+      },
+
+      setGameInFront(inFront) {
+        return serial(async () => {
+          if (!get().ready) return;
+          gameInFront = inFront;
+          if (inFront) await pauseForGame();
+          else await resumeFromGame();
         });
       },
 

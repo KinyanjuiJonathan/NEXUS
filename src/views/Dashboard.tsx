@@ -16,6 +16,7 @@ import { TimerReset } from "lucide-react";
 import { GettingStarted } from "@/components/GettingStarted";
 import { WorkClockCard } from "@/components/WorkClock";
 import { SystemMonitor } from "@/components/SystemMonitor";
+import { TypeQuestCard } from "@/typequest/NexusCard";
 import { CurrentTaskStatus } from "@/components/TaskStatus";
 import { ScheduleQueue } from "@/components/ScheduleQueue";
 import { currentBlock } from "@/lib/taskClock";
@@ -169,6 +170,9 @@ export default function Dashboard() {
         <Stat label="Focus time today" value={humanDuration(stats.focusMsToday).replace(" sec", "s")} icon={<Flame size={18} />} tone="var(--accent-2)" onClick={() => setDetail("focus")} />
       </div>
       <StatDetails kind={detail} onClose={() => setDetail(null)} />
+
+      {/* The typing game: today's practice and the buttons that open it. */}
+      <TypeQuestCard />
 
       {/* Level 5: what is next, and the last seven days. */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 items-stretch">

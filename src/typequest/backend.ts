@@ -95,7 +95,7 @@ async function tauriBackend(): Promise<TqBackend> {
       let un: (() => void) | null = null;
       let cancelled = false;
       void listen<{ origin: string; entity: string }>("nexus://data-changed", (e) => {
-        if (e.payload.origin !== label && (e.payload.entity === "typequest" || e.payload.entity === "all")) cb();
+        if (e.payload.origin !== label && (e.payload.entity.startsWith("typequest") || e.payload.entity === "all")) cb();
       }).then((u) => (cancelled ? u() : (un = u)));
       return () => {
         cancelled = true;

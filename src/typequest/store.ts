@@ -272,7 +272,7 @@ export const useGame = create<GameStore>((set, get) => {
       const today = dayTotals(sessions.filter((s) => s.day === m.day), m.day);
       const days = [...get().days.filter((d) => d.day !== m.day), ...today].sort((a, b) => a.day.localeCompare(b.day));
       set({ state: outcome.state, sessions, days, totalSessions: get().totalSessions + 1, outcome, result, round: null, screen: { name: "results" } });
-      await persist(outcome.session, outcome.changed, outcome.activity);
+      await persist(outcome.session, outcome.changed, before.settings.history ? outcome.activity : []);
     },
 
     startBreak(kind) {

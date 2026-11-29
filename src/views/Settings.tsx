@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarCheck, Clock, Sparkles, Wand2, Bell, Brain, Database, Download, Globe, Info, Keyboard, Mic, Monitor, Moon, PanelTop, Power, RefreshCw, Shield, Sun, Target, Upload } from "lucide-react";
+import { CalendarCheck, Clock, Sparkles, Wand2, Bell, Brain, Database, Download, Gamepad2, Globe, Info, Keyboard, Mic, Monitor, Moon, PanelTop, Play, Power, RefreshCw, Shield, Sun, Target, Upload } from "lucide-react";
+import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
 import { DEFAULT_SHORTCUTS, type PerfMetric, type Settings, type Shortcuts } from "@/data/types";
 import { BrandBlock } from "@/components/Brand";
 import { METRIC_LABEL } from "@/lib/perf";
@@ -68,6 +69,8 @@ export default function SettingsView() {
   const settings = useNexus((s) => s.settings);
   const s = nexus();
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => void s.setSetting(k, v);
+  const tqSuggest = useTypeQuest((x) => x.state?.settings.suggest ?? null);
+  const setTqSuggest = useTypeQuest((x) => x.setSuggest);
   const [autostart, setAuto] = useState(false);
   const [hasKey, setHasKey] = useState(false);
   const [key, setKey] = useState("");
@@ -429,6 +432,17 @@ export default function SettingsView() {
         </div>
       </Section>
 
+      <Section id="typequest" title="TypeQuest (typing game)" icon={<Gamepad2 size={16} />}>
+        <p className="text-xs text-muted -mt-1">A touch-typing game that runs in its own window while NEXUS carries on. It reads the keyboard only while its own window is in front, and time spent in it counts as a break for the work clock.</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button variant="soft" icon={<Play size={14} />} onClick={() => launchTypeQuest()}>Open TypeQuest</Button>
+          <span className="text-xs text-muted">Shortcut: {settings.shortcuts.toggleTypeQuest.replace("CommandOrControl", "Ctrl")} (change it below)</span>
+        </div>
+        {tqSuggest && (
+          <Toggle checked={tqSuggest.enabled} onChange={(v) => void setTqSuggest({ enabled: v })} label="Suggest practice when there is free time" description="A quiet note with a Play button when you come back after being away, start a break or finish a task early. Nothing opens by itself and nothing is offered while a focus timer runs. How often, and after how long away, is set in the game's own settings." />
+        )}
+      </Section>
+
       <Section id="shortcuts" title="Global keyboard shortcuts" icon={<Keyboard size={16} />}>
         <p className="text-xs text-muted -mt-1">Work system-wide, even when NEXUS is in the background. Click a field and press a combination with Ctrl/Alt/Shift.</p>
         {(
@@ -439,6 +453,7 @@ export default function SettingsView() {
             ["voice", "Voice command"],
             ["showMain", "Show NEXUS window"],
             ["toggleTyper", "Start / stop Auto Typer (while its screen is open)"],
+            ["toggleTypeQuest", "Open / put away TypeQuest (the typing game)"],
           ] as [keyof Shortcuts, string][]
         ).map(([k, label]) => (
           <div key={k} className="flex items-center justify-between gap-3">
@@ -512,6 +527,7 @@ export default function SettingsView() {
             [settings.shortcuts.toggleOverlay.replace("CommandOrControl", "Ctrl"), "Show/hide overlay (global)"], [settings.shortcuts.toggleClickThrough.replace("CommandOrControl", "Ctrl"), "Overlay click-through (global)"],
             [settings.shortcuts.quickAdd.replace("CommandOrControl", "Ctrl"), "Quick add (global)"], [settings.shortcuts.voice.replace("CommandOrControl", "Ctrl"), "Voice (global)"],
             [settings.shortcuts.toggleTyper.replace("CommandOrControl", "Ctrl"), "Start / stop Auto Typer (global)"], ["Esc", "Stop Auto Typer while it types"],
+            [settings.shortcuts.toggleTypeQuest.replace("CommandOrControl", "Ctrl"), "Open / put away TypeQuest (global)"],
           ].map(([k, d]) => (
             <div key={k + d} className="flex items-center justify-between gap-3"><span className="text-fg-2">{d}</span><Kbd>{k}</Kbd></div>
           ))}

@@ -104,14 +104,20 @@ const base = (spec: RoundSpec, o: TextOutcome, variant: string): RoundResult => 
 
 /** Text someone pasted in as their own practice material, made typeable: plain ASCII, single spaces. */
 export function typeable(text: string): string {
-  return text
-    .replace(/[‘’‚′]/g, "'")
-    .replace(/[“”„″]/g, '"')
-    .replace(/[–—−]/g, "-")
-    .replace(/…/g, "...")
-    .replace(/\s+/g, " ")
-    .replace(/[^\x20-\x7e]/g, "")
-    .trim();
+  return (
+    text
+      // accented letters become their plain letter: the keyboard in the game has no accents
+      .normalize("NFKD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/[‘’‚′]/g, "'")
+      .replace(/[“”„″]/g, '"')
+      .replace(/[–—−]/g, "-")
+      .replace(/…/g, "...")
+      // whatever is left that cannot be typed is dropped, and only then are the gaps closed
+      .replace(/[^\x20-\x7e\s]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
 }
 
 function codeLanguages(language: CodeLanguage | "mixed"): CodeLanguage[] {
