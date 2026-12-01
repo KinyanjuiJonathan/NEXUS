@@ -132,7 +132,7 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
         ) : (
           <>
             {!done && (
-              <IconButton label={active ? "Stop working on this" : "Work on this now (sets active task)"} active={active} onClick={() => void s.setActiveTask(active ? null : t.id)}>
+              <IconButton label={active ? "Stop working on this" : "Start now: it is moved to begin within the next minute"} active={active} onClick={() => void (active ? s.setActiveTask(null) : s.startTaskNow(t.id))}>
                 {active ? <Pause size={15} /> : <Play size={15} />}
               </IconButton>
             )}

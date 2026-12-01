@@ -61,8 +61,14 @@ export function TaskEditor() {
       await s.saveCategory({ id: catId, name: newCat.trim(), color: "#34d399", icon: "tag", builtin: false, sortOrder: categories.length });
     }
     const payload = { ...d, categoryId: catId, title: d.title.trim(), reminders: d.dueAt == null ? [] : d.reminders };
-    if (existing) await s.updateTask(existing.id, payload);
-    else await s.addTask(payload);
+    if (existing) {
+      // The minutes here and the time on the schedule are one figure: a change goes through the same path as Extend,
+      // so the task's block is lengthened or shortened and what follows moves along.
+      const minutes = payload.estimateMin;
+      const changed = minutes != null && minutes > 0 && minutes !== existing.estimateMin;
+      await s.updateTask(existing.id, changed ? { ...payload, estimateMin: existing.estimateMin } : payload);
+      if (changed) await s.setTaskMinutes(existing.id, minutes);
+    } else await s.addTask(payload);
     close();
   };
 
@@ -189,7 +195,7 @@ export function TaskEditor() {
         </Field>
 
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Estimated duration (minutes)" hint={!d.estimateMin && d.title ? <button type="button" className="text-accent" onClick={() => set("estimateMin", estimateHint)}>Suggest: {estimateHint} min</button> : undefined}>
+          <Field label="Duration (minutes)" hint={!d.estimateMin && d.title ? <button type="button" className="text-accent" onClick={() => set("estimateMin", estimateHint)}>Suggest: {estimateHint} min</button> : undefined}>
             <Input type="number" min={0} step={5} placeholder="e.g. 45" value={d.estimateMin ?? ""} onChange={(e) => set("estimateMin", e.target.value ? Math.max(0, Number(e.target.value)) : null)} />
           </Field>
           <Field label="Repeat">

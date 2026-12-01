@@ -267,13 +267,13 @@ export function Modal({ open, onClose, title, children, footer, width = 560, ico
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-50 flex items-start justify-center pt-[8vh] px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+        <motion.div className="fixed inset-x-0 bottom-0 top-11 z-50 flex items-start justify-center pt-[5vh] px-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
           <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
           <motion.div
             ref={ref}
             role="dialog"
             aria-modal="true"
-            className="relative glass-strong rounded-2xl shadow-2xl w-full max-h-[84vh] flex flex-col"
+            className="relative glass-strong rounded-2xl shadow-2xl w-full max-h-[calc(92vh-2.75rem)] flex flex-col"
             style={{ maxWidth: width }}
             initial={{ y: 16, scale: 0.98, opacity: 0 }}
             animate={{ y: 0, scale: 1, opacity: 1 }}

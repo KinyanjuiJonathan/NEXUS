@@ -148,7 +148,7 @@ export default function SettingsView() {
       </Section>
 
       <Section id="ambient" title="Wallpaper effect (ambient mode)" icon={<Sparkles size={16} />}>
-        <Toggle checked={settings.ambient.enabled} onChange={(v) => set("ambient", { ...settings.ambient, enabled: v })} label="Wallpaper effect on" description="When NEXUS is left alone, it drifts from page to page like a live wallpaper. Moving the mouse or pressing a key brings you straight back to the page you were on. It never starts with a dialog open, while you are typing, or from Accounts, the Auto Typer, the Assistant or Settings." />
+        <Toggle checked={settings.ambient.enabled} onChange={(v) => set("ambient", { ...settings.ambient, enabled: v })} label="Wallpaper effect on" description="When NEXUS is left alone, it drifts from page to page like a live wallpaper. Moving the mouse or pressing a key brings you straight back to the page you were on. It never starts with a dialog open, while you are typing, or from Accounts, the Auto Typer or Settings." />
         {settings.ambient.enabled && (
           <div className="flex flex-col gap-3 pl-1">
             <div className="flex flex-wrap items-end gap-3">
@@ -488,14 +488,21 @@ export default function SettingsView() {
         <p className="text-[11px] text-muted">The microphone is used only while you hold a listening session (one command). NEXUS never records continuously. Status: {voiceSupported(settings.voiceEngine) ? "available" : "unavailable — type commands instead"}.</p>
       </Section>
 
-      <Section id="linkchat" title="Linked chats (OpenAI)" icon={<KeyRound size={16} />}>
-        <p className="text-xs text-muted">The OpenAI key (it starts with sk-) that the Auto Typer's linked chats use to send text to GPT. Changing it here changes it for every linked chat. The Anthropic key further down is a different key, for the AI assistant.</p>
-        <ApiKeyManager />
+      <Section id="linkchat" title="Linked chats (OpenAI API, optional)" icon={<KeyRound size={16} />}>
+        <Toggle checked={settings.linkChatEnabled} onChange={(v) => set("linkChatEnabled", v)} label="Linked chats through the OpenAI API" description="Off by default. When on, a Linked chat panel appears under the Auto Typer's text box and sends text to GPT with your own OpenAI key, which OpenAI charges for. To use a chat app you already have, without an API, see Auto Typer → Relay." />
+        {settings.linkChatEnabled && (
+          <>
+            <p className="text-xs text-muted">The OpenAI key (it starts with sk-) that the linked chats use. Changing it here changes it for every linked chat. The Anthropic key further down is a different key.</p>
+            <ApiKeyManager />
+          </>
+        )}
       </Section>
 
-      <Section id="ai" title="AI assistant (optional)" icon={<Brain size={16} />}>
-        <Toggle checked={settings.aiEnabled} onChange={(v) => set("aiEnabled", v)} label="Enable Claude-powered suggestions" description="NEXUS works fully without this. When on, task/appointment titles and times (not notes) are sent to Anthropic only when you ask for an AI action." />
-        <Toggle checked={settings.aiConsent} disabled={!settings.aiEnabled} onChange={(v) => set("aiConsent", v)} label="I consent to sending this data to Anthropic's API" />
+      <Section id="ai" title="AI (optional, off by default)" icon={<Brain size={16} />}>
+        <Toggle checked={settings.aiEnabled} onChange={(v) => set("aiEnabled", v)} label="Use the paid AI service (API)" description="Off by default: NEXUS works fully without it and nothing is charged. When on, it needs your own API key, and task/appointment titles and times (not notes) are sent to Anthropic only when you ask for an AI action. To get answers from a chat app you already use, without an API, see Auto Typer → Relay." />
+        {settings.aiEnabled && (
+          <>
+        <Toggle checked={settings.aiConsent} onChange={(v) => set("aiConsent", v)} label="I consent to sending this data to Anthropic's API" />
         <div className="grid sm:grid-cols-[1fr_auto] gap-2 items-end">
           <Field label={hasKey ? "Anthropic (Claude) API key saved in Windows Credential Manager ✓" : "Anthropic (Claude) API key"} hint="For the AI assistant only. The OpenAI key for linked chats goes in Linked chats above (an OpenAI key pasted here is saved there).">
             <Input type="password" placeholder={hasKey ? "•••••••• (replace)" : "sk-ant-…"} value={key} onChange={(e) => setKey(e.target.value)} autoComplete="off" disabled={!native} />
@@ -516,6 +523,8 @@ export default function SettingsView() {
           </div>
         </div>
         <Field label="Model"><Input value={settings.aiModel} onChange={(e) => set("aiModel", e.target.value)} placeholder={DEFAULT_SETTINGS.aiModel} /></Field>
+          </>
+        )}
       </Section>
 
       <Section id="data" title="Data, backup & privacy" icon={<Database size={16} />}>
@@ -534,7 +543,7 @@ export default function SettingsView() {
           <Button variant="outline" disabled={!native} icon={<Upload size={14} />} onClick={() => void restore("db")}>Restore backup…</Button>
           <Button variant="outline" disabled={!native} icon={<Upload size={14} />} onClick={() => void restore("json")}>Import JSON…</Button>
         </div>
-        <p className="text-[11px] text-muted flex items-start gap-1.5"><Shield size={12} className="mt-0.5 shrink-0" /> All data stays on this PC. Nothing is uploaded anywhere unless you explicitly use the AI assistant. Backups are never committed to Git.</p>
+        <p className="text-[11px] text-muted flex items-start gap-1.5"><Shield size={12} className="mt-0.5 shrink-0" /> All data stays on this PC. Nothing is uploaded anywhere unless you switch the AI option on and use it. Backups are never committed to Git.</p>
       </Section>
 
       <Section id="keys" title="Keyboard reference" icon={<Keyboard size={16} />}>

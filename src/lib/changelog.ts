@@ -11,6 +11,23 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.38",
+    date: "2026-12-01",
+    title: "Relay, a lighter screen, and the Auto Typer on its own",
+    changes: [
+      "Relay (Auto Typer screen): a chat message is read from the screen and waits for your key; the key pastes it into an answering app such as ChatGPT, and again pastes the copied answer back into the chat. No API, no cost, nothing sent by itself.",
+      "The API options are in Settings and off by default: Linked chats (OpenAI) only appear on the Auto Typer screen once switched on in Settings → Linked chats. Your chats and key are kept.",
+      "A shorter menu; the Assistant and History pages are removed.",
+      "World clocks are opened from the header, and you choose which clocks the header shows.",
+      "The header stays visible while a task is being filled in.",
+      "Play on a queued task starts it immediately.",
+      "The minutes in the task editor and Extend are one number, and a task can be shortened as well as extended.",
+      "A reminder disappears once its task has started; other notices close by themselves, except reminders and update notices.",
+      "The calendar opens with today and the current time in the middle.",
+      "The Auto Typer can be opened alone: “NEXUS Auto Typer” in the Start menu, the tray menu, or “Open alone” on its screen.",
+    ],
+  },
+  {
     version: "1.1.37",
     date: "2026-12-01",
     title: "Smaller gauges: the system monitor fits on screen",

@@ -28,7 +28,7 @@ import { useTheme } from "@/lib/useTheme";
 import { usePerfKeepAlive } from "@/lib/perf";
 import { native } from "@/lib/platform";
 import { onTick } from "@/lib/ticker";
-import { activityConfigure, activityState, idleSeconds, listenTo, notifyQuietly, playChime, signalReady } from "@/lib/platform";
+import { activityConfigure, activityState, idleSeconds, listenTo, notifyQuietly, playChime, signalReady, typerAloneAsked } from "@/lib/platform";
 import { initTyper } from "@/lib/typer/controller";
 import type { ActivityEvent, ReminderItem } from "@/data/types";
 import Dashboard from "@/views/Dashboard";
@@ -37,10 +37,8 @@ const Tasks = lazy(() => import("@/views/Tasks"));
 const Calendar = lazy(() => import("@/views/Calendar"));
 const Focus = lazy(() => import("@/views/Focus"));
 const Clocks = lazy(() => import("@/views/Clocks"));
-const Assistant = lazy(() => import("@/views/Assistant"));
 const SettingsView = lazy(() => import("@/views/Settings"));
 const Insights = lazy(() => import("@/views/Insights"));
-const History = lazy(() => import("@/views/History"));
 const Typer = lazy(() => import("@/views/Typer"));
 const Accounts = lazy(() => import("@/views/Accounts"));
 
@@ -50,9 +48,7 @@ const VIEWS: Record<View, React.ComponentType> = {
   calendar: Calendar,
   focus: Focus,
   clocks: Clocks,
-  assistant: Assistant,
   insights: Insights,
-  history: History,
   typer: Typer,
   accounts: Accounts,
   settings: SettingsView,
@@ -108,10 +104,15 @@ export default function App() {
     let un2: (() => void) | undefined;
     listenTo("nexus://quick-add", () => useUI.getState().openTask(null)).then((u) => (un1 = u));
     listenTo("nexus://voice", () => useUI.getState().openCommand(true)).then((u) => (un2 = u));
+    // "NEXUS Auto Typer" in the Start menu, or the tray: only the Auto Typer on screen.
+    let un3: (() => void) | undefined;
+    listenTo("nexus://typer-alone", () => useUI.getState().setTyperOnly(true)).then((u) => (un3 = u));
+    void typerAloneAsked().then((on) => on && useUI.getState().setTyperOnly(true));
     return () => {
       offs.forEach((o) => o());
       un1?.();
       un2?.();
+      un3?.();
     };
   }, []);
 
@@ -173,6 +174,20 @@ export default function App() {
     const off = onTick(() => {
       void nexus().processTimers();
       const now = Date.now();
+      // A reminder that something is about to start has done its job once it has started.
+      const cur = nexus();
+      for (const t of cur.toasts) {
+        const r = t.reminder;
+        if (!r || now < r.fireAt + 60_000) continue;
+        const started =
+          r.ownerKind === "event"
+            ? cur.events.some((e) => e.id === r.ownerId && !e.recurrence && e.startAt <= now && e.startAt >= r.fireAt - 60_000)
+            : r.ownerKind === "task" && (cur.settings.activeTaskId === r.ownerId || cur.events.some((e) => e.taskId === r.ownerId && !e.deletedAt && !e.recurrence && e.startAt <= now && e.endAt > now));
+        if (started) {
+          void cur.dismissReminder(r).catch(() => {});
+          cur.dismissToast(t.id);
+        }
+      }
       // Unfinished flexible blocks are re-planned once a minute (and straight away at start-up).
       if (now - lastSweep > 60_000) {
         lastSweep = now;
@@ -266,7 +281,8 @@ export default function App() {
         ui.openTask(null);
         return;
       }
-      if (isTyping(e) || anyModalOpen() || e.ctrlKey || e.metaKey || e.altKey) return;
+      // With only the Auto Typer on screen, single keys do not jump to other pages.
+      if (isTyping(e) || anyModalOpen() || e.ctrlKey || e.metaKey || e.altKey || ui.typerOnly) return;
       const nav = NAV.find((n) => n.key === e.key);
       if (nav) return ui.setView(nav.view);
       if (e.key === ",") return ui.setView("settings");
@@ -289,6 +305,7 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const typerOnly = useUI((s) => s.typerOnly);
   const Current = VIEWS[view];
   return (
     <MotionConfig reducedMotion={reducedMotion ? "always" : "user"}>
@@ -308,7 +325,7 @@ export default function App() {
           </div>
         ) : (
         <div className="relative flex-1 flex min-h-0">
-          <Sidebar />
+          {!typerOnly && <Sidebar />}
           <main className="flex-1 min-w-0 scroll-y" id="main" style={ambient.active ? { perspective: 1400 } : undefined}>
             <AnimatePresence mode="wait">
               <motion.div key={view} {...pageMotion(ambient)} className={view === "calendar" ? "p-3 lg:p-4 h-full" : "p-5 lg:p-7 max-w-[1500px] mx-auto"}>

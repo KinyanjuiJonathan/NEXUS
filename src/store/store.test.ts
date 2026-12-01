@@ -772,3 +772,72 @@ describe("auto-placement in the store", () => {
     expect(store.getState().activity[0].kind).toBe("auto_planned");
   });
 });
+
+describe("one duration for a task, wherever it is changed", () => {
+  const setup = async () => {
+    const store = makeStore();
+    await store.getState().init();
+    await store.getState().setSetting("homeZone", NBO);
+    await store.getState().setSetting("routine", { ...store.getState().settings.routine, enabled: false });
+    return store;
+  };
+  const reserved = (store: ReturnType<typeof makeStore>, id: string) => store.getState().events.filter((e) => e.taskId === id && !e.deletedAt).reduce((n, e) => n + (e.endAt - e.startAt), 0) / MIN;
+  const estimate = (store: ReturnType<typeof makeStore>, id: string) => store.getState().tasks.find((t) => t.id === id)!.estimateMin;
+
+  it("setting the minutes in the editor moves the reserved time with it, up and down", async () => {
+    const store = await setup();
+    const t = await store.getState().addTask({ title: "Report", estimateMin: 60 });
+    expect(reserved(store, t.id)).toBe(60);
+    await store.getState().setTaskMinutes(t.id, 90);
+    expect([reserved(store, t.id), estimate(store, t.id)]).toEqual([90, 90]);
+    await store.getState().setTaskMinutes(t.id, 30);
+    expect([reserved(store, t.id), estimate(store, t.id)]).toEqual([30, 30]);
+  });
+
+  it("extending and shortening keep the editor's minutes equal to the reserved time", async () => {
+    const store = await setup();
+    const t = await store.getState().addTask({ title: "Report", estimateMin: 60 });
+    const block = () => store.getState().events.find((e) => e.taskId === t.id && !e.deletedAt)!;
+    await store.getState().extendTask(block().id, 30 * MIN);
+    expect([reserved(store, t.id), estimate(store, t.id)]).toEqual([90, 90]);
+    await store.getState().extendTask(block().id, -45 * MIN);
+    expect([reserved(store, t.id), estimate(store, t.id)]).toEqual([45, 45]);
+  });
+
+  it("never shortens a task below five minutes", async () => {
+    const store = await setup();
+    const t = await store.getState().addTask({ title: "Report", estimateMin: 20 });
+    await store.getState().setTaskMinutes(t.id, 1);
+    expect([reserved(store, t.id), estimate(store, t.id)]).toEqual([5, 5]);
+  });
+
+  it("pressing play on a queued task starts it within the minute", async () => {
+    const store = await setup();
+    await store.getState().addEvent({ title: "Workshop", startAt: at("2026-11-17T10:00"), endAt: at("2026-11-17T12:00") });
+    const t = await store.getState().addTask({ title: "Call the bank", estimateMin: 30 });
+    expect(store.getState().events.find((e) => e.taskId === t.id)!.startAt).toBeGreaterThan(clock + MIN);
+    await store.getState().startTaskNow(t.id);
+    const block = store.getState().events.filter((e) => e.taskId === t.id && !e.deletedAt).sort((a, b) => a.startAt - b.startAt)[0];
+    expect(block.startAt - clock).toBeLessThan(MIN);
+    expect(store.getState().settings.activeTaskId).toBe(t.id);
+  });
+});
+
+describe("notices close by themselves", () => {
+  it("a notice that asked to stay closes after a while; reminders and update notices stay", async () => {
+    const { vi } = await import("vitest");
+    vi.useFakeTimers();
+    try {
+      const store = makeStore();
+      const plain = store.getState().toast({ kind: "info", title: "Plain", ttl: 0 });
+      const update = store.getState().toast({ kind: "info", title: "Update", ttl: 0, keep: true });
+      const reminder = store.getState().toast({ kind: "reminder", title: "Reminder", ttl: 0 });
+      vi.advanceTimersByTime(60_000);
+      const ids = store.getState().toasts.map((t) => t.id);
+      expect(ids).not.toContain(plain);
+      expect(ids).toEqual([update, reminder]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

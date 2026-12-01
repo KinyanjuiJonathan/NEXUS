@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import type { MissedItem } from "@/lib/schedule";
 
-export type View = "dashboard" | "tasks" | "calendar" | "focus" | "clocks" | "assistant" | "insights" | "history" | "typer" | "accounts" | "settings";
+export type View = "dashboard" | "tasks" | "calendar" | "focus" | "clocks" | "insights" | "typer" | "accounts" | "settings";
 
 export interface EventDraft {
   startAt: number;
@@ -12,6 +12,9 @@ export interface EventDraft {
 
 interface UIState {
   view: View;
+  /** Only the Auto Typer is on screen: no menu, no other pages (opened from "NEXUS Auto Typer" or the button). */
+  typerOnly: boolean;
+  setTyperOnly(on: boolean): void;
   taskEditor: { open: boolean; taskId: string | null; defaults?: { dueAt?: number | null; categoryId?: string } };
   eventEditor: { open: boolean; eventId: string | null; draft?: EventDraft; occurrenceStart?: number };
   command: { open: boolean; listen: boolean; initial?: string };
@@ -45,7 +48,7 @@ interface UIState {
 }
 
 const VIEW_KEY = "nexus.view";
-const VIEWS: View[] = ["dashboard", "tasks", "calendar", "focus", "clocks", "assistant", "insights", "history", "typer", "accounts", "settings"];
+const VIEWS: View[] = ["dashboard", "tasks", "calendar", "focus", "clocks", "insights", "typer", "accounts", "settings"];
 /** The page that was open last time, so closing and reopening NEXUS (for an update, say) comes back to the same place. */
 function lastView(): View {
   try {
@@ -63,6 +66,9 @@ export const rememberView = (on: boolean) => {
 
 export const useUI = create<UIState>((set) => ({
   view: lastView(),
+  typerOnly: false,
+  // The page is not remembered: leaving "alone" comes back to where NEXUS was.
+  setTyperOnly: (typerOnly) => set((s) => ({ typerOnly, view: typerOnly ? "typer" : s.view })),
   taskEditor: { open: false, taskId: null },
   eventEditor: { open: false, eventId: null },
   command: { open: false, listen: false },
@@ -80,7 +86,8 @@ export const useUI = create<UIState>((set) => ({
   snoozeWorkPlan: (workPlanSnooze) => set({ workPlanSnooze }),
   openRescheduleAll: (rescheduleAll) => set({ rescheduleAll }),
   setView: (view) => {
-    set({ view });
+    // going to another page leaves "Auto Typer alone"
+    set((s) => ({ view, typerOnly: s.typerOnly && view === "typer" }));
     if (!remember) return;
     try {
       localStorage.setItem(VIEW_KEY, view);

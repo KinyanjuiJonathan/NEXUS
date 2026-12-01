@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { nexus } from "@/store";
 import { listenTo, native, typerStart, typerStatus, typerStop, type TyperStatus } from "@/lib/platform";
 import { buildPlan } from "./engine";
+import { useRelay } from "@/lib/relay/store";
 
 const TEXT_KEY = "nexus.typer.text";
 const IDLE: TyperStatus = { state: "idle", secondsLeft: null, progress: 0, locked: false, message: null };
@@ -90,5 +91,6 @@ export function initTyper() {
   wired = true;
   void typerStatus().then((s) => s && useTyper.setState({ status: s }));
   void listenTo<TyperStatus>("nexus://typer", (status) => useTyper.setState({ status }));
-  void listenTo("nexus://typer-toggle", () => void useTyper.getState().toggle());
+  // One key for whichever mode is on screen: the relay's next step, or start/stop typing.
+  void listenTo("nexus://typer-toggle", () => void (useRelay.getState().active ? useRelay.getState().advance() : useTyper.getState().toggle()));
 }

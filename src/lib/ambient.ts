@@ -22,7 +22,7 @@ export const AMBIENT_PAGES: { view: View; label: string }[] = [
 export const DEFAULT_AMBIENT: AmbientSettings = { enabled: true, idleMin: 3, everySec: 30, pages: ["dashboard", "calendar", "tasks", "clocks", "insights"] };
 
 /** Pages it never starts from: private, or in the middle of something. */
-const NEVER_FROM: View[] = ["accounts", "typer", "assistant", "settings"];
+const NEVER_FROM: View[] = ["accounts", "typer", "settings"];
 
 export function normalizeAmbient(raw: Partial<AmbientSettings> | undefined | null): AmbientSettings {
   const allowed = new Set(AMBIENT_PAGES.map((p) => p.view));

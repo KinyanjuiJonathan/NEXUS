@@ -2,6 +2,19 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.38 (1 December 2026)
+
+**Relay, a lighter screen, and the Auto Typer on its own**
+- **Relay: answers from a chat app you already use, with no API and no cost.** On the Auto Typer screen, switch from **Auto Typer** to **Relay**. Mark the part of the chat window where messages appear (WhatsApp Desktop, for example) and save the place of two text boxes: the answering one (ChatGPT, for example) and the chat's own. A new message is read from the chat and then **waits for your key**. The key (F6) pastes it into the answering box; you send it there and copy the answer; the key again pastes the answer into the chat. Nothing is clicked, pasted or sent by itself, and pressing Enter after a paste is off unless you switch it on. The two tools are separate and you switch between them, so only one set of options is on screen at a time.
+- **The API options are in Settings and are off by default.** *Settings → Linked chats (OpenAI API)* has a switch; the Linked chat panel under the Auto Typer's text box only appears when it is on. **If you were using linked chats, switch it on there**: your chats and your key are kept. The Claude API option is likewise off until switched on, and its key and model fields only appear then.
+- **A shorter menu.** Dashboard, Tasks, Calendar, Focus & Timers, Insights, Auto Typer, Accounts. The Assistant and History pages are removed.
+- **World clocks live in the header.** Click the clocks in the header to open the world clock page, where you choose which clocks the header shows (up to six).
+- **The header stays visible** while you fill in a new task or any other dialog.
+- **Play starts the task now.** Pressing play on a queued task reschedules it to start immediately; the task under way gives up its place.
+- **One duration per task.** The minutes in the task editor and the time added with Extend are the same number: changing either changes the reserved time and the other. Tasks can now be shortened too (−15 and −30 minutes, or a smaller number in the editor), down to five minutes.
+- **Reminders clear themselves.** The reminder for a task or appointment disappears once it has started. Other notices close by themselves after a while; only reminders and update notices stay until you answer them.
+- **The calendar opens centred on now.** Today is the middle column of the week, and the current time is in the middle of the screen when the day is zoomed in.
+- **The Auto Typer alone.** Search for **NEXUS Auto Typer** in the Start menu, pick **Auto Typer alone** in the tray menu, or press **Open alone** on its screen: only the Auto Typer is shown, without the menu and the other pages. **All of NEXUS** brings the rest back.
 ## v1.1.37 (1 December 2026)
 
 **Smaller gauges: the system monitor fits on screen**

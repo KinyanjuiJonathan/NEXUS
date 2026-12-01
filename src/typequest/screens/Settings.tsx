@@ -158,7 +158,7 @@ export function Settings() {
           <Panel className="p-5">
             <SectionTitle icon="CalendarDays" title="Working with NEXUS" sub="The game never opens itself and never takes the keyboard from your work" />
             <Switch checked={s.pauseWorkClock} onChange={(v) => set({ pauseWorkClock: v })} label="Time in TypeQuest counts as a break" text="While this window is in front, the NEXUS work clock is paused, so practice is never counted as work. It carries on the moment you go back to something else." />
-            <Switch checked={s.history} onChange={(v) => set({ history: v })} label="Write rounds into the NEXUS history" text="Finished rounds and milestones appear in History, with the rest of your day." />
+            <Switch checked={s.history} onChange={(v) => set({ history: v })} label="Record rounds in the NEXUS activity log" text="Finished rounds and milestones are kept with the rest of your day\u2019s record." />
             <Switch checked={s.suggest.enabled} onChange={(v) => suggest({ enabled: v })} label="Suggest practice when there is free time" text="A quiet note inside NEXUS with a Play button. Nothing opens until you press it." />
             {s.suggest.enabled && (
               <div className="pl-3 ml-1" style={{ borderLeft: "2px solid var(--tq-line)" }}>

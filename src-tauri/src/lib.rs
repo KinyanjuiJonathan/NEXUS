@@ -11,6 +11,7 @@ mod shortcuts;
 mod speech;
 mod startup;
 mod state;
+mod relay;
 mod typequest;
 mod typer;
 mod updates;
@@ -72,7 +73,8 @@ fn app_quit(app: AppHandle) {
 #[tauri::command]
 fn main_ready(app: AppHandle) {
     // The UI calls this once it has rendered, avoiding a white flash on startup.
-    let minimized = std::env::args().any(|a| a == "--minimized") && setting_bool(&app, "startMinimized", true);
+    let args: Vec<String> = std::env::args().collect();
+    let minimized = args.iter().any(|a| a == "--minimized") && !relay::wants_typer(&args) && setting_bool(&app, "startMinimized", true);
     if !minimized {
         show_main(&app);
     }
@@ -83,10 +85,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let overlay_item = MenuItem::with_id(app, "overlay", "Show / hide overlay", true, None::<&str>)?;
     let click = CheckMenuItem::with_id(app, "click", "Overlay click-through", true, app.state::<AppState>().is_click_through(), None::<&str>)?;
     let quick = MenuItem::with_id(app, "quick", "Quick add task…", true, None::<&str>)?;
+    let typer_item = MenuItem::with_id(app, "typer", "Auto Typer alone", true, None::<&str>)?;
     let game = MenuItem::with_id(app, "typequest", "TypeQuest (typing game)", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit NEXUS", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&open, &overlay_item, &click, &quick, &game, &sep, &quit])?;
+    let menu = Menu::with_items(app, &[&open, &typer_item, &overlay_item, &click, &quick, &game, &sep, &quit])?;
     let click_handle = click.clone();
 
     let mut builder = TrayIconBuilder::with_id("nexus-tray")
@@ -106,6 +109,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 show_main(app);
                 let _ = app.emit_to("main", "nexus://quick-add", ());
             }
+            "typer" => relay::open_typer_alone(app),
             "typequest" => typequest::open(app, None),
             "quit" => app_quit(app.clone()),
             _ => {}
@@ -126,7 +130,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         // A second launch focuses the running instance instead of starting another.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // "NEXUS Auto Typer" from the Start menu while NEXUS is already running: show the Auto Typer alone.
+            if relay::wants_typer(&args) {
+                relay::open_typer_alone(app);
+            } else {
+                show_main(app);
+            }
+        }))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_process::init())
@@ -270,6 +281,11 @@ pub fn run() {
             typer::typer_status,
             activity::activity_state,
             activity::activity_configure,
+            relay::relay_point,
+            relay::relay_clipboard,
+            relay::relay_copy,
+            relay::relay_paste,
+            relay::typer_alone_asked,
             typequest::typequest_open,
             typequest::typequest_ready,
             typequest::typequest_close,

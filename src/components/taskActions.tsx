@@ -3,21 +3,24 @@ import { choose } from "./Confirm";
 
 const MIN = 60_000;
 
-/** Ask how much more time a task's block should get, and give it. */
+/** Ask how much more (or less) time a task's block should get, and change it. */
 export async function askExtend(eventId: string, title: string) {
+  const e = nexus().events.find((x) => x.id === eventId);
+  const length = e ? Math.round((e.endAt - e.startAt) / MIN) : null;
   const pick = await choose({
-    title: "Extend this task",
+    title: "Change this task's time",
     body: (
       <>
-        How much more time does <b className="text-fg">“{title}”</b> need? The tasks after it move along by the same amount, in the same order. Fixed appointments stay where they are.
+        <b className="text-fg">“{title}”</b>{length != null ? <> has {length} minutes.</> : null} Give it more time, or take some away. The tasks after it move by the same amount, in the same order, and the minutes shown when you edit the task change with it. Fixed appointments stay where they are.
       </>
     ),
     choices: [
-      { value: "15", label: "+15 min", variant: "soft" },
-      { value: "30", label: "+30 min", variant: "soft" },
-      { value: "60", label: "+1 hour", variant: "primary" },
-      { value: "120", label: "+2 hours", variant: "soft" },
-      { value: "180", label: "+3 hours", variant: "soft" },
+      { value: "-30", label: "−30", variant: "soft" },
+      { value: "-15", label: "−15", variant: "soft" },
+      { value: "15", label: "+15", variant: "soft" },
+      { value: "30", label: "+30", variant: "primary" },
+      { value: "60", label: "+1 h", variant: "soft" },
+      { value: "120", label: "+2 h", variant: "soft" },
     ],
   });
   if (pick) await nexus().extendTask(eventId, Number(pick) * MIN);

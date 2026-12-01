@@ -518,3 +518,26 @@ export async function copyText(text: string): Promise<void> {
   }
   await invokeSafe<void>("clipboard_set", { text });
 }
+
+/* ── Relay: a message to another app and the answer back ── */
+
+/** Where the mouse pointer is on the screen (physical pixels). */
+export async function relayPoint(): Promise<{ x: number; y: number }> {
+  if (!native) throw new Error("Saving a place on the screen runs in the NEXUS desktop app for Windows.");
+  return invokeSafe("relay_point");
+}
+/** The text on the clipboard. */
+export async function relayClipboard(): Promise<string> {
+  if (!native) return "";
+  return invokeSafe("relay_clipboard");
+}
+/** Click the text box at a saved place and paste `text` there (and press Enter when asked). */
+export async function relayPaste(at: { x: number; y: number }, text: string, enter: boolean): Promise<void> {
+  if (!native) throw new Error("Sending text to another app runs in the NEXUS desktop app for Windows.");
+  return invokeSafe("relay_paste", { x: at.x, y: at.y, text, enter });
+}
+/** Whether NEXUS was started from the "NEXUS Auto Typer" entry (the Auto Typer alone). */
+export async function typerAloneAsked(): Promise<boolean> {
+  if (!native) return new URLSearchParams(location.search).get("typer") === "alone";
+  return invokeSafe<boolean>("typer_alone_asked").catch(() => false);
+}

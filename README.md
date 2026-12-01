@@ -120,7 +120,7 @@ A "Getting started" checklist on the dashboard tracks these steps for you.
 | `E` | New appointment |
 | `V` | Voice command |
 | `/` | Search tasks |
-| `1`–`8` | Dashboard, Tasks, Calendar, Focus, Clocks, Assistant, Insights, History |
+| `1`–`7` | Dashboard, Tasks, Calendar, Focus, Insights, Auto Typer, Accounts |
 | `,` | Settings |
 | `Esc` | Close dialog |
 | Calendar: `←` / `→`, `T`, `D` / `W` / `M` | Previous/next, today, day/week/month |
@@ -362,6 +362,21 @@ Open **Auto Typer** in the sidebar (or press `9`).
 
 The target should be a plain text field: autocorrect, auto-indent or auto-closing brackets in the other app can throw corrections off. Apps running as administrator only accept the keystrokes if NEXUS runs as administrator too.
 
+### Relay (a message to another app and the answer back)
+
+On the Auto Typer screen, switch from **Auto Typer** to **Relay**. It is for answering chat messages with a chat assistant you already use in the browser (for example ChatGPT), without an API or any extra cost:
+
+1. **Set-up, once.** Mark the part of the chat window where messages appear (for example WhatsApp Desktop). Save the place of the answering text box and of the chat's own text box: press **Save place** and hold the mouse over the box for 3 seconds.
+2. **A message arrives.** With *Watch the chat* on, NEXUS reads the marked area every few seconds and has the new message ready; otherwise the key reads it. It then **waits for your key**.
+3. **Key (F6 by default):** the message, with your optional instruction in front, is pasted into the answering box. You press Send there and copy the answer.
+4. **Key again:** the copied answer is pasted into the chat's text box. You read it and send it.
+
+Every click and paste on another app happens only on your key or the button. Pressing Enter after pasting is off by default for both boxes and can be switched on separately. The places are screen positions, so keep the two windows where they were, or save the places again.
+
+### Opening the Auto Typer alone
+
+**NEXUS Auto Typer** in the Start menu (search for "Auto Typer"), **Auto Typer alone** in the tray menu, or **Open alone** on the Auto Typer screen show only the Auto Typer, without the menu and the other pages. **All of NEXUS** brings the rest back. It is the same NEXUS underneath: reminders and timers carry on.
+
 ## TypeQuest
 
 A touch-typing game inside NEXUS. Its aim is that your eyes stay on the screen: fast and accurate typing without looking at the keyboard. It opens in its own window (resizable, with minimize, maximize, pin on top, a compact and a floating size and full screen) and NEXUS carries on underneath.
@@ -430,13 +445,13 @@ With **Send each reading-region capture to this chat** on, a right-click in the 
 - Recurring appointments always have reminders queued for the next two weeks, refreshed hourly and after every change.
 - Snooze from the in-app toast (5/10/30 minutes) or use the default snooze length from Settings.
 
-## AI assistant (optional)
+## AI (optional, off by default)
 
-NEXUS is fully functional without AI. To enable Claude:
+NEXUS is fully functional without AI, and the paid API is off unless you switch it on. For answers from a chat app you already use, without an API, see [Relay](#relay-a-message-to-another-app-and-the-answer-back). To enable Claude through the API:
 
-1. *Settings → AI assistant* → turn on **Enable** and **Consent**.
+1. *Settings → AI* → turn on **Use the paid AI service** and **Consent**.
 2. Paste an Anthropic API key and press **Save key**. It's stored in **Windows Credential Manager** (via the Rust `keyring` crate) and can't be read back by the UI.
-3. Use the Assistant page, **Break down** in the task editor, or "Ask Claude to interpret" for unrecognized commands.
+3. Use **Break down** in the task editor, or "Ask Claude to interpret" for unrecognized commands.
 
 Only task/appointment titles, times, priorities and working hours are sent, and only when you trigger an AI action. Notes are not sent. Requests use model `claude-opus-5-5` by default (changeable in Settings), with structured JSON output for subtask breakdowns. AI suggestions are never applied without your click.
 
@@ -519,7 +534,7 @@ src/
                stats, overlayGeometry, perf, typer/{engine,controller},
                voice/{parser,execute,engine}, platform
   components/  UI kit, editors, command center, charts, shell
-  views/       Dashboard, Tasks, Calendar, Focus, Clocks, Assistant, Typer, Settings
+  views/       Dashboard, Tasks, Calendar, Focus, Clocks, Insights, Typer (+ Relay), Accounts, Settings
   overlay/     floating overlay app
 src-tauri/
   core/        nexus-core: SQLite persistence, typer playback loop, perf maths (+ tests)

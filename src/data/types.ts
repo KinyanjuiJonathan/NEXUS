@@ -272,10 +272,18 @@ export type PerfMetric = "cpu" | "ram" | "gpu" | "vram" | "fps" | "temp";
 export type TexasZone = "America/Chicago" | "America/Denver";
 export type ThemeMode = "dark" | "light" | "system";
 
+/** A clock in the header: an IANA zone and a short label (two to four letters). */
+export interface HeaderClock {
+  zone: string;
+  label: string;
+}
+
 export interface Settings {
   theme: ThemeMode;
   hour12: boolean;
   texasZone: TexasZone;
+  /** The clocks shown in the header, in order. The one labelled "TX" follows the Texas zone setting. */
+  headerClocks: HeaderClock[];
   /** Zone used when a time is entered without an explicit zone. */
   homeZone: string;
   /** When the user intends to work, per day (ISO date in the home zone). Days without one follow the latest. */
@@ -375,6 +383,8 @@ export interface Settings {
   voiceEngine: "auto" | "native" | "web" | "keyboard";
   voiceLanguage: string;
   aiEnabled: boolean;
+  /** Linked chats through the OpenAI API on the Auto Typer screen. Off unless switched on in Settings. */
+  linkChatEnabled: boolean;
   aiConsent: boolean;
   aiModel: string;
   reducedMotion: boolean;

@@ -1,12 +1,78 @@
 import { useMemo, useState } from "react";
 import { DateTime } from "luxon";
-import { ArrowRightLeft, CalendarPlus, Clock, Globe } from "lucide-react";
+import { ArrowRightLeft, CalendarPlus, Clock, Globe, Plus, X } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
 import { useNow } from "@/lib/ticker";
 import { DualClock } from "@/components/DualClock";
-import { KENYA_ZONE, TEXAS_CENTRAL, TEXAS_MOUNTAIN, convertWallTime, formatTime, overlapWindows, zoneAbbr, zoneDiffHours, zoneLabel } from "@/lib/time";
+import { KENYA_ZONE, TEXAS_CENTRAL, TEXAS_MOUNTAIN, clockFor, convertWallTime, formatTime, normalizeZone, overlapWindows, zoneAbbr, zoneDiffHours, zoneLabel } from "@/lib/time";
 import { Button, Card, CardHeader, Field, Input, Segmented, Select, Toggle } from "@/components/ui";
+
+/** Every time zone this computer knows, for the "add a clock" box. */
+const ALL_ZONES: string[] = (() => {
+  try {
+    return (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf("timeZone");
+  } catch {
+    return ["Africa/Nairobi", "America/Chicago", "America/Denver", "America/New_York", "America/Los_Angeles", "Europe/London", "Europe/Berlin", "Asia/Dubai", "Asia/Kolkata", "Asia/Tokyo", "Australia/Sydney", "UTC"];
+  }
+})();
+
+const cityOf = (zone: string) => (zone.split("/").pop() ?? zone).replace(/_/g, " ");
+
+/** The clocks in the header: which ones, in which order, with which short label. */
+function HeaderClocks() {
+  const now = useNow();
+  const { clocks, hour12, texasZone } = useNexus((s) => ({ clocks: s.settings.headerClocks, hour12: s.settings.hour12, texasZone: s.settings.texasZone }));
+  const [zone, setZone] = useState("");
+  const [label, setLabel] = useState("");
+  const save = (next: typeof clocks) => void nexus().setSetting("headerClocks", next);
+  // a city name is enough: "Tokyo" finds Asia/Tokyo
+  const typed = zone.trim().replace(/ /g, "_").toLowerCase();
+  const match = typed ? (ALL_ZONES.find((z) => z.toLowerCase() === typed) ?? ALL_ZONES.find((z) => z.toLowerCase().endsWith(`/${typed}`)) ?? "") : "";
+  const valid = !!match && normalizeZone(match, "") === match && clocks.length < 6 && !clocks.some((c) => c.zone === match);
+  const add = () => {
+    if (!valid) return;
+    save([...clocks, { zone: match, label: (label.trim() || cityOf(match).slice(0, 3)).replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase() }]);
+    setZone("");
+    setLabel("");
+  };
+  return (
+    <Card>
+      <CardHeader title="Clocks in the header" icon={<Clock size={16} />} subtitle="Shown at the top of every page. Click them there to come back here. Up to six." />
+      <div className="px-5 pb-5 flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          {clocks.map((c, i) => {
+            const z = c.label === "TX" ? texasZone : c.zone;
+            const t = clockFor(z, now, hour12);
+            return (
+              <span key={c.zone + i} className="inline-flex items-center gap-2 h-9 pl-2.5 pr-1 rounded-xl bg-hover border border-line text-sm" title={z}>
+                <b className="text-[11px] tracking-wider text-accent">{c.label}</b>
+                <span className="text-fg-2">{cityOf(z)}</span>
+                <span className="font-mono tabular text-fg">{t.time}{t.meridiem ? ` ${t.meridiem}` : ""}</span>
+                <button type="button" aria-label={`Remove the ${cityOf(z)} clock`} className="h-7 w-7 rounded-lg flex items-center justify-center text-muted hover:text-danger hover:bg-hover" onClick={() => save(clocks.filter((_, j) => j !== i))}>
+                  <X size={14} />
+                </button>
+              </span>
+            );
+          })}
+          {clocks.length === 0 && <span className="text-sm text-muted">No clocks in the header.</span>}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_120px_auto] items-end">
+          <Field label="Add a clock" hint={zone && !match ? "Pick a place from the list" : match && clocks.some((c) => c.zone === match) ? "Already shown" : clocks.length >= 6 ? "Six is the most that fits" : match ? `${match} · ${clockFor(match, now, hour12).time}` : undefined}>
+            <Input list="nexus-zones" value={zone} placeholder="City or zone, e.g. London or Asia/Tokyo" onChange={(e) => setZone(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+          </Field>
+          <Field label="Label">
+            <Input value={label} maxLength={4} placeholder={match ? cityOf(match).slice(0, 3).toUpperCase() : "LON"} onChange={(e) => setLabel(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+          </Field>
+          <Button variant="primary" icon={<Plus size={15} />} disabled={!valid} onClick={add}>Add</Button>
+        </div>
+        <datalist id="nexus-zones">
+          {ALL_ZONES.map((z) => <option key={z} value={z} />)}
+        </datalist>
+      </div>
+    </Card>
+  );
+}
 
 export default function Clocks() {
   const now = useNow();
@@ -48,6 +114,8 @@ export default function Clocks() {
       </div>
 
       <DualClock hour12={settings.hour12} texasZone={settings.texasZone} />
+
+      <HeaderClocks />
 
       <Card>
         <CardHeader title="Texas time zone" icon={<Globe size={16} />} />

@@ -316,12 +316,12 @@ function TimeGrid({
     const leavingFit = wasFit.current && !fit;
     wasFit.current = fit;
     if (leavingFit) return;
-    // Today on screen: open at the current time, a third of the way down, so what is under way and what comes next are both in view.
+    // Today on screen: open with the current time in the middle of the window.
     const t = DateTime.fromMillis(now, { zone });
     const today = days.includes(t.startOf("day").toMillis());
     const nowH = t.hour + t.minute / 60;
     const visible = (scrollRef.current?.clientHeight ?? viewH) / HOUR_PX;
-    const h = today && !(fit && nowH >= span.from && nowH <= span.to) ? Math.max(0, nowH - visible / 3) : fit ? span.from : Math.max(0, Math.min(t.hour, 8) - 1);
+    const h = today && !(fit && nowH >= span.from && nowH <= span.to) ? Math.max(0, nowH - visible / 2) : fit ? span.from : Math.max(0, Math.min(t.hour, 8) - 1);
     scrollRef.current?.scrollTo({ top: h * HOUR_PX });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days[0], zone, fit, fit ? HOUR_PX : 0, span.from, toNow]);
@@ -951,6 +951,8 @@ export default function Calendar() {
   const { events, tasks, settings } = useNexus((s) => ({ events: s.events, tasks: s.tasks, settings: s.settings }));
   const [mode, setMode] = useState<Mode>("week");
   const [anchor, setAnchor] = useState(() => Date.now());
+  /** The week is shown around the anchor day: three days before it and three after, so today opens in the middle column. */
+  const [centred, setCentred] = useState(true);
   const [toNow, setToNow] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -981,10 +983,15 @@ export default function Calendar() {
   const zone = settings.calendarDisplayZone === "kenya" ? KENYA_ZONE : settings.calendarDisplayZone === "texas" ? settings.texasZone : settings.homeZone;
   const a = DateTime.fromMillis(anchor, { zone });
   const days =
-    mode === "day" ? [a.startOf("day").toMillis()] : Array.from({ length: 7 }, (_, i) => (rolling ? a.startOf("day") : a.startOf("week")).plus({ days: i }).toMillis());
+    mode === "day" ? [a.startOf("day").toMillis()] : Array.from({ length: 7 }, (_, i) => (centred ? a.startOf("day").minus({ days: 3 }) : rolling ? a.startOf("day") : a.startOf("week")).plus({ days: i }).toMillis());
   const shiftDays = (n: number) => {
     setDir(n > 0 ? 1 : -1);
-    if (mode === "week" && !rolling) {
+    if (mode === "week" && centred) {
+      // carry on sliding from the days on screen
+      setCentred(false);
+      setRolling(true);
+      setAnchor(a.startOf("day").minus({ days: 3 }).plus({ days: n }).toMillis());
+    } else if (mode === "week" && !rolling) {
       // start sliding from the Monday on screen, so the first step moves by exactly one day
       setRolling(true);
       setAnchor(a.startOf("week").plus({ days: n }).toMillis());
@@ -1039,6 +1046,7 @@ export default function Calendar() {
       if (e.key === "ArrowRight") step(1);
       if (e.key.toLowerCase() === "t") {
         setRolling(false);
+        setCentred(true);
         setAnchor(Date.now());
         setToNow((n) => n + 1);
       }
@@ -1063,7 +1071,7 @@ export default function Calendar() {
       <div className="flex items-center gap-2 min-w-0 shrink-0">
         <div className="flex items-center gap-0.5 shrink-0">
           <Button size="sm" variant="ghost" onClick={() => step(-1)} aria-label="Previous" className="!px-1.5"><ChevronLeft size={16} /></Button>
-          <Button size="sm" variant="soft" onClick={() => { setRolling(false); setAnchor(Date.now()); setToNow((n) => n + 1); }} title="Back to today and the current time (T)">Today</Button>
+          <Button size="sm" variant="soft" onClick={() => { setRolling(false); setCentred(true); setAnchor(Date.now()); setToNow((n) => n + 1); }} title="Back to today and the current time (T)">Today</Button>
           <Button size="sm" variant="ghost" onClick={() => step(1)} aria-label="Next" className="!px-1.5"><ChevronRight size={16} /></Button>
         </div>
         <DateTimePicker value={anchor} zone={zone} hour12={settings.hour12} withTime={false} onChange={(ms) => ms != null && setAnchor(ms)} ariaLabel="Go to a date" className="!h-8 !border-transparent !bg-transparent hover:!bg-hover font-display font-semibold !text-base min-w-0" format={() => label} />

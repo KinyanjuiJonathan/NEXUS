@@ -42,6 +42,7 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "dark",
   hour12: true,
   texasZone: TEXAS_CENTRAL,
+  headerClocks: [{ zone: KENYA_ZONE, label: "KE" }, { zone: TEXAS_CENTRAL, label: "TX" }],
   homeZone: localZone(),
   workStartHour: 9,
   workEndHour: 17,
@@ -105,6 +106,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceEngine: "auto",
   voiceLanguage: "en-US",
   aiEnabled: false,
+  linkChatEnabled: false,
   aiConsent: false,
   aiModel: "claude-opus-5-5",
   reducedMotion: false,
@@ -123,6 +125,8 @@ export interface Toast {
   title: string;
   body?: string;
   action?: { label: string; run: () => void };
+  /** Stays until it is answered. Only reminders and update notices do; everything else closes by itself. */
+  keep?: boolean;
   /** A second, quieter choice next to the action ("Not today"). */
   secondary?: { label: string; run: () => void };
   reminder?: ReminderItem;
@@ -261,6 +265,8 @@ export interface NexusState {
    * (a task with no block gets one starting now). It stops being overdue and what follows moves along.
    */
   giveMoreTime(taskId: string, byMs: number): Promise<boolean>;
+  /** Set how long a task takes. The time reserved for it on the schedule is lengthened or shortened to match, so the task and its block always say the same. */
+  setTaskMinutes(taskId: string, minutes: number): Promise<boolean>;
   /** Start this queued task now. The task under way gives up its place: what is left of it follows straight after. */
   startTaskNow(taskId: string): Promise<boolean>;
   /** Reorganise the queue by a scheduling order (the one in Settings when none is given). */
@@ -297,6 +303,11 @@ function mergeSettings(raw: Partial<Settings>): Settings {
     smartPeriods: { ...DEFAULT_SETTINGS.smartPeriods, ...(raw.smartPeriods ?? {}) },
     perfThresholds: { cpu: { ...DEFAULT_SETTINGS.perfThresholds.cpu, ...(raw.perfThresholds?.cpu ?? {}) } },
   };
+  // Header clocks: real zones only, short labels, at most six.
+  s.headerClocks = (Array.isArray(raw.headerClocks) ? raw.headerClocks : DEFAULT_SETTINGS.headerClocks)
+    .filter((c) => c && typeof c.zone === "string" && normalizeZone(c.zone, "") === c.zone)
+    .map((c) => ({ zone: c.zone, label: String(c.label || c.zone.split("/").pop() || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 4).toUpperCase() || "UTC" }))
+    .slice(0, 6);
   // Accept the legacy/alias "America/El_Paso" and guard against invalid zones.
   s.texasZone = normalizeZone(s.texasZone, TEXAS_CENTRAL) as Settings["texasZone"];
   if (s.texasZone !== "America/Chicago" && s.texasZone !== "America/Denver") s.texasZone = TEXAS_CENTRAL;
@@ -1674,6 +1685,20 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         return true;
       },
 
+      async setTaskMinutes(taskId, minutes) {
+        const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt);
+        if (!task || !Number.isFinite(minutes)) return false;
+        const min = Math.max(5, Math.round(minutes));
+        const blocks = blocksOf(taskId).filter((e) => !e.deletedAt && !e.recurrence).sort((a, b) => a.endAt - b.endAt);
+        const reserved = blocks.reduce((n, e) => n + (e.endAt - e.startAt), 0);
+        const last = blocks[blocks.length - 1];
+        // the schedule follows: the last block grows or shrinks by the difference, and later tasks move along
+        if (last && task.status !== "done" && reserved !== min * 60_000) await get().extendTask(last.id, min * 60_000 - reserved);
+        const t = get().tasks.find((x) => x.id === taskId);
+        if (t && t.estimateMin !== min) await saveTask({ ...t, estimateMin: min, updatedAt: now() });
+        return true;
+      },
+
       async giveMoreTime(taskId, byMs) {
         const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt && t.status !== "done");
         if (!task || byMs <= 0) return false;
@@ -1886,8 +1911,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       toast(t) {
         const tid = id();
         set({ toasts: [...get().toasts.slice(-4), { ...t, id: tid }] });
-        if (t.ttl !== 0) {
-          setTimeout(() => get().dismissToast(tid), t.ttl ?? 5000);
+        // A notice never stays for ever unless it is a reminder or about an update: one that asked to stay gets a long look instead.
+        const stays = t.ttl === 0 && (t.kind === "reminder" || !!t.keep);
+        if (!stays) {
+          setTimeout(() => get().dismissToast(tid), t.ttl || (t.ttl === 0 ? 20_000 : 5000));
         }
         return tid;
       },

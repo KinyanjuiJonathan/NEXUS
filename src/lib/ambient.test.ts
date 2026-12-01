@@ -18,7 +18,7 @@ describe("ambient mode", () => {
     expect(a.pages).toEqual(["calendar", "tasks"]);
     expect(nextAmbientView(a, "calendar")).toBe("tasks");
     expect(nextAmbientView(a, "tasks")).toBe("calendar");
-    expect(nextAmbientView(a, "history")).toBe("calendar");
+    expect(nextAmbientView(a, "typer")).toBe("calendar");
     expect(normalizeAmbient({ idleMin: 0, everySec: 1, pages: [] })).toMatchObject({ idleMin: 3, everySec: 10, pages: DEFAULT_AMBIENT.pages });
     expect(ambientMove(0)).not.toBe(ambientMove(1));
   });

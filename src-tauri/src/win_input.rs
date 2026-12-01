@@ -8,12 +8,13 @@ use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Media::{timeBeginPeriod, timeEndPeriod};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    GetAsyncKeyState, GetKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE,
     VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetAncestor, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SetWindowsHookExW,
+    CallNextHookEx, GetAncestor, GetCursorPos, GetForegroundWindow, SetCursorPos, GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SetWindowsHookExW,
     UnhookWindowsHookEx, WindowFromPoint, GA_ROOT, HHOOK, MSG, MSLLHOOKSTRUCT, WH_MOUSE_LL, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_QUIT,
     WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
@@ -204,6 +205,53 @@ fn on_own_window(pt: windows::Win32::Foundation::POINT) -> bool {
         let mut pid = 0u32;
         GetWindowThreadProcessId(if top.0.is_null() { under } else { top }, Some(&mut pid));
         pid == std::process::id()
+    }
+}
+
+/// Where the mouse pointer is, in screen pixels.
+pub fn pointer() -> Option<(i32, i32)> {
+    let mut p = windows::Win32::Foundation::POINT::default();
+    // SAFETY: `p` is a valid POINT for the call to fill in.
+    unsafe { GetCursorPos(&mut p) }.ok()?;
+    Some((p.x, p.y))
+}
+
+/// Whether a screen point is over one of this app's own windows.
+pub fn point_on_own_window(x: i32, y: i32) -> bool {
+    on_own_window(windows::Win32::Foundation::POINT { x, y })
+}
+
+/// Move the pointer to a screen point and click once with the left button.
+pub fn click_at(x: i32, y: i32) {
+    let button = |flags: MOUSE_EVENT_FLAGS| INPUT { r#type: INPUT_MOUSE, Anonymous: INPUT_0 { mi: MOUSEINPUT { dwFlags: flags, ..Default::default() } } };
+    // SAFETY: plain input calls with fully initialised structures.
+    unsafe {
+        let _ = SetCursorPos(x, y);
+        std::thread::sleep(std::time::Duration::from_millis(45));
+        SendInput(&[button(MOUSEEVENTF_LEFTDOWN)], std::mem::size_of::<INPUT>() as i32);
+        std::thread::sleep(std::time::Duration::from_millis(35));
+        SendInput(&[button(MOUSEEVENTF_LEFTUP)], std::mem::size_of::<INPUT>() as i32);
+    }
+}
+
+/// Press Ctrl+V in the app that has the focus, and Enter after it when asked.
+pub fn paste(enter: bool) {
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(30));
+    let ctrl = Sent::Vk(VK_CONTROL, false);
+    let v = Sent::Vk(VIRTUAL_KEY(0x56), false);
+    send(&ctrl, true);
+    pause();
+    send(&v, true);
+    pause();
+    send(&v, false);
+    pause();
+    send(&ctrl, false);
+    if enter {
+        std::thread::sleep(std::time::Duration::from_millis(180));
+        let key = Sent::Vk(VK_RETURN, false);
+        send(&key, true);
+        pause();
+        send(&key, false);
     }
 }
 

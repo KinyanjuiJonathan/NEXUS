@@ -19,12 +19,12 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
       // One click when the release carries a verifiable installer; otherwise the download page.
       const direct = !!rel.installerUrl && rel.installerSha256.length === 64;
       const install = async () => {
-        const wait = s.toast({ kind: "info", title: `Downloading ${name}…`, body: "NEXUS will close, update and open again by itself. There is nothing to click.", ttl: 0 });
+        const wait = s.toast({ kind: "info", title: `Downloading ${name}…`, body: "NEXUS will close, update and open again by itself. There is nothing to click.", keep: true, ttl: 0 });
         try {
           await installUpdate(rel);
         } catch (e) {
           s.dismissToast(wait);
-          s.toast({ kind: "warning", title: "The update could not be installed automatically", body: `${e instanceof Error ? e.message : String(e)} You can still install it from the download page.`, action: { label: "Open download page", run: page }, ttl: 0 });
+          s.toast({ kind: "warning", title: "The update could not be installed automatically", body: `${e instanceof Error ? e.message : String(e)} You can still install it from the download page.`, action: { label: "Open download page", run: page }, keep: true, ttl: 0 });
         }
       };
       s.toast({
@@ -32,6 +32,7 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
         title: `${name} is available`,
         body: `You have ${__APP_VERSION__}. ${direct ? "Install now downloads it, checks it and updates NEXUS without the installer's questions." : "Installing the new version over this one keeps your data."} Your tasks, history and settings are kept.`,
         action: direct ? { label: "Install now", run: () => void install() } : { label: "Open download page", run: page },
+        keep: true,
         ttl: 0,
       });
       return rel;

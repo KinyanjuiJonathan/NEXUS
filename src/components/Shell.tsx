@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Landmark } from "lucide-react";
-import { CalendarDays, Gamepad2, Globe, History, Keyboard, LayoutDashboard, LineChart, ListTodo, Mic, Minus, PanelTop, Plus, Settings, Sparkles, Square, Timer, X } from "lucide-react";
+import { CalendarDays, Gamepad2, Globe, Keyboard, LayoutDashboard, LineChart, ListTodo, Mic, Minus, PanelTop, Plus, Settings, Square, Timer, X } from "lucide-react";
 import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
 import { useUI, type View } from "@/store/ui";
 import { useNexus } from "@/store";
@@ -9,7 +9,9 @@ import { closeWindow, minimizeWindow, native, setOverlayVisible, toggleMaximize,
 import { useOverlayState } from "@/lib/useOverlay";
 import { isBusy, useTyper } from "@/lib/typer/controller";
 import { AiMaverix, Flags, PoweredBy, VersionBadge } from "./Brand";
-import { DualClock } from "./DualClock";
+import { ZoneClock } from "./DualClock";
+
+const CLOCK_ACCENTS = ["#22d3ee", "#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#60a5fa"];
 import { IconButton, Kbd, cx } from "./ui";
 import { useNow } from "@/lib/ticker";
 import { formatClock, remainingMs, elapsedMs } from "@/lib/countdown";
@@ -19,12 +21,9 @@ export const NAV: { view: View; label: string; icon: ReactNode; key: string }[] 
   { view: "tasks", label: "Tasks", icon: <ListTodo size={18} />, key: "2" },
   { view: "calendar", label: "Calendar", icon: <CalendarDays size={18} />, key: "3" },
   { view: "focus", label: "Focus & Timers", icon: <Timer size={18} />, key: "4" },
-  { view: "clocks", label: "World Clocks", icon: <Globe size={18} />, key: "5" },
-  { view: "assistant", label: "Assistant", icon: <Sparkles size={18} />, key: "6" },
-  { view: "insights", label: "Insights", icon: <LineChart size={18} />, key: "7" },
-  { view: "history", label: "History", icon: <History size={18} />, key: "8" },
-  { view: "typer", label: "Auto Typer", icon: <Keyboard size={18} />, key: "9" },
-  { view: "accounts", label: "Accounts", icon: <Landmark size={18} />, key: "" },
+  { view: "insights", label: "Insights", icon: <LineChart size={18} />, key: "5" },
+  { view: "typer", label: "Auto Typer", icon: <Keyboard size={18} />, key: "6" },
+  { view: "accounts", label: "Accounts", icon: <Landmark size={18} />, key: "7" },
 ];
 
 function ActiveTimerPill() {
@@ -58,9 +57,16 @@ export function TitleBar() {
         </span>
       </div>
       <div data-tauri-drag-region className="flex-1 flex items-center justify-center gap-4">
-        <div className="no-drag hidden md:block">
-          <DualClock compact hour12={settings.hour12} texasZone={settings.texasZone} />
-        </div>
+        {/* The clocks are the way to the world clock page: converter, day planner, and which clocks show here. */}
+        <button type="button" onClick={() => useUI.getState().setView("clocks")} title="World clocks: open the converter and choose the clocks shown here" className="no-drag hidden md:flex items-center gap-3 h-8 px-2.5 rounded-lg hover:bg-hover transition">
+          {settings.headerClocks.map((c, i) => (
+            <span key={c.zone + i} className="flex items-center gap-3">
+              {i > 0 && <span className="h-3 w-px bg-line-strong" />}
+              <ZoneClock zone={c.label === "TX" ? settings.texasZone : c.zone} label={c.label} flag={c.label} hour12={settings.hour12} compact accent={CLOCK_ACCENTS[i % CLOCK_ACCENTS.length]} />
+            </span>
+          ))}
+          {settings.headerClocks.length === 0 && <span className="flex items-center gap-1.5 text-xs text-muted"><Globe size={14} /> World clocks</span>}
+        </button>
         <ActiveTimerPill />
       </div>
       <div className="no-drag flex items-center gap-1">

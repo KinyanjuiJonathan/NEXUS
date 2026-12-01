@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
+import { AppWindow, ArrowLeft } from "lucide-react";
+import RelayPanel from "@/views/Relay";
 import { Bold, Eraser, Heading, Italic, Keyboard, Lock, Mic, Play, Redo2, RemoveFormatting, ScanText, Square, Undo2 } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { idleSeconds, native, typerShortcut } from "@/lib/platform";
@@ -12,6 +14,7 @@ import { useLive } from "@/lib/typer/liveController";
 import { LinkChatPanel } from "@/components/LinkChat";
 import { Button, Card, CardHeader, Field, Input, Kbd, ProgressBar, Segmented, Select, Toggle, cx } from "@/components/ui";
 
+const MODE_KEY = "nexus.typer.mode";
 const accel = (s: string) => s.replace("CommandOrControl", "Ctrl");
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`;
 
@@ -207,6 +210,7 @@ function Num({ label, hint, value, min, max, step = 1, onChange, disabled }: { l
 }
 
 export default function TyperView() {
+  const linkChatOn = useNexus((s) => s.settings.linkChatEnabled);
   const { options, shortcut, idleReturn, idleReturnMin } = useNexus((s) => ({
     options: s.settings.typer,
     shortcut: s.settings.shortcuts.toggleTyper,
@@ -218,6 +222,23 @@ export default function TyperView() {
   const set = <K extends keyof TyperOptions>(k: K, v: TyperOptions[K]) => void nexus().setSetting("typer", { ...nexus().settings.typer, [k]: v });
   const literal = options.format === "literal";
   const capturing = useLive((s) => s.regionOpen);
+  // Two tools on one screen, one at a time: typing text out, or relaying messages between two apps.
+  const [mode, setModeState] = useState<"typer" | "relay">(() => {
+    try {
+      return localStorage.getItem(MODE_KEY) === "relay" ? "relay" : "typer";
+    } catch {
+      return "typer";
+    }
+  });
+  const setMode = (m: "typer" | "relay") => {
+    setModeState(m);
+    try {
+      localStorage.setItem(MODE_KEY, m);
+    } catch {
+      /* not essential */
+    }
+  };
+  const alone = useUI((s) => s.typerOnly);
 
   // The start/stop key is only taken from other apps while this screen is open.
   useEffect(() => {
@@ -229,7 +250,8 @@ export default function TyperView() {
   // system-wide (any keyboard or mouse input resets it), and the check lives in this
   // component, so it only ever runs while the Auto Typer screen is the one showing.
   useEffect(() => {
-    if (!idleReturn) return;
+    // Not while relaying (waiting for a message is not idleness) and not when this screen was opened alone.
+    if (!idleReturn || mode === "relay" || alone) return;
     let alive = true;
     const check = async () => {
       const t = useTyper.getState();
@@ -244,7 +266,7 @@ export default function TyperView() {
       alive = false;
       clearInterval(iv);
     };
-  }, [idleReturn, idleReturnMin]);
+  }, [idleReturn, idleReturnMin, mode, alone]);
 
   // A rough length for the run; every run differs, so this is planned once per change and only as a guide.
   const [estimate, setEstimate] = useState<{ seconds: number; chars: number } | null>(null);
@@ -306,10 +328,34 @@ export default function TyperView() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl font-semibold">Auto Typer</h1>
-          <p className="text-sm text-muted">Types your text into any app with a human rhythm: varied speed, pauses, typos that get corrected, and later revisions. The finished text always matches yours.</p>
+          <h1 className="font-display text-2xl font-semibold">{mode === "relay" ? "Relay" : "Auto Typer"}</h1>
+          <p className="text-sm text-muted max-w-3xl">
+            {mode === "relay"
+              ? "Carries a chat message to an answering app and the answer back. Each step waits for your key; nothing is clicked, pasted or sent by itself."
+              : "Types your text into any app with a human rhythm: varied speed, pauses, typos that get corrected, and later revisions. The finished text always matches yours."}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Segmented
+            value={mode}
+            onChange={(m) => !busy && setMode(m)}
+            options={[
+              { value: "typer", label: "Auto Typer", title: "Type text into another app" },
+              { value: "relay", label: "Relay", title: busy ? "Stop the typing first" : "Message → answering app → answer back, one key per step" },
+            ]}
+          />
+          {alone ? (
+            <Button size="sm" variant="ghost" icon={<ArrowLeft size={14} />} onClick={() => useUI.getState().setTyperOnly(false)} title="Show the rest of NEXUS again">All of NEXUS</Button>
+          ) : (
+            <Button size="sm" variant="ghost" icon={<AppWindow size={14} />} onClick={() => useUI.getState().setTyperOnly(true)} title="Show only the Auto Typer, without the menu and the other pages. “NEXUS Auto Typer” in the Start menu opens it this way.">Open alone</Button>
+          )}
         </div>
       </div>
+
+      {mode === "relay" ? (
+        <RelayPanel />
+      ) : (
+      <>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(320px,1fr)] items-start">
         <Card className="flex flex-col min-h-[420px]">
@@ -336,7 +382,7 @@ export default function TyperView() {
               <>
                 <ExtractBar text={text} literal={literal} busy={busy} />
                 <Editor value={text} onChange={setText} literal={literal} disabled={busy} follow={capturing} />
-                <LinkChatPanel />
+                {linkChatOn && <LinkChatPanel />}
               </>
             ) : (
               <LiveTyper source="voice" />
@@ -409,6 +455,8 @@ export default function TyperView() {
       <p className="text-[11px] text-muted max-w-3xl">
         The target should be a plain text field: autocorrect, auto-indent or auto-closing brackets in the other app can throw corrections off. Caps Lock is switched off while typing and restored afterwards.
       </p>
+      </>
+      )}
     </div>
   );
 }
