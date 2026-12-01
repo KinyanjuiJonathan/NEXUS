@@ -33,7 +33,7 @@ export interface GaugeProps {
   sub?: string;
   /** Printed on the face, like "×10 %" on a rev counter. */
   scaleNote?: string;
-  /** How large the dial is meant to be, in pixels: below 120 it is drawn as a small gauge (fewer numbers, a larger window). It scales to the width it is given. */
+  /** The largest the dial is drawn, in pixels; it shrinks to the width it is given. Below 80 it is drawn as a small gauge (fewer numbers, a larger window). */
   size: number;
   /** The colour of the lit ring and the readout (the usage level). */
   tone?: string;
@@ -66,7 +66,7 @@ export function Gauge({ label, value, min, max, warn, red, marks, ticks = 4, rea
   const angle = (v: number) => START + (SWEEP * (clamp(v) - min)) / (max - min || 1);
   const needle = angle(shown);
   const hot = red != null && value != null && value >= red;
-  const small = size < 120;
+  const small = size < 80;
 
   // numbered and small ticks
   const tickEls: ReactElement[] = [];
@@ -96,7 +96,7 @@ export function Gauge({ label, value, min, max, warn, red, marks, ticks = 4, rea
       aria-label={`${label}: ${readout}${sub ? `, ${sub}` : ""}`}
       aria-pressed={active}
       className={cx("gauge group relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]", hot && "gauge-hot")}
-      style={{ width: "100%", maxWidth: size * 1.35, aspectRatio: "1 / 1" }}
+      style={{ width: "100%", maxWidth: size, aspectRatio: "1 / 1" }}
     >
       <svg viewBox="0 0 200 200" width="100%" height="100%" aria-hidden>
         <defs>

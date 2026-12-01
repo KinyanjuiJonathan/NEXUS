@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.37",
+    date: "2026-12-01",
+    title: "Smaller gauges: the system monitor fits on screen",
+    changes: [
+      "The system monitor's dials are smaller and the card is about half as tall, so it is in view on the Dashboard without scrolling.",
+      "The title sits inside the cluster, and the graph keeps to the cluster's height beside it.",
+    ],
+  },
+  {
     version: "1.1.36",
     date: "2026-12-01",
     title: "Reading region: NEXUS stays put on another screen",

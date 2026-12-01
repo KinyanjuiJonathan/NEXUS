@@ -10,7 +10,7 @@ import { Card, cx } from "./ui";
 
 /** Each dial's share of the cluster's width, and the size it is drawn for. */
 const WEIGHT: Partial<Record<PerfMetric, number>> = { temp: 0.66, ram: 0.88, cpu: 1.2, gpu: 0.88, vram: 0.66 };
-const SIZE: Partial<Record<PerfMetric, number>> = { temp: 96, ram: 136, cpu: 184, gpu: 136, vram: 96 };
+const SIZE: Partial<Record<PerfMetric, number>> = { temp: 70, ram: 96, cpu: 124, gpu: 96, vram: 70 };
 import { Gauge } from "./Gauge";
 
 /**
@@ -70,24 +70,21 @@ export function SystemMonitor() {
   const order = (["temp", "ram", "cpu", "gpu", "vram"] as PerfMetric[]).filter((m) => metrics.includes(m));
   return (
     <Card>
-      {/* The instrument cluster on the left; the graph of the chosen gauge on the right, at the cluster's height. */}
-      <div className="px-4 pt-3.5 pb-4 flex flex-col gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <Cpu size={15} className="text-accent shrink-0" />
-          <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-fg-2 whitespace-nowrap">System monitor</h3>
-          <span className="text-[11px] text-muted truncate">live · click a gauge to graph it</span>
-        </div>
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-center">
-          {/* one row whatever the width: each dial takes its share of the cluster, the rev counter the largest */}
-          <div className="cluster rounded-2xl px-3 py-3 grid items-center gap-1 min-w-0 justify-items-center" style={{ gridTemplateColumns: order.map((m) => `minmax(0, ${WEIGHT[m]}fr)`).join(" ") }}>
-            {order.map((m) => (
-              <div key={m} className={cx("w-full flex justify-center", (m === "temp" || m === "vram") && "self-end")}>
-                {gauge(m, SIZE[m] ?? 120)}
-              </div>
-            ))}
+      {/* Compact, so the whole card is in view without scrolling: the title sits inside the cluster, and the graph of the chosen gauge is beside it at the same height. */}
+      <div className="p-2.5 grid gap-2.5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-stretch">
+        {/* one row whatever the width: each dial takes its share of the cluster, the rev counter the largest */}
+        <div className="cluster relative rounded-2xl px-3 pt-1.5 pb-1.5 grid items-center gap-1 min-w-0 justify-items-center" style={{ gridTemplateColumns: order.map((m) => `minmax(0, ${WEIGHT[m]}fr)`).join(" ") }}>
+          <div className="absolute left-3 top-2 flex items-center gap-1.5 pointer-events-none" title="Live readings, the same as the floating overlay">
+            <Cpu size={12} className="text-accent shrink-0" />
+            <h3 className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a97ab] whitespace-nowrap">System monitor</h3>
           </div>
-          <PerfGraph history={history} metric={shown} metrics={metrics} onMetric={setMetric} unit={unit} height={168} thresholds={thresholds} />
+          {order.map((m) => (
+            <div key={m} className={cx("w-full flex justify-center", (m === "temp" || m === "vram") && "self-end")}>
+              {gauge(m, SIZE[m] ?? 100)}
+            </div>
+          ))}
         </div>
+        <PerfGraph history={history} metric={shown} metrics={metrics} onMetric={setMetric} unit={unit} height={84} thresholds={thresholds} />
       </div>
     </Card>
   );

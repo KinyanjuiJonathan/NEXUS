@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.37 (1 December 2026)
+
+**Smaller gauges: the system monitor fits on screen**
+- The instrument cluster introduced in v1.1.35 ran below the bottom of the window on a 1080p screen, so you had to scroll to see it. The dials are now smaller (the CPU rev counter about two thirds of its former size, the others in proportion) and the card is about half as tall, so the whole system monitor is in view when the Dashboard opens.
+- The "System monitor" title sits inside the cluster instead of on a line of its own, and the graph beside it keeps to the cluster's height. It stays beside the dials on narrower windows too.
+- Everything else is as before: needles, zones, digital windows, the start-up sweep, and clicking a dial to graph it.
+
 ## v1.1.36 (1 December 2026)
 
 **Reading region: NEXUS stays put on another screen**
