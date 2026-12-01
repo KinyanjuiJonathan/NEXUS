@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.36",
+    date: "2026-12-01",
+    title: "Reading region: NEXUS stays put on another screen",
+    changes: [
+      "With more than one screen, NEXUS is no longer minimised when you mark a reading region; it stays where it is.",
+      "It only moves aside when the region you marked is on top of the NEXUS window.",
+      "With a single screen, NEXUS still steps aside while you mark, and comes back if the region does not cover it.",
+    ],
+  },
+  {
     version: "1.1.35",
     date: "2026-12-01",
     title: "System monitor as a sports-car instrument cluster",

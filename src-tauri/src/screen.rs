@@ -222,6 +222,15 @@ fn rewatch(_r: Region) {}
 #[cfg(not(windows))]
 fn unwatch() {}
 
+/// Where the NEXUS window was when marking began, and whether it was minimised for it.
+static MAIN_RECT: std::sync::Mutex<Option<Region>> = std::sync::Mutex::new(None);
+static MINIMISED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Two screen rectangles share any area.
+fn overlaps(a: Region, b: Region) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
 /// Whether NEXUS stays minimised after a region has been marked (see `region_pick`).
 static STAY_ASIDE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -250,8 +259,8 @@ fn pickers(app: &AppHandle) -> Vec<WebviewWindow> {
 /// `nexus://region-picked` event.
 #[tauri::command]
 pub async fn region_pick(app: AppHandle, aside: Option<bool>) -> CmdResult<()> {
-    // `aside`: once a region is marked, NEXUS stays out of the way (minimised) instead of coming back
-    // in front of what was just marked. It returns when the reading region is closed or asked for.
+    // `aside`: once a region is marked, NEXUS keeps out of its way: it is minimised if it would cover the
+    // region, and otherwise left where it is. It returns when the reading region is closed or asked for.
     STAY_ASIDE.store(aside.unwrap_or(false), std::sync::atomic::Ordering::SeqCst);
     let main = app.get_webview_window("main");
     let mut monitors = app.available_monitors().unwrap_or_default();
@@ -264,8 +273,24 @@ pub async fn region_pick(app: AppHandle, aside: Option<bool>) -> CmdResult<()> {
     for old in pickers(&app) {
         let _ = old.close();
     }
-    if let Some(m) = &main {
-        let _ = m.minimize();
+    // Where NEXUS is, so it can be kept out of the marked region afterwards.
+    let rect = main.as_ref().filter(|m| m.is_visible().unwrap_or(false) && !m.is_minimized().unwrap_or(false)).and_then(|m| {
+        let p = m.outer_position().ok()?;
+        let s = m.outer_size().ok()?;
+        Some(Region { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 })
+    });
+    if let Ok(mut g) = MAIN_RECT.lock() {
+        *g = rect;
+    }
+    // With one screen NEXUS steps aside, or it would hide what is to be marked. With several, it stays where
+    // it is: the region is usually marked on another screen, and NEXUS only moves aside afterwards if the
+    // marked region turns out to be on top of it.
+    let step_aside = monitors.len() == 1 && rect.is_some();
+    MINIMISED.store(step_aside, std::sync::atomic::Ordering::SeqCst);
+    if step_aside {
+        if let Some(m) = &main {
+            let _ = m.minimize();
+        }
     }
     let mut opened = 0;
     for (i, monitor) in monitors.iter().enumerate() {
@@ -290,8 +315,10 @@ pub async fn region_pick(app: AppHandle, aside: Option<bool>) -> CmdResult<()> {
         opened += 1;
     }
     if opened == 0 {
-        if let Some(m) = &main {
-            let _ = m.unminimize();
+        if step_aside {
+            if let Some(m) = &main {
+                let _ = m.unminimize();
+            }
         }
         return Err("The selection window could not be opened.".into());
     }
@@ -316,9 +343,26 @@ pub fn region_done(app: AppHandle, win: WebviewWindow, rect: Option<CssRect>) ->
     for w in pickers(&app) {
         let _ = w.close();
     }
-    // back to NEXUS, unless a region was marked for reading and NEXUS is to stay out of its way
-    if picked.is_none() || !STAY_ASIDE.load(std::sync::atomic::Ordering::SeqCst) {
-        show_main(&app);
+    let minimised = MINIMISED.swap(false, std::sync::atomic::Ordering::SeqCst);
+    let was = MAIN_RECT.lock().ok().and_then(|mut g| g.take());
+    match picked {
+        // a region to read: NEXUS keeps out of its way only when it would cover it
+        Some(r) if STAY_ASIDE.load(std::sync::atomic::Ordering::SeqCst) => {
+            let covers = was.is_some_and(|m| overlaps(m, r));
+            if covers {
+                if let Some(m) = app.get_webview_window("main") {
+                    let _ = m.minimize();
+                }
+            } else if minimised {
+                show_main(&app);
+            }
+        }
+        // cancelled, or picked for something else: NEXUS comes back if it had stepped aside
+        _ => {
+            if minimised || picked.is_none() {
+                show_main(&app);
+            }
+        }
     }
     app.emit(PICKED, picked).map_err(friendly)
 }

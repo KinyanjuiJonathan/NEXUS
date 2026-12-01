@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.36 (1 December 2026)
+
+**Reading region: NEXUS stays put on another screen**
+- **Fixed: NEXUS was minimised every time you marked a reading region**, even when it was on one screen and the region on another. With more than one screen, NEXUS now stays where it is while you mark the region and afterwards, so you can keep watching the captured text and the linked chat.
+- **It only moves aside when it is in the way.** If the region you marked overlaps the NEXUS window, NEXUS is minimised so it does not cover what is being read; the region's **NEXUS** button and closing the region bring it back, as before.
+- **One screen:** NEXUS steps aside while you mark (otherwise it would hide what you want to mark), and comes straight back if the marked region does not cover it.
+
 ## v1.1.35 (1 December 2026)
 
 **System monitor as a sports-car instrument cluster**

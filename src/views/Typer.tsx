@@ -167,7 +167,7 @@ function ExtractBar({ text, literal, busy }: { text: string; literal: boolean; b
       {open ? (
         <Button size="sm" variant="danger" icon={<Square size={13} />} onClick={() => void live.closeRegion()} title="Take the reading region off the screen. Nothing more is captured.">Close region</Button>
       ) : (
-        <Button size="sm" variant="soft" icon={<ScanText size={14} />} disabled={busy || !native} onClick={() => void live.openRegion()} title={native ? "Mark a reading region on the screen: NEXUS steps aside, you press where the region starts, drag to the opposite corner and let go. Then right-click inside it to capture the text it shows." : "The reading region runs in the NEXUS desktop app for Windows."}>
+        <Button size="sm" variant="soft" icon={<ScanText size={14} />} disabled={busy || !native} onClick={() => void live.openRegion()} title={native ? "Mark a reading region on the screen: press where the region starts, drag to the opposite corner and let go. Then right-click inside it to capture the text it shows. NEXUS only moves aside if it would cover the region." : "The reading region runs in the NEXUS desktop app for Windows."}>
           Reading region
         </Button>
       )}
