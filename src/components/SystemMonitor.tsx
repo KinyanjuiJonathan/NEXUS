@@ -8,25 +8,10 @@ import { formatBytes } from "@/lib/overlayGeometry";
 import { PerfGraph } from "./PerfGraph";
 import { Card, cx } from "./ui";
 
-function Tile({ label, value, sub, hot, active, onClick, color, percent }: { label: string; value: string; sub?: string; hot?: boolean; active: boolean; onClick: () => void; color?: string; percent?: number | null }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={`Graph ${label}`}
-      className={cx("rounded-xl bg-hover px-2.5 py-2 text-left min-w-0 flex flex-col justify-center transition-colors hover:bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]", active && "ring-1 ring-[color-mix(in_oklab,var(--accent)_55%,transparent)]")}
-    >
-      <div className={cx("text-[9px] font-bold tracking-widest", active ? "text-accent" : "text-muted")}>{label}</div>
-      <div className={cx("font-mono tabular text-[17px] font-semibold leading-tight transition-colors duration-700", hot ? "text-warning" : "text-fg")} style={color ? { color } : undefined}>{value}</div>
-      <div className="text-[10px] text-muted tabular truncate h-3.5 leading-tight" title={sub}>{sub}</div>
-      {color && percent != null && (
-        <div className="mt-1 h-1 rounded-full bg-line overflow-hidden" aria-hidden>
-          <div className="h-full rounded-full transition-[width,background-color] duration-700 ease-out" style={{ width: `${Math.min(100, Math.max(0, percent))}%`, background: color }} />
-        </div>
-      )}
-    </button>
-  );
-}
+/** Each dial's share of the cluster's width, and the size it is drawn for. */
+const WEIGHT: Partial<Record<PerfMetric, number>> = { temp: 0.66, ram: 0.88, cpu: 1.2, gpu: 0.88, vram: 0.66 };
+const SIZE: Partial<Record<PerfMetric, number>> = { temp: 96, ram: 136, cpu: 184, gpu: 136, vram: 96 };
+import { Gauge } from "./Gauge";
 
 /**
  * Dashboard card with the same live figures as the floating overlay. Both
@@ -58,23 +43,51 @@ export function SystemMonitor() {
     vram: snap?.vramUsed != null ? `${formatBytes(snap.vramUsed).replace(" GB", "")} / ${formatBytes(snap.vramTotal)}` : undefined,
     temp: snap?.gpuTemp != null ? "GPU" : "CPU",
   };
+  const tone = (m: PerfMetric) => (levels[m] ? LEVEL_COLOR[levels[m]!] : hot(m) ? "#f59e0b" : "#38bdf8");
+  const t = thresholds.cpu;
+  const pct = (step: number) => Array.from({ length: 100 / step + 1 }, (_, i) => ({ at: i * step, text: String(i * step) }));
+  const gauge = (m: PerfMetric, size: number) => {
+    const common = { size, active: m === shown, onClick: () => setMetric(m), title: `Show ${m === "temp" ? "temperature" : m.toUpperCase()} on the graph` };
+    switch (m) {
+      case "cpu":
+        // the rev counter: 0–10, read as tens of percent, red from the "high" level
+        return <Gauge key={m} {...common} label="CPU" value={v(m)} min={0} max={100} warn={t.elevated} red={t.high} marks={Array.from({ length: 11 }, (_, i) => ({ at: i * 10, text: String(i) }))} ticks={1} scaleNote="×10 %" readout={formatMetric(v(m), m, unit)} sub={subs.cpu} tone={tone(m)} />;
+      case "ram":
+      case "gpu":
+        return <Gauge key={m} {...common} label={m.toUpperCase()} value={v(m)} min={0} max={100} warn={t.elevated} red={t.high} marks={pct(20)} ticks={3} readout={formatMetric(v(m), m, unit)} sub={subs[m]} tone={tone(m)} />;
+      case "vram":
+        return <Gauge key={m} {...common} label="VRAM" value={v(m)} min={0} max={100} warn={t.elevated} red={t.high} marks={[{ at: 0, text: "0" }, { at: 50, text: "½" }, { at: 100, text: "1" }]} ticks={3} readout={formatMetric(v(m), m, unit)} sub={subs.vram} tone={tone(m)} />;
+      case "temp": {
+        // like a car's temperature gauge: cold to hot
+        const c = v(m);
+        return <Gauge key={m} {...common} label="TEMP" value={c} min={30} max={100} warn={80} red={90} marks={[{ at: 30, text: "C" }, { at: 65, text: "" }, { at: 100, text: "H" }]} ticks={3} readout={formatMetric(c, m, unit)} sub={subs.temp} tone={c == null ? "#38bdf8" : c >= 90 ? "#ef4444" : c >= 80 ? "#eab308" : "#38bdf8"} />;
+      }
+      default:
+        return null;
+    }
+  };
+  // small gauges at the ends, the rev counter in the middle
+  const order = (["temp", "ram", "cpu", "gpu", "vram"] as PerfMetric[]).filter((m) => metrics.includes(m));
   return (
     <Card>
-      {/* Readings on the left under the title; the graph on the right starts level with the title, so it gets the extra height without the card growing. */}
-      <div className="px-4 pt-3.5 pb-4 grid gap-2.5 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] items-start">
-        <div className="flex flex-col gap-2.5 min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Cpu size={15} className="text-accent shrink-0" />
-            <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-fg-2 whitespace-nowrap">System monitor</h3>
-            <span className="text-[11px] text-muted truncate">live · same readings as the floating overlay</span>
-          </div>
-          <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${metrics.length}, minmax(0, 1fr))` }}>
-            {metrics.map((m) => (
-              <Tile key={m} label={m === "temp" ? "TEMP" : m.toUpperCase()} value={formatMetric(v(m), m, unit)} sub={subs[m]} hot={m !== "temp" && !levels[m] && hot(m)} active={m === shown} onClick={() => setMetric(m)} color={levels[m] ? LEVEL_COLOR[levels[m]!] : undefined} percent={levels[m] ? v(m) : undefined} />
+      {/* The instrument cluster on the left; the graph of the chosen gauge on the right, at the cluster's height. */}
+      <div className="px-4 pt-3.5 pb-4 flex flex-col gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <Cpu size={15} className="text-accent shrink-0" />
+          <h3 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-fg-2 whitespace-nowrap">System monitor</h3>
+          <span className="text-[11px] text-muted truncate">live · click a gauge to graph it</span>
+        </div>
+        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-center">
+          {/* one row whatever the width: each dial takes its share of the cluster, the rev counter the largest */}
+          <div className="cluster rounded-2xl px-3 py-3 grid items-center gap-1 min-w-0 justify-items-center" style={{ gridTemplateColumns: order.map((m) => `minmax(0, ${WEIGHT[m]}fr)`).join(" ") }}>
+            {order.map((m) => (
+              <div key={m} className={cx("w-full flex justify-center", (m === "temp" || m === "vram") && "self-end")}>
+                {gauge(m, SIZE[m] ?? 120)}
+              </div>
             ))}
           </div>
+          <PerfGraph history={history} metric={shown} metrics={metrics} onMetric={setMetric} unit={unit} height={168} thresholds={thresholds} />
         </div>
-        <PerfGraph history={history} metric={shown} metrics={metrics} onMetric={setMetric} unit={unit} height={112} thresholds={thresholds} />
       </div>
     </Card>
   );

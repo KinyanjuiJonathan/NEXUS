@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.35 (1 December 2026)
+
+**System monitor as a sports-car instrument cluster**
+- **Dials instead of tiles.** The Dashboard's system monitor is laid out like a sports car's instrument cluster, in a dark binnacle: the **CPU** is the large rev counter in the middle (0 to 10, read as tens of percent), **RAM** and **GPU** are the dials either side, and **VRAM** and **TEMP** are small gauges at the ends. The temperature gauge reads from C (cold) to H (hot), like a car's.
+- **How each dial reads.** A red needle swings to the reading and settles with a slight overshoot. A lit ring round the edge follows the reading in its level colour (green, yellow, red). The yellow and red zones start where your levels in Settings are set (Elevated and High); the red zone pulses while a reading is in it. A digital window shows the exact figure, with the memory in use or the graphics card's name underneath.
+- **The sweep.** When the Dashboard opens, the needles sweep to the end stop and back, as a car's do when it starts. With "Reduce motion" on, they go straight to the reading.
+- **Graph.** Click a dial to show it on the live graph beside the cluster; a small light under the dial shows which one is selected. The graph keeps its history as before.
+- The dials scale to fit one row at any window width. Gauges a PC cannot report (no graphics card readings, no temperature sensor) are left out.
+
 ## v1.1.34 (29 November 2026)
 
 **Settings: the OpenAI key is accepted wherever it is pasted**

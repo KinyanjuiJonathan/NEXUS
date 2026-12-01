@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.35",
+    date: "2026-12-01",
+    title: "System monitor as a sports-car instrument cluster",
+    changes: [
+      "The Dashboard's system monitor is now a row of dials: a CPU rev counter in the middle, RAM and GPU beside it, and small VRAM and temperature gauges at the ends.",
+      "Needles swing to each reading, with yellow and red zones, a lit ring and a digital window. The dials sweep once when the Dashboard opens.",
+      "Click a dial to show it on the live graph beside the cluster.",
+    ],
+  },
+  {
     version: "1.1.34",
     date: "2026-11-29",
     title: "Settings: the OpenAI key is accepted wherever it is pasted",
