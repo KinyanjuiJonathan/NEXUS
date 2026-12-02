@@ -419,6 +419,7 @@ html.overlay body {
 
 /* ------------------------------------------------------------------ system monitor: digital instrument cluster */
 .cl-svg { filter: drop-shadow(0 10px 24px rgba(0, 0, 0, 0.55)); }
+.cl-bar-on { filter: drop-shadow(0 0 3px rgba(212, 255, 26, 0.7)); }
 .cl-dial, .cl-pick { cursor: pointer; outline: none; }
 .cl-dial:focus-visible, .cl-pick:focus-visible { filter: drop-shadow(0 0 4px #5eead4); }
 .cl-dial:hover .cl-figure { fill: #ffffff; }

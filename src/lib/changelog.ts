@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.40",
+    date: "2026-12-02",
+    title: "System monitor: your cluster picture, live",
+    changes: [
+      "The system monitor now uses your instrument-cluster picture as it is: chrome frame, dials, road and arrows.",
+      "The live readings are drawn in its own places: the CPU and RAM rings fill with the load, the GPU lights its slanted bars, and the middle shows the load, the time, VRAM and temperature.",
+      "The frame is cut out cleanly, and the card stays compact with the graph beside it.",
+    ],
+  },
+  {
     version: "1.1.39",
     date: "2026-12-02",
     title: "System monitor: a digital sports-car cluster",

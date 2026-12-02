@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.40 (2 December 2026)
+
+**System monitor: your cluster picture, live**
+- **Your picture, as it is.** The system monitor on the Dashboard now uses the instrument-cluster picture you supplied as its background: the chrome frame, the two dials, the road and the arrows are the picture itself, cut out cleanly from its dark background.
+- **Live readings in the picture's own places.**
+  - **CPU** (left dial) and **RAM** (right dial): each ring fills with the load in the picture's colours (cyan on the left, white into cyan on the right), with the figure large in the middle, "% CPU" or "% RAM" under it, and the load or the memory in use below. The orange and red marks outside each ring show your Elevated and High levels from Settings; the red one pulses while a reading is in it.
+  - **GPU**: the picture's eight slanted bars at the top light up with the load, with the figure beside them.
+  - **Middle**: the load in words and the time, and **VRAM** and **temperature** above the two arrows.
+- The rings fill and empty once when the Dashboard opens. Click a dial, the GPU bars, VRAM or temperature to show it on the graph beside the cluster.
+- The card stays as compact as before, and the graph now takes the width the cluster does not need.
+
 ## v1.1.39 (2 December 2026)
 
 **System monitor: a digital sports-car cluster**

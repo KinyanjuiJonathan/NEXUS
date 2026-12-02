@@ -39,9 +39,9 @@ export function SystemMonitor() {
   return (
     <Card>
       {/* The instrument cluster on the left; the graph of the chosen reading beside it. Compact, so the card is in view without scrolling. */}
-      <div className="p-2.5 grid gap-2.5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-center">
+      <div className="p-2.5 grid gap-2.5 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)] items-center">
         <div className="min-w-0 flex justify-center" title="System monitor: live readings, the same as the floating overlay">
-          <div className="w-full" style={{ maxWidth: 440 }}>
+          <div className="w-full" style={{ maxWidth: 360 }}>
             <Cluster
               cpu={v("cpu")}
               ram={v("ram")}
