@@ -2,6 +2,14 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.41 (2 December 2026)
+
+**System monitor: more gaming**
+- **The rings climb from the lower left.** The CPU and RAM rings now start at the lower left (south-west) and fill clockwise, up the left side, over the top and down the right, as the load rises. Both dials fill the same way. The orange and red zones are at the end, on the right.
+- **No time.** The time has been taken out of the system monitor (only there). In its place is a **drive mode** for the CPU's load: **CRUISE** (normal), **SPORT** (from your Elevated level) and **OVERDRIVE** (from your High level), which flares while it lasts.
+- **More gaming.** All the system monitor's text uses **Oxanium**, a gaming typeface that stays easy to read, now bundled with NEXUS. The rings are cut into LED segments with a bright head that travels round with the reading, a dashed HUD ring turns slowly inside each dial, the figures glow in their own colour, and the dial names are shown as [ CPU ] and [ RAM ].
+- With "Reduce motion" on, nothing turns or flares, and the rings go straight to the reading.
+
 ## v1.1.40 (2 December 2026)
 
 **System monitor: your cluster picture, live**

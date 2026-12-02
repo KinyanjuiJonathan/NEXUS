@@ -440,3 +440,17 @@ html.overlay body {
 }
 .reduce-motion .cl-fill { transition: none !important; }
 .reduce-motion .cl-road { animation: none !important; }
+/* gaming touches: the head of each fill rides with it, the inner HUD ring turns slowly, the drive mode flares in overdrive */
+.cl-head { transition: transform 0.9s cubic-bezier(0.25, 0.9, 0.3, 1); }
+.cl-head.cl-sweep { transition: transform 0.55s cubic-bezier(0.45, 0, 0.25, 1); }
+.cl-spin { animation: cl-spin 24s linear infinite; }
+@keyframes cl-spin { to { transform: rotate(360deg); } }
+.cl-mode { transition: fill 0.4s; }
+.cl-mode-hot { animation: cl-flare 0.8s ease-in-out infinite; }
+@keyframes cl-flare { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) {
+  .cl-head { transition: none !important; }
+  .cl-spin, .cl-mode-hot { animation: none !important; }
+}
+.reduce-motion .cl-head { transition: none !important; }
+.reduce-motion .cl-spin, .reduce-motion .cl-mode-hot { animation: none !important; }

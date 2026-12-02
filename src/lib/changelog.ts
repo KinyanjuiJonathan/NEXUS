@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.41",
+    date: "2026-12-02",
+    title: "System monitor: more gaming",
+    changes: [
+      "The CPU and RAM rings now start at the lower left and climb over the top as the load rises.",
+      "The time is no longer shown in the system monitor; a drive mode (Cruise, Sport, Overdrive) takes its place.",
+      "A readable gaming font, LED-segment rings with a bright head that travels with the reading, a turning HUD ring and glowing figures.",
+    ],
+  },
+  {
     version: "1.1.40",
     date: "2026-12-02",
     title: "System monitor: your cluster picture, live",

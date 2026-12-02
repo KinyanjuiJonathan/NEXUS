@@ -8,16 +8,13 @@ import { PerfGraph } from "./PerfGraph";
 import { Card } from "./ui";
 
 import { Cluster } from "./Cluster";
-import { useNow } from "@/lib/ticker";
-import { formatTime } from "@/lib/time";
 
 /**
  * Dashboard card with the same live figures as the floating overlay. Both
  * windows read one shared native sample, so the numbers always agree.
  */
 export function SystemMonitor() {
-  const { on, unit, thresholds, zone, hour12 } = useNexus((s) => ({ on: s.settings.dashboardPerf, unit: s.settings.tempUnit, thresholds: s.settings.perfThresholds, zone: s.settings.homeZone, hour12: s.settings.hour12 }));
-  const now = useNow();
+  const { on, unit, thresholds } = useNexus((s) => ({ on: s.settings.dashboardPerf, unit: s.settings.tempUnit, thresholds: s.settings.perfThresholds }));
   const available = native || import.meta.env.DEV;
   const snap = usePerf(on && available);
   const history = usePerfHistory();
@@ -51,7 +48,6 @@ export function SystemMonitor() {
               ramDetail={subs.ram}
               tempText={formatMetric(v("temp"), "temp", unit)}
               loadText={loadText}
-              time={formatTime(now, zone, hour12)}
               warn={t.elevated}
               red={t.high}
               selected={shown}
