@@ -84,13 +84,15 @@ export function layout(lines: OcrLine[], opts: { /** Height of the region read: 
       merged.push({ text: rows[i].map((p) => p.text).join("    "), ...span(rows[i]) });
       continue;
     }
-    // A table that begins right at the top edge of the region, with nothing above it, is one that was
-    // scrolled into: its first visible row is a row like any other, not its header.
-    const scrolledInto = block.from === 0 && Math.min(...rows[block.from].map((p) => p.y)) <= 1.2 * H;
+    // A table that begins right at the top edge of the region may be one that was scrolled into, whose
+    // first visible row is a row like any other. It is still taken as the header row when it reads like
+    // one, so that a table the capture starts on keeps its headings.
+    const atTop = block.from === 0 && Math.min(...rows[block.from].map((p) => p.y)) <= 1.2 * H;
     tableRows(rows.slice(block.from, block.to + 1), H).forEach((group, n) => {
       const cells = block.columns.map(() => [] as string[]);
       for (const row of group) for (const p of row) cells[columnOf(block.columns, p.x)].push(p.text);
-      merged.push({ text: cells.map((c) => joinCell(c)).join("\t"), ...span(group.flat()), table: true, head: n === 0 && !scrolledInto });
+      const texts = cells.map((c) => joinCell(c));
+      merged.push({ text: texts.join("\t"), ...span(group.flat()), table: true, head: n === 0 && (!atTop || looksLikeHeader(texts)) });
     });
     i = block.to;
   }
@@ -358,7 +360,7 @@ export class Stitcher {
           }
           return;
         }
-        doc.push({ ...l });
+        doc.push(continuing(doc, l, true));
         fresh[r] = true;
         added++;
       });
@@ -369,7 +371,7 @@ export class Stitcher {
     const known = new Set(doc.slice(-600).map((l) => l.key));
     reading.forEach((l, r) => {
       if (l.key.length >= 10 && (known.has(l.key) || doc.slice(-600).some((x) => sameLine(x.key, l.key)))) return;
-      doc.push({ ...l, gap: added === 0 ? true : l.gap });
+      doc.push({ ...continuing(doc, l, false), gap: added === 0 ? true : l.gap });
       fresh[r] = true;
       added++;
     });
@@ -379,6 +381,29 @@ export class Stitcher {
   reset() {
     this.lines = [];
   }
+}
+
+/** A table row whose cells read like headings: short labels, mostly without figures, not sentences. */
+export function looksLikeHeader(cells: string[]): boolean {
+  const filled = cells.map((c) => c.trim()).filter(Boolean);
+  if (filled.length < 2) return false;
+  if (filled.some((c) => c.length > 40 || /[.;:,]$/.test(c))) return false;
+  return filled.filter((c) => /\d/.test(c)).length * 2 < filled.length;
+}
+
+/**
+ * A line about to be added to the end of the document. When it is marked as a table's header row but
+ * the document already ends in a row of a table with the same number of cells, it is the same table
+ * carrying on below the edge of the region: a row, not new headings. After a reading that did not
+ * line up with the document this is trusted only when the row does not read like headings.
+ */
+function continuing(doc: DocLine[], l: DocLine, aligned: boolean): DocLine {
+  const last = doc[doc.length - 1];
+  if (!l.head || !last?.table) return { ...l };
+  const cells = l.text.split("\t");
+  if (cells.length !== last.text.split("\t").length) return { ...l };
+  if (!aligned && looksLikeHeader(cells)) return { ...l };
+  return { ...l, head: false, gap: false };
 }
 
 const escapeMarks = (t: string) => t.replace(/([*_])/g, "\\$1");

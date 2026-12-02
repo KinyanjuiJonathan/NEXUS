@@ -90,8 +90,9 @@ fn level_at(hist: &[u16; 256], total: usize, share: f32) -> u8 {
 
 /// The ground each square of text sits on: the brightness most of the square has. Text is thin,
 /// so three quarters of a square's pixels are ground, whatever its colour; a grey field on a white
-/// page keeps its grey, and a coloured band keeps its colour.
-fn background(img: &[u8], w: usize, h: usize) -> (Vec<u8>, usize, usize) {
+/// page keeps its grey, and a coloured band keeps its colour. A square that is nearly all ink takes
+/// the ground of the squares around it.
+fn background(img: &[u8], w: usize, h: usize, band: &[bool]) -> (Vec<u8>, usize, usize) {
     let bw = w.div_ceil(BLOCK).max(1);
     let bh = h.div_ceil(BLOCK).max(1);
     let mut out = vec![255u8; bw * bh];
@@ -106,35 +107,97 @@ fn background(img: &[u8], w: usize, h: usize) -> (Vec<u8>, usize, usize) {
             out[by * bw + bx] = level_at(&hist, (x1 - x0) * (y1 - y0), 0.75);
         }
     }
+    // A square that is nearly all ink (inside a thick stroke of a large bold heading) has no ground of its own:
+    // it takes the ground of the squares around it, or the stroke would be read as background and vanish.
+    let own = out.clone();
+    for by in 0..bh {
+        for bx in 0..bw {
+            let mut best = 0u8;
+            for ny in by.saturating_sub(2)..(by + 3).min(bh) {
+                for nx in bx.saturating_sub(2)..(bx + 3).min(bw) {
+                    best = best.max(own[ny * bw + nx]);
+                }
+            }
+            let mine = own[by * bw + bx];
+            // a coloured band's colour is its ground; only a dark square outside a band is a stroke
+            let in_band = band.get(by * bw + bx).copied().unwrap_or(false);
+            if (mine as u32) * 10 < (best as u32) * 6 && !in_band {
+                out[by * bw + bx] = best;
+            }
+        }
+    }
     (out, bw, bh)
 }
 
 /// Light text on a dark patch of an otherwise light picture (a table's coloured header row,
 /// a button) is turned into dark text on a light patch, square by square: where the ground of a
 /// square is clearly darker than the page and what is written on it is lighter than the ground.
-fn flip_dark_patches(img: &mut [u8], w: usize, h: usize) {
-    let mut y0 = 0;
-    while y0 < h {
-        let y1 = (y0 + BLOCK).min(h);
-        let mut x0 = 0;
-        while x0 < w {
-            let x1 = (x0 + BLOCK).min(w);
+///
+/// A coloured band is wide: its squares have dark ground beside them as well. A square inside a
+/// thick stroke of a large bold heading can look the same on its own, but the letter is narrow,
+/// with light gaps on either side, so a square is only turned when most of the squares beside it
+/// in the same row are dark too. Otherwise parts of big headings were inverted and misread.
+fn flip_dark_patches(img: &mut [u8], w: usize, h: usize) -> Vec<bool> {
+    let bw = w.div_ceil(BLOCK).max(1);
+    let bh = h.div_ceil(BLOCK).max(1);
+    // first decide for every square whether it looks like light writing on a dark ground
+    let mut dark = vec![false; bw * bh];
+    let mut light_on_dark = vec![false; bw * bh];
+    for by in 0..bh {
+        for bx in 0..bw {
+            let (x0, y0) = (bx * BLOCK, by * BLOCK);
+            let (x1, y1) = ((x0 + BLOCK).min(w), (y0 + BLOCK).min(h));
+            if x1 <= x0 || y1 <= y0 {
+                continue;
+            }
             let hist = histogram(img, w, x0, x1, y0, y1);
             let total = (y1 - y0) * (x1 - x0);
             let ground = level_at(&hist, total, 0.5) as i32;
             let lightest = level_at(&hist, total, 0.97) as i32;
             let darkest = level_at(&hist, total, 0.03) as i32;
-            if ground < 200 && lightest - ground > 45 && lightest - ground > ground - darkest + 15 {
-                for y in y0..y1 {
-                    for v in &mut img[y * w + x0..y * w + x1] {
-                        *v = 255 - *v;
-                    }
+            dark[by * bw + bx] = ground < 200;
+            light_on_dark[by * bw + bx] = ground < 200 && lightest - ground > 45 && lightest - ground > ground - darkest + 15;
+        }
+    }
+    // the squares of wide dark bands: most of the squares beside them in the row are dark as well
+    let mut band = vec![false; bw * bh];
+    for by in 0..bh {
+        for bx in 0..bw {
+            if !dark[by * bw + bx] {
+                continue;
+            }
+            let from = bx.saturating_sub(3);
+            let to = (bx + 4).min(bw);
+            // a band is unbroken; the strokes of even tightly set bold letters leave light gaps between them
+            band[by * bw + bx] = (from..to).filter(|&x| dark[by * bw + x]).count() >= 5.min(to - from);
+        }
+    }
+    // a band's first and last squares (where a header's first and last words sit) belong to it too
+    let core = band.clone();
+    for by in 0..bh {
+        for bx in 0..bw {
+            let beside = (bx > 0 && core[by * bw + bx - 1]) || (bx + 1 < bw && core[by * bw + bx + 1]);
+            if dark[by * bw + bx] && beside {
+                band[by * bw + bx] = true;
+            }
+        }
+    }
+    // then turn only the squares with light writing that sit in such a band
+    for by in 0..bh {
+        for bx in 0..bw {
+            if !light_on_dark[by * bw + bx] || !band[by * bw + bx] {
+                continue;
+            }
+            let (x0, y0) = (bx * BLOCK, by * BLOCK);
+            let (x1, y1) = ((x0 + BLOCK).min(w), (y0 + BLOCK).min(h));
+            for y in y0..y1 {
+                for v in &mut img[y * w + x0..y * w + x1] {
+                    *v = 255 - *v;
                 }
             }
-            x0 = x1;
         }
-        y0 = y1;
     }
+    band
 }
 
 /// How strongly text is darkened.
@@ -151,8 +214,8 @@ pub enum Strength {
 pub fn clean(lum: &[u8], w: usize, h: usize, strength: Strength) -> Vec<u8> {
     let dark = is_dark(lum);
     let mut src: Vec<u8> = if dark { lum.iter().map(|v| 255 - v).collect() } else { lum.to_vec() };
-    flip_dark_patches(&mut src, w, h);
-    let (bg, bw, bh) = background(&src, w, h);
+    let band = flip_dark_patches(&mut src, w, h);
+    let (bg, bw, bh) = background(&src, w, h, &band);
     let mut out = vec![255u8; w * h];
     match strength {
         // Brightness relative to the ground, nothing more: black text stays exactly as sharp as it was.
@@ -738,6 +801,19 @@ mod tests {
         assert!(out[24 * 96 + 70] > 200, "the band itself is light: {}", out[24 * 96 + 70]);
         assert!(out[48 * 96 + 21] < 40, "ordinary text is still dark");
         assert_eq!(out[56 * 96 + 70], 255);
+    }
+
+    #[test]
+    fn a_large_bold_heading_is_not_inverted() {
+        // heavy letters 14 px wide and 40 px tall, 12 px apart, black on white: squares inside a stroke are mostly ink
+        let marks: Vec<(usize, usize, usize, usize, u8)> = (0..5).map(|i| (8 + i * 26, 8, 14, 40, 0u8)).collect();
+        let img = page(160, 64, 255, &marks);
+        let out = clean(&luminance(&bgra(&img), 160, 64), 160, 64, Strength::Faint);
+        for i in 0..5 {
+            let x = 8 + i * 26 + 7;
+            assert!(out[28 * 160 + x] < 40, "letter {i} is still dark in the middle: {}", out[28 * 160 + x]);
+        }
+        assert_eq!(out[28 * 160 + 8 + 14 + 6], 255, "the gap between letters is still white");
     }
 
     #[test]

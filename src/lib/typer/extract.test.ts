@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Stitcher, layout, mergeIntoPad, render, sameLine, type OcrLine } from "./extract";
+import { Stitcher, layout, looksLikeHeader, mergeIntoPad, render, sameLine, type OcrLine } from "./extract";
 
 /** A page of text; a reading is a window of consecutive lines, as a scrolled region shows. */
 const PAGE = [
@@ -296,6 +296,26 @@ describe("tables", () => {
     // (two columns: each row on one line)
     expect(pad.endsWith("Severity levels\n\nHigh - Blocks the task\n\nLow - Cosmetic")).toBe(true);
     expect(pad.match(/Behavioral Issue:/g)).toHaveLength(2); // the earlier table is untouched
+  });
+
+  it("a capture that starts on a table's header row keeps the headings", () => {
+    // the region begins right at the header row: nothing above it
+    const top = TABLE.filter((l) => l.y >= 173).map((l) => ({ ...l, y: l.y - 168 }));
+    const lines = layout(top);
+    expect(lines[0].head).toBe(true);
+    const s = new Stitcher(true);
+    s.feed(lines);
+    const out = render(s.lines, false);
+    expect(out.startsWith("Behavioral Issue:\nCode Hallucinations\n\nDescription:\n")).toBe(true);
+    expect(out).not.toContain("Column 1");
+  });
+
+  it("tells header rows from data rows", () => {
+    expect(looksLikeHeader(["Behavioral Issue", "Description", "Example of what to watch for"])).toBe(true);
+    expect(looksLikeHeader(["Name", "Qty", "Price"])).toBe(true);
+    expect(looksLikeHeader(["Apples", "12", "3.50"])).toBe(false);
+    expect(looksLikeHeader(["Code Hallucinations", "Invents or assumes existence of functions, APIs, libraries"])).toBe(false);
+    expect(looksLikeHeader(["Only one"])).toBe(false);
   });
 
   it("only the headings are shown until a row is captured, and edited text gets the next row under the right headings", () => {

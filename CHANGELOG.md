@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.43 (2 December 2026)
+
+**Extraction: table headers and headings**
+- **Table headers are kept when extraction starts on a table.** Before, a table whose header row sat at the very top of the reading region was taken as a table you had scrolled into, so its headers were dropped and its rows showed "Column 1, Column 2…". Now the top row is used as the headings when it reads like headings (short labels, mostly without figures, not sentences).
+- **Large bold headings and coloured header bands are read correctly.** The image clean-up before reading treated the inside of thick bold letters as background (wiping parts of them out) or as a dark band (turning the heading inside out). Both are fixed, so headings like "Appendix B: …" and header rows on coloured bands come through.
+- Scrolling down the same table still adds rows under the same headings; a row that carries on a table is never mistaken for a new header row.
+
 ## v1.1.42 (2 December 2026)
 
 **Full screen**

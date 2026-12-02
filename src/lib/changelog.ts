@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.43",
+    date: "2026-12-02",
+    title: "Extraction: table headers and headings",
+    changes: [
+      "When extraction starts on a table, its header row is kept as the headings instead of being treated as an ordinary row (no more \"Column 1\").",
+      "Large bold headings and coloured header bands are read properly: thick letters are no longer wiped out or turned inside out before reading.",
+      "Scrolling further down the same table still adds rows under the same headings.",
+    ],
+  },
+  {
     version: "1.1.42",
     date: "2026-12-02",
     title: "Full screen",
