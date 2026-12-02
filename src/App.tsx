@@ -26,7 +26,7 @@ import { dayKey, isoWeekday } from "@/lib/workPlan";
 import { AiSchedulerPanel } from "@/components/AiScheduler";
 import { useTheme } from "@/lib/useTheme";
 import { usePerfKeepAlive } from "@/lib/perf";
-import { native } from "@/lib/platform";
+import { isFullScreen, native, setFullScreen } from "@/lib/platform";
 import { onTick } from "@/lib/ticker";
 import { activityConfigure, activityState, idleSeconds, listenTo, notifyQuietly, playChime, signalReady, typerAloneAsked } from "@/lib/platform";
 import { initTyper } from "@/lib/typer/controller";
@@ -63,6 +63,9 @@ function anyModalOpen() {
   const u = useUI.getState();
   return u.taskEditor.open || u.eventEditor.open || u.command.open || !!u.reschedule || u.autoPlan || !!document.querySelector("[role=dialog]");
 }
+
+/** When NEXUS last switched full screen on or off itself. */
+let fullScreenChangedAt = 0;
 
 export default function App() {
   useUpdates();
@@ -267,10 +270,41 @@ export default function App() {
     void activityConfigure(Math.max(1, idleMinutes) * 60);
   }, [idleMinutes]);
 
+  // Full screen follows the setting: on at start if it was on when NEXUS was last used.
+  const fullScreen = useNexus((s) => s.settings.fullScreen);
+  useEffect(() => {
+    if (!ready) return;
+    fullScreenChangedAt = Date.now();
+    void setFullScreen(fullScreen).catch(() => {});
+  }, [fullScreen, ready]);
+  // Windows can also take the window out of full screen (Win+Up, dragging it to another screen); the setting follows.
+  useEffect(() => {
+    if (!native) return;
+    let off: (() => void) | undefined;
+    void import("@tauri-apps/api/window").then(({ getCurrentWindow }) =>
+      getCurrentWindow()
+        .onResized(() => {
+          // the resizes NEXUS itself causes while switching are not the user's doing
+          if (Date.now() - fullScreenChangedAt < 2000) return;
+          void isFullScreen().then((on) => {
+            if (on !== nexus().settings.fullScreen) void nexus().setSetting("fullScreen", on);
+          });
+        })
+        .then((u) => (off = u)),
+    );
+    return () => off?.();
+  }, []);
+
   // In-app keyboard shortcuts.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const ui = useUI.getState();
+      // F11 works everywhere, even while typing in a field
+      if (e.key === "F11" && native) {
+        e.preventDefault();
+        void nexus().setSetting("fullScreen", !nexus().settings.fullScreen);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         ui.openCommand(false);

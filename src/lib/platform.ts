@@ -35,6 +35,16 @@ export async function minimizeWindow() {
 export async function toggleMaximize() {
   if (native) (await currentWindow()).toggleMaximize();
 }
+/**
+ * Full screen: NEXUS covers the whole of the screen it is on, the taskbar of that screen included.
+ * Other screens are not affected.
+ */
+export async function setFullScreen(on: boolean) {
+  if (native) await (await currentWindow()).setFullscreen(on);
+}
+export async function isFullScreen(): Promise<boolean> {
+  return native ? (await currentWindow()).isFullscreen() : false;
+}
 export async function closeWindow() {
   if (native) (await currentWindow()).close();
 }

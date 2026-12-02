@@ -388,6 +388,8 @@ export interface Settings {
   aiConsent: boolean;
   aiModel: string;
   reducedMotion: boolean;
+  /** NEXUS covers its whole screen, that screen's taskbar included (F11). Kept for the next start. */
+  fullScreen: boolean;
   onboarded: boolean;
 }
 

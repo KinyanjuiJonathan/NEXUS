@@ -110,6 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiConsent: false,
   aiModel: "claude-opus-5-5",
   reducedMotion: false,
+  fullScreen: false,
   onboarded: false,
 };
 

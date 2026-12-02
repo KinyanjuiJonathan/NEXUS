@@ -2,6 +2,14 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.42 (2 December 2026)
+
+**Full screen**
+- **NEXUS can take the whole screen.** In full screen, NEXUS covers all of the screen it is on, the taskbar of that screen included. On a PC with several screens, only the screen NEXUS is on changes: the others keep their taskbars and windows.
+- **Three ways to switch it:** press **F11** (it works on every page, even while typing), click the new full-screen button at the top right next to Minimise, or use Settings → Appearance → **Full screen**.
+- **Remembered.** If NEXUS was full screen when you last used it, it opens full screen again. If Windows takes it out of full screen (for example Win+Down), the setting follows.
+- To use full screen on another screen, leave full screen, move NEXUS to that screen, and switch it on again.
+
 ## v1.1.41 (2 December 2026)
 
 **System monitor: more gaming**

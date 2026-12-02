@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Landmark } from "lucide-react";
-import { CalendarDays, Gamepad2, Globe, Keyboard, LayoutDashboard, LineChart, ListTodo, Mic, Minus, PanelTop, Plus, Settings, Square, Timer, X } from "lucide-react";
+import { CalendarDays, Gamepad2, Globe, Keyboard, LayoutDashboard, LineChart, ListTodo, Maximize2, Mic, Minimize2, Minus, PanelTop, Plus, Settings, Square, Timer, X } from "lucide-react";
 import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
 import { useUI, type View } from "@/store/ui";
-import { useNexus } from "@/store";
+import { useNexus, nexus } from "@/store";
 import { closeWindow, minimizeWindow, native, setOverlayVisible, toggleMaximize, toggleOverlay } from "@/lib/platform";
 import { useOverlayState } from "@/lib/useOverlay";
 import { isBusy, useTyper } from "@/lib/typer/controller";
@@ -88,6 +88,11 @@ export function TitleBar() {
         <IconButton label={`${overlay.visible ? "Hide" : "Show"} the floating overlay (${settings.shortcuts.toggleOverlay.replace("CommandOrControl", "Ctrl")})`} active={overlay.visible} onClick={() => void toggleOverlay()} disabled={!native}>
           <PanelTop size={16} />
         </IconButton>
+        {native && (
+          <IconButton label={settings.fullScreen ? "Leave full screen (F11)" : "Full screen: cover this whole screen, its taskbar included (F11)"} active={settings.fullScreen} onClick={() => void nexus().setSetting("fullScreen", !settings.fullScreen)}>
+            {settings.fullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </IconButton>
+        )}
         {native && (
           <div className="flex items-center ml-1">
             <IconButton label="Minimize" onClick={() => void minimizeWindow()} size={40} className="!rounded-none h-11">

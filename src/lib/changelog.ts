@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.42",
+    date: "2026-12-02",
+    title: "Full screen",
+    changes: [
+      "NEXUS can cover the whole of the screen it is on, including that screen's taskbar. Other screens keep theirs.",
+      "Switch it with F11, the button at the top right, or Settings → Appearance. NEXUS opens the same way next time.",
+    ],
+  },
+  {
     version: "1.1.41",
     date: "2026-12-02",
     title: "System monitor: more gaming",

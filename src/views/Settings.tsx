@@ -144,6 +144,7 @@ export default function SettingsView() {
           <Segmented value={settings.theme} onChange={(v) => set("theme", v)} options={[{ value: "dark", label: <><Moon size={13} /> Dark</> }, { value: "light", label: <><Sun size={13} /> Light</> }, { value: "system", label: <><Monitor size={13} /> System</> }]} />
           <Segmented value={settings.hour12 ? "12" : "24"} onChange={(v) => set("hour12", v === "12")} options={[{ value: "12", label: "12-hour" }, { value: "24", label: "24-hour" }]} />
         </div>
+        <Toggle checked={settings.fullScreen} disabled={!native} onChange={(v) => set("fullScreen", v)} label="Full screen" description="NEXUS covers the whole of the screen it is on, including that screen's taskbar. Other screens keep theirs. F11 or the button at the top right switches it on and off, and NEXUS opens the same way next time." />
         <Toggle checked={settings.reducedMotion} onChange={(v) => set("reducedMotion", v)} label="Reduce motion" description="Minimise animations (also follows Windows' animation setting)." />
       </Section>
 
