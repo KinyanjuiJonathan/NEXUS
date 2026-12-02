@@ -2,6 +2,16 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.39 (2 December 2026)
+
+**System monitor: a digital sports-car cluster**
+- **A new look, after a sports car's digital dashboard.** The system monitor on the Dashboard is one instrument cluster in a chrome frame, in place of the separate needle dials of v1.1.35–v1.1.37:
+  - **CPU** (left) and **RAM** (right) are two large ring dials. A glowing ring fills as the load rises, the figure is shown large in the middle with its unit under it, and the scale is numbered round the outside (CPU 0–100; RAM 0–10 like a rev counter, in tens of percent). The upper zones are marked in orange and red from your Elevated and High levels in Settings, and the red zone pulses while a reading is in it. Under the RAM figure: the memory in use.
+  - **The middle panel** shows the **GPU** as a bar of slanted segments that light up with the load (green, then amber and red near the top) with the figure beside it, the load in words (Normal, Elevated or High load), the time, and a road with a car on it whose stripes run faster the harder the CPU is working. **VRAM** and **temperature** are either side of the road.
+- When the Dashboard opens, both rings fill and empty once, as a car's dials do when it starts. With "Reduce motion" on, the rings go straight to the reading and the road stands still.
+- **Click** either dial, the GPU bar, VRAM or temperature to show it on the live graph beside the cluster; a small light marks the selected dial.
+- The card stays about as compact as in v1.1.37, so it is in view without scrolling.
+
 ## v1.1.38 (1 December 2026)
 
 **Relay, a lighter screen, and the Auto Typer on its own**

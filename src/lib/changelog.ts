@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.39",
+    date: "2026-12-02",
+    title: "System monitor: a digital sports-car cluster",
+    changes: [
+      "The system monitor is redrawn as a digital instrument cluster in a chrome frame: CPU and RAM as two large glowing ring dials with the figure in the middle.",
+      "Between them: the GPU as lit segments, the load in words, the time, and a road whose stripes run faster as the CPU works harder, with VRAM and temperature either side.",
+      "Click either dial, the GPU bar, VRAM or temperature to show it on the graph. The card stays the same compact height.",
+    ],
+  },
+  {
     version: "1.1.38",
     date: "2026-12-01",
     title: "Relay, a lighter screen, and the Auto Typer on its own",
