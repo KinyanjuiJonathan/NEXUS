@@ -30,7 +30,7 @@ import { blockClock, currentBlock, unclockedMs } from "@/lib/taskClock";
 import { dayKey, prunePlans, workHours, type DayPlan } from "@/lib/workPlan";
 import { closeStraySessions } from "@/lib/work";
 import { DEFAULT_AMBIENT, normalizeAmbient } from "@/lib/ambient";
-import { DEFAULT_ROUTINE, SLEEP_CHECK_MS, countAsSleep, isAdminTask, nextSleep, normalizeRoutine, postponeSleep } from "@/lib/routine";
+import { DEFAULT_ROUTINE, SLEEP_CHECK_MS, countAsSleep, editSleep, isAdminTask, nextSleep, normalizeRoutine, personalTime, postponeSleep, sleepOf } from "@/lib/routine";
 import type { ScheduleRequest } from "@/lib/smart/parse";
 import type { Interval } from "@/lib/schedule";
 import { planTasks, type PlanBlock, type PlanOptions, type PlanResult } from "@/lib/planner";
@@ -235,7 +235,15 @@ export interface NexusState {
    */
   autoReschedule(): Promise<Move[]>;
   /** Move every open task's reserved time at once: later by a set amount, or starting again from a moment. Fixed appointments stay. */
-  rescheduleAll(target: BulkTarget, opts?: { title?: string; quiet?: boolean; note?: string; since?: CalendarEvent[] }): Promise<Move[]>;
+  rescheduleAll(target: BulkTarget, opts?: { title?: string; quiet?: boolean; note?: string; since?: CalendarEvent[]; silent?: boolean }): Promise<Move[]>;
+  /**
+   * Change one night's sleep by hand (from the calendar): the sleep that ends with the wake-up of `day`
+   * (ISO date in the routine's zone) now runs from `span.start` to `span.end`; `null` puts it back to the
+   * routine's time. That day's morning and work follow the new wake-up, and the queue is updated: tasks
+   * now in the way move out of it, and when the day starts earlier the tasks of that day come forward.
+   * False when nothing changed.
+   */
+  setSleep(day: string, span: { start: number; end: number } | null): Promise<boolean>;
   /** A long absence the user may have slept through, waiting for their answer. */
   sleepCheck: { from: number; to: number } | null;
   /** Answer the question about a long absence: it was sleep, sleep and breakfast, or neither. */
@@ -702,6 +710,8 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
 
     let merging = false;
     const SLEEP_MOVED = "Sleep moved later";
+    const SLEEP_SET = "Sleep changed";
+    const SLEEP_RESET = "Sleep back to your routine";
 
     /** Make sure the work clock is counting: clock in, or end a pause. */
     const startClock = async () => {
@@ -1587,6 +1597,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const stuck = moves.filter((m) => !m.to).length;
         if (n) {
           get().log("task_rescheduled", `Rescheduled ${n} task${n === 1 ? "" : "s"} at once`, `Now starting ${formatWithZone(first!, s.homeZone, s.hour12)}`);
+          if (opts?.silent) return moves;
           if (opts?.title) announce(opts.title, snapshot, opts.note ?? "");
           else get().toast({
             kind: "success",
@@ -1598,11 +1609,60 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
             },
             ttl: 15_000,
           });
-        } else {
+        } else if (!opts?.silent) {
           if (opts?.title && describeChanges(snapshot).length) announce(opts.title, snapshot, opts.note ?? "");
           else if (!opts?.quiet) get().toast({ kind: "info", title: "Nothing to reschedule", body: stuck ? "No free time was found for the open tasks." : "There are no open tasks with reserved time to move.", ttl: 5000 });
         }
         return moves;
+      },
+
+      async setSleep(day, span) {
+        const s = get().settings;
+        if (!s.routine?.enabled) return false;
+        const was = s.routine;
+        const old = sleepOf(day, was);
+        const routine = editSleep(was, day, span, now());
+        const cur = sleepOf(day, routine);
+        if (cur.start === old.start && cur.end === old.end) return false;
+        const before = get().events;
+        await get().setSetting("routine", routine);
+        const t = (ms: number) => formatTime(ms, s.homeZone, s.hour12);
+        const range = `${formatWithZone(cur.start, s.homeZone, s.hour12)} – ${t(cur.end)}`;
+        get().log("task_rescheduled", span ? "Sleep changed" : "Sleep back to the routine", `${range} (${humanDuration(cur.end - cur.start)})`);
+        // The queue follows. A day that starts earlier: its tasks come forward into the time that opened up…
+        if (cur.end < old.end && s.smartEnabled) {
+          const ts = now();
+          for (const m of planPullForward(get().tasks, get().events, ts, get().slotSettings(), cur.end)) {
+            const e = get().events.find((x) => x.id === m.eventId);
+            if (!e || !m.to) continue;
+            const history = [...(e.sched?.history ?? []), { at: ts, from: [e.startAt, e.endAt] as [number, number], to: [m.to.start, m.to.end] as [number, number], reason: "bulk" as const }].slice(-20);
+            await saveEvent({ ...e, startAt: m.to.start, endAt: m.to.end, sched: { ...(e.sched ?? {}), history, attention: null }, updatedAt: ts });
+          }
+        }
+        // …and whatever now sits in the sleep, or in the morning, lunch or gym after it, moves to the next working time,
+        // in the same order. Fixed appointments stay, and when nothing is in the way nothing is touched.
+        const open = new Set(get().tasks.filter((x) => !x.deletedAt && !x.archivedAt && x.status !== "done").map((x) => x.id));
+        const rest = personalTime(Math.max(now(), Math.min(old.start, cur.start)), Math.max(old.end, cur.end) + 36 * 3600_000, routine);
+        const inTheWay = get().events.some((e) => !e.deletedAt && !e.fixed && !e.recurrence && !!e.taskId && open.has(e.taskId) && e.endAt > now() && rest.some((p) => p.start < e.endAt && e.startAt < p.end));
+        if (inTheWay) await get().rescheduleAll({ mode: "from", at: now(), strict: true }, { silent: true });
+        const lines = describeChanges(before);
+        const shown = lines.slice(0, 4).join("\n") + (lines.length > 4 ? `\n+ ${lines.length - 4} more` : "");
+        const short = cur.end - cur.start < s.routine.sleepMin * 60_000 && cur.end - cur.start < 6 * 3600_000;
+        set({ toasts: get().toasts.filter((x) => x.title !== SLEEP_SET && x.title !== SLEEP_RESET) });
+        get().toast({
+          kind: short ? "warning" : "success",
+          title: span ? SLEEP_SET : SLEEP_RESET,
+          body: `Sleep is now ${range} (${humanDuration(cur.end - cur.start)}${short ? ", under 6 hours" : ""}).${lines.length ? `\nThe queue was updated:\n${shown}` : " No task had to move."}`,
+          action: {
+            label: "Undo",
+            run: () => void (async () => {
+              await get().setSetting("routine", { ...get().settings.routine, anchors: was.anchors });
+              await restoreEvents(before);
+            })(),
+          },
+          ttl: 15_000,
+        });
+        return true;
       },
 
       async moveInQueue(eventId, dir) {

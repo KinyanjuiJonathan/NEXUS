@@ -425,3 +425,104 @@ describe("a routine that adapts (freelance)", () => {
     expect(JSON.stringify(s().settings.routine)).toBe(before);
   });
 });
+
+describe("one night's sleep changed from the calendar", () => {
+  const R = DEFAULT_ROUTINE;
+  const list = (key: string, r = R) => routineDay(key, r).map((b) => `${hm(b.start)}-${hm(b.end)} ${b.label}`);
+
+  it("changes that night only: the morning and work follow the new wake-up, and it can be put back", async () => {
+    const { editSleep, sleepEdited, sleepOf } = await import("./routine");
+    const now = at("2026-11-18T10:00");
+    const r = editSleep(R, "2026-11-19", { start: at("2026-11-19T01:00"), end: at("2026-11-19T09:00") }, now);
+    expect(list("2026-11-19", r).slice(0, 7)).toEqual([
+      "01:00-09:00 Sleep", "09:00-09:15 Wake up", "09:15-09:45 Exercise", "09:45-10:05 Get ready", "10:05-10:30 Breakfast", "10:30-11:00 Admin & planning", "11:00-12:30 Work session 1",
+    ]);
+    expect(sleepEdited("2026-11-19", r)).toBe(true);
+    // the nights before and after keep the routine's time
+    expect(list("2026-11-18", r)[0]).toBe("23:30-06:30 Sleep");
+    expect(list("2026-11-20", r)[0]).toBe("23:30-06:30 Sleep");
+    // never shorter than an hour, whatever is asked
+    const tiny = sleepOf("2026-11-19", editSleep(R, "2026-11-19", { start: at("2026-11-19T06:20"), end: at("2026-11-19T06:30") }, now));
+    expect([hm(tiny.start), hm(tiny.end)]).toEqual(["05:30", "06:30"]);
+    // a changed night that is due while I am still working moves later with the length I gave it
+    const { postponeSleep } = await import("./routine");
+    const p = postponeSleep(at("2026-11-19T00:58"), r)!;
+    expect([hm(p.start), hm(p.end)]).toEqual(["01:30", "09:30"]);
+    // back to the routine
+    const back = editSleep(r, "2026-11-19", null, now);
+    expect(sleepEdited("2026-11-19", back)).toBe(false);
+    expect(list("2026-11-19", back)[0]).toBe("23:30-06:30 Sleep");
+  });
+
+  async function setup(at0: string) {
+    let seq = 0;
+    const clock = { now: at(at0) };
+    const store = createNexusStore({ backend: createLocalBackend(memoryKV()), now: () => clock.now, id: () => `id${++seq}` });
+    await store.getState().init();
+    await store.getState().setSetting("homeZone", NBO);
+    const s = () => store.getState();
+    const add = async (title: string, start: string, end: string, fixed = false) => {
+      clock.now += 1000;
+      const t = fixed ? null : await s().addTask({ title, estimateMin: 60, reminders: [] }, { autoPlace: false });
+      const e = await s().addEvent({ title, startAt: at(start), endAt: at(end), taskId: t?.id ?? null, tz: NBO, reminders: [], fixed });
+      return { t, e };
+    };
+    const where = (title: string) => s().events.filter((e) => e.title === title && !e.deletedAt).map(span);
+    return { s, clock, add, where };
+  }
+
+  it("in the app: the queue follows, later or earlier, in the same order, and fixed appointments stay", async () => {
+    const { s, add, where } = await setup("2026-11-18T10:00:00");
+    await add("First task", "2026-11-19T08:30", "2026-11-19T09:30");
+    await add("Second task", "2026-11-19T09:40", "2026-11-19T10:40");
+    await add("Dentist", "2026-11-19T12:00", "2026-11-19T12:30", true);
+    const fixedBefore = where("Dentist");
+
+    // sleeping in: 1:00 to 9:00, so work starts at 11:00 and both tasks move into the new day…
+    expect(await s().setSleep("2026-11-19", { start: at("2026-11-19T01:00"), end: at("2026-11-19T09:00") })).toBe(true);
+    // …after the dentist, which stays where it is
+    expect(where("First task")).toEqual(["Thu 12:45–13:45"]);
+    expect(where("Second task")).toEqual(["Thu 14:00–15:00"]);
+    expect(where("Dentist")).toEqual(fixedBefore);
+    const toast = s().toasts.find((t) => t.title === "Sleep changed")!;
+    expect(toast.body).toContain("The queue was updated");
+
+    // the same times again change nothing
+    expect(await s().setSleep("2026-11-19", { start: at("2026-11-19T01:00"), end: at("2026-11-19T09:00") })).toBe(false);
+
+    // an early night instead: up at 5:00, work from 7:00, and the tasks come forward
+    expect(await s().setSleep("2026-11-19", { start: at("2026-11-18T22:00"), end: at("2026-11-19T05:00") })).toBe(true);
+    expect(where("First task")).toEqual(["Thu 07:00–08:00"]);
+    expect(where("Second task")).toEqual(["Thu 08:00–09:00"]);
+    expect(where("Dentist")).toEqual(fixedBefore);
+
+    // back to the routine (23:30 to 6:30, work from 8:30): what is now in the morning routine moves out of it
+    expect(await s().setSleep("2026-11-19", null)).toBe(true);
+    expect(where("First task")).toEqual(["Thu 08:30–09:30"]);
+    expect(where("Second task")).toEqual(["Thu 09:45–10:45"]);
+    expect(s().toasts.find((t) => t.title === "Sleep back to your routine")!.body).toContain("First task: 7:00 AM–8:00 AM → 8:30 AM–9:30 AM");
+    expect(s().settings.routine.anchors["2026-11-19"]).toBeUndefined();
+  });
+
+  it("in the app: a change that puts nothing in the way leaves every task where it is", async () => {
+    const { s, add, where } = await setup("2026-11-18T10:00:00");
+    await add("First task", "2026-11-19T08:30", "2026-11-19T09:30");
+    await add("Odd time", "2026-11-19T09:40", "2026-11-19T10:40");
+    // half an hour more sleep at the start of the night: the day after it is the same
+    expect(await s().setSleep("2026-11-19", { start: at("2026-11-18T23:00"), end: at("2026-11-19T06:30") })).toBe(true);
+    expect(where("First task")).toEqual(["Thu 08:30–09:30"]);
+    expect(where("Odd time")).toEqual(["Thu 09:40–10:40"]);
+    expect(s().toasts.find((t) => t.title === "Sleep changed")!.body).toContain("No task had to move");
+  });
+
+  it("in the app: Undo puts the night and the tasks back", async () => {
+    const { s, add, where } = await setup("2026-11-18T10:00:00");
+    await add("First task", "2026-11-19T08:30", "2026-11-19T09:30");
+    await s().setSleep("2026-11-19", { start: at("2026-11-19T01:00"), end: at("2026-11-19T09:00") });
+    expect(where("First task")).toEqual(["Thu 11:00–12:00"]);
+    s().toasts.find((t) => t.title === "Sleep changed")!.action!.run();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(where("First task")).toEqual(["Thu 08:30–09:30"]);
+    expect(routineDay("2026-11-19", s().settings.routine)[0]).toMatchObject({ kind: "sleep", start: at("2026-11-18T23:30"), end: at("2026-11-19T06:30") });
+  });
+});

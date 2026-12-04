@@ -3,19 +3,19 @@ import { DateTime } from "luxon";
 import { hoursMinutes } from "@/lib/countdown";
 import { motion } from "framer-motion";
 import { ChevronDown, ListFilter, SlidersHorizontal, ZoomIn, ZoomOut } from "lucide-react";
-import { CalendarClock, Check, ChevronLeft, ChevronRight, Flag, Globe2, Lock, Plus, Repeat, RotateCcw, Search, Star, TriangleAlert, Wand2 } from "lucide-react";
+import { BedDouble, CalendarClock, Check, ChevronLeft, ChevronRight, Flag, Globe2, Lock, Plus, Repeat, RotateCcw, Search, Star, TriangleAlert, Wand2 } from "lucide-react";
 import type { CalendarEvent, Category, Occurrence, Task } from "@/data/types";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
 import { useNow } from "@/lib/ticker";
 import { expandEvents, findConflicts, snap } from "@/lib/schedule";
 import { formatTime, formatWithZone, KENYA_ZONE, zoneAbbr } from "@/lib/time";
-import { Button, Input, Segmented, cx } from "@/components/ui";
+import { Button, Field, Input, Modal, Segmented, cx } from "@/components/ui";
 import { DateTimePicker } from "@/components/DatePicker";
 import { occStatus, snapEdge, snapMove, type OccStatus } from "@/lib/calendarSnap";
 import { taskTimes } from "@/lib/taskViews";
 import { workHours, workWindows, type WorkHours } from "@/lib/workPlan";
-import { routineBlocks, type Routine } from "@/lib/routine";
+import { NIGHT_MAX, NIGHT_MIN, editSleep, routineBlocks, sleepEdited, sleepOf, type Routine } from "@/lib/routine";
 import { ROUTINE_STYLE } from "@/components/Routine";
 import { choose, confirm } from "@/components/Confirm";
 import { PRIORITY_META } from "@/components/meta";
@@ -246,6 +246,78 @@ interface DragState {
   moved: boolean;
 }
 
+/** The Sleep band being dragged: the whole night, or its bedtime or wake-up edge. */
+interface SleepDrag {
+  /** The day (ISO date in the routine's zone) the night ends on. */
+  day: string;
+  kind: "move" | "start" | "end";
+  start: number;
+  end: number;
+  y0: number;
+  dy: number;
+  scroll0: number;
+  /** Alt held: exact minutes instead of 5-minute steps. */
+  free: boolean;
+  moved: boolean;
+}
+
+/** Nights that can still be changed: last night and everything after it. */
+const SLEEP_EDIT_BACK = 24 * 3600_000;
+
+/**
+ * One night's sleep, by exact times: bedtime and wake-up for this night only.
+ * The routine itself is not changed, and the queue of tasks follows the new times.
+ */
+function SleepEditor({ day, routine, zone, hour12, now, onClose }: { day: string | null; routine: Routine; zone: string; hour12: boolean; now: number; onClose: () => void }) {
+  const [span, setSpan] = useState<{ start: number; end: number } | null>(null);
+  useEffect(() => {
+    setSpan(day ? sleepOf(day, routine) : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [day]);
+  const len = span ? span.end - span.start : 0;
+  const ok = !!span && len >= NIGHT_MIN * MIN && len <= NIGHT_MAX * MIN;
+  const edited = !!day && sleepEdited(day, routine);
+  const usual = day ? sleepOf(day, editSleep(routine, day, null, now)) : null;
+  const save = async (next: { start: number; end: number } | null) => {
+    if (!day) return;
+    onClose();
+    await nexus().setSleep(day, next);
+  };
+  return (
+    <Modal
+      open={!!day && !!span}
+      onClose={onClose}
+      title={day ? `Sleep · night to ${DateTime.fromISO(day, { zone: routine.zone }).toFormat("cccc d LLL")}` : "Sleep"}
+      icon={<BedDouble size={18} />}
+      width={580}
+      footer={
+        <>
+          {edited && <Button variant="ghost" className="mr-auto" icon={<RotateCcw size={14} />} onClick={() => void save(null)} title={usual ? `Back to ${formatTime(usual.start, zone, hour12)} – ${formatTime(usual.end, zone, hour12)}` : undefined}>Back to my routine</Button>}
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!ok} onClick={() => void save(span)}>Save</Button>
+        </>
+      }
+    >
+      {span && (
+        <div className="flex flex-col gap-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Go to sleep">
+              <DateTimePicker value={span.start} zone={zone} hour12={hour12} onChange={(ms) => ms != null && setSpan({ ...span, start: ms })} ariaLabel="Bedtime" />
+            </Field>
+            <Field label="Wake up">
+              <DateTimePicker value={span.end} zone={zone} hour12={hour12} onChange={(ms) => ms != null && setSpan({ ...span, end: ms })} ariaLabel="Wake-up time" />
+            </Field>
+          </div>
+          <p className={cx("text-xs", !ok ? "text-danger" : len < 6 * 3600_000 ? "text-warning" : "text-muted")}>
+            {len <= 0 ? "Waking up has to come after going to sleep." : !ok ? `A night is between ${NIGHT_MIN / 60} and ${NIGHT_MAX / 60} hours; this is ${hoursMinutes(len)}.` : `${hoursMinutes(len)} of sleep${len < 6 * 3600_000 ? ", less than the 6 hours your routine asks for" : ""}.`}
+          </p>
+          <p className="text-[11px] text-muted leading-snug">Only this night changes; the routine keeps its usual times. The morning and the work after it start from the new wake-up, and the queue is updated: tasks that would now fall in sleep move to the next working time, and a day that starts earlier brings its tasks forward. Fixed appointments are never moved.</p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 const STATUS_LABEL: Record<OccStatus, string> = { done: "Completed", overdue: "Overdue", worked: "Time clocked, not marked complete", now: "Under way", past: "Past", upcoming: "Upcoming" };
 
 function TimeGrid({
@@ -269,6 +341,10 @@ function TimeGrid({
   const dragRef = useRef<DragState | null>(null);
   dragRef.current = drag;
   const [overDay, setOverDay] = useState<number | null>(null);
+  const [sleepDrag, setSleepDrag] = useState<SleepDrag | null>(null);
+  const sleepRef = useRef<SleepDrag | null>(null);
+  sleepRef.current = sleepDrag;
+  const [sleepEdit, setSleepEdit] = useState<string | null>(null);
   const ui = useUI.getState();
   const byTask = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
   const catColor = useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
@@ -383,7 +459,7 @@ function TimeGrid({
     const el = colsRef.current;
     const hair = hairRef.current;
     if (!el || !hair) return;
-    if (dragRef.current) {
+    if (dragRef.current || sleepRef.current) {
       hair.style.opacity = "0";
       return;
     }
@@ -525,6 +601,90 @@ function TimeGrid({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, days.length, zone, hour12, occ]);
 
+  // ---- the Sleep band: drag it to move the night, drag its top or bottom edge for bedtime or wake-up, click for exact times
+  /** Where the night being dragged would be right now. */
+  const sleepAt = (d: SleepDrag): { start: number; end: number } => {
+    const dy = d.dy + ((scrollRef.current?.scrollTop ?? d.scroll0) - d.scroll0);
+    const delta = (dy / px.current) * 3600_000;
+    const step = d.free ? MIN : 5 * MIN;
+    const to = (ms: number) => snap(ms + delta, step);
+    const lo = NIGHT_MIN * MIN;
+    const hi = NIGHT_MAX * MIN;
+    if (d.kind === "start") return { start: Math.min(d.end - lo, Math.max(d.end - hi, to(d.start))), end: d.end };
+    if (d.kind === "end") return { start: d.start, end: Math.max(d.start + lo, Math.min(d.start + hi, to(d.end))) };
+    const start = to(d.start);
+    return { start, end: start + (d.end - d.start) };
+  };
+  const onSleepDown = (e: React.PointerEvent, b: { day: string; start: number; end: number }, kind: SleepDrag["kind"]) => {
+    if (e.button !== 0) return;
+    e.stopPropagation();
+    e.preventDefault();
+    // the whole night as it stands, even when only part of it is in this column
+    const whole = sleepOf(b.day, routine);
+    setSleepDrag({ day: b.day, kind, start: whole.start, end: whole.end, y0: e.clientY, dy: 0, scroll0: scrollRef.current?.scrollTop ?? 0, free: e.altKey, moved: false });
+  };
+  const sleeping = !!sleepDrag;
+  useEffect(() => {
+    if (!sleeping) return;
+    let pointerY = 0;
+    const move = (e: PointerEvent) => {
+      const d = sleepRef.current;
+      if (!d) return;
+      pointerY = e.clientY;
+      const dy = e.clientY - d.y0;
+      setSleepDrag({ ...d, dy, free: e.altKey, moved: d.moved || Math.abs(dy) > 3 });
+    };
+    const key = (e: KeyboardEvent) => {
+      const d = sleepRef.current;
+      if (!d) return;
+      if (e.key === "Escape") setSleepDrag(null);
+      else if (e.key === "Alt") {
+        e.preventDefault();
+        setSleepDrag({ ...d, free: e.type === "keydown" });
+      }
+    };
+    // a night runs past midnight: holding it near the top or bottom edge scrolls the day
+    const scroller = setInterval(() => {
+      const el = scrollRef.current;
+      const d = sleepRef.current;
+      if (!el || !d || !d.moved) return;
+      const r = el.getBoundingClientRect();
+      const step = pointerY > r.bottom - 36 ? 14 : pointerY < r.top + 36 && pointerY > 0 ? -14 : 0;
+      if (step) {
+        el.scrollTop += step;
+        setSleepDrag({ ...d });
+      }
+    }, 40);
+    const up = () => {
+      const d = sleepRef.current;
+      if (!d) return;
+      setSleepDrag(null);
+      if (!d.moved) setSleepEdit(d.day);
+      else void nexus().setSleep(d.day, sleepAt(d));
+    };
+    const cancel = () => setSleepDrag(null);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("keydown", key);
+    window.addEventListener("keyup", key);
+    return () => {
+      clearInterval(scroller);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", key);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sleeping]);
+  const sleepLive = sleepDrag?.moved ? sleepAt(sleepDrag) : null;
+  // while a night is dragged, the day after it (morning, lunch, breaks) is drawn where it would end up
+  const shownRoutine = useMemo(
+    () => (sleepDrag && sleepLive ? editSleep(routine, sleepDrag.day, sleepLive, now) : routine),
+    [routine, sleepDrag?.day, sleepLive?.start, sleepLive?.end], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const createAt = (e: React.MouseEvent, dayStart: number) => {
     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const mins = snap(((e.clientY - rect.top) / HOUR_PX) * 60 * MIN, 30 * MIN);
@@ -536,11 +696,11 @@ function TimeGrid({
   const live = drag?.moved ? preview(drag) : null;
   const y = (ms: number, dayStart: number) => ((ms - dayStart) / 3600_000) * HOUR_PX;
   const range = (a: number, b: number) => `${formatTime(a, zone, hour12)} – ${formatTime(b, zone, hour12)}`;
-  const personal = useMemo(() => routineBlocks(days[0], DateTime.fromMillis(days[days.length - 1], { zone }).plus({ days: 1 }).toMillis(), routine).filter((b) => b.kind !== "work" && b.kind !== "open"), [days, zone, routine]); // eslint-disable-line react-hooks/exhaustive-deps
+  const personal = useMemo(() => routineBlocks(days[0], DateTime.fromMillis(days[days.length - 1], { zone }).plus({ days: 1 }).toMillis(), shownRoutine).filter((b) => b.kind !== "work" && b.kind !== "open"), [days, zone, shownRoutine]); // eslint-disable-line react-hooks/exhaustive-deps
   const working = useMemo(() => workWindows(days[0], DateTime.fromMillis(days[days.length - 1], { zone }).plus({ days: 1 }).toMillis(), wh), [days, zone, wh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className={cx("cal-stage glass rounded-2xl overflow-hidden flex flex-col min-h-0", drag?.moved && "select-none")} style={{ height: "100%", minHeight: 320 }} onWheel={onWheel}>
+    <div className={cx("cal-stage glass rounded-2xl overflow-hidden flex flex-col min-h-0", (drag?.moved || sleepDrag?.moved) && "select-none")} style={{ height: "100%", minHeight: 320 }} onWheel={onWheel}>
       {/* header */}
       <div className="flex border-b border-line">
         <div className="w-16 shrink-0 flex flex-col items-end justify-between pr-1.5 py-1.5 text-[9px] uppercase tracking-wider text-muted">
@@ -598,6 +758,12 @@ function TimeGrid({
                 {HOUR_PX >= 120 && [0.25, 0.75].map((q) => <div key={q} className="absolute right-2 text-[9px] text-muted/40 tabular -translate-y-1/2" style={{ top: (h + q) * HOUR_PX }}>:{q === 0.25 ? "15" : "45"}</div>)}
               </div>
             ))}
+            {sleepLive && sleepDrag && (sleepDrag.kind === "end" ? [sleepLive.end] : sleepDrag.kind === "start" ? [sleepLive.start] : [sleepLive.start, sleepLive.end]).map((ms) => {
+              // bedtime and wake-up of the night being dragged, on the hour rail
+              const ds = DateTime.fromMillis(ms, { zone });
+              if (!days.includes(ds.startOf("day").toMillis())) return null;
+              return <div key={ms} className="absolute right-1 -translate-y-1/2 z-30 rounded-md text-white text-[10px] font-semibold tabular px-1.5 py-0.5 shadow-lg" style={{ top: ((ms - ds.startOf("day").toMillis()) / 3600_000) * HOUR_PX, background: ROUTINE_STYLE.sleep.color }}>{formatTime(ms, zone, hour12)}</div>;
+            })}
             {live && (() => {
               // the time under the dragged block's top edge, on the hour rail
               const ds = DateTime.fromMillis(drag!.kind === "resize-end" ? live.end : live.start, { zone });
@@ -628,26 +794,40 @@ function TimeGrid({
                     const top = y(Math.max(b.start, d), d);
                     const h = y(Math.min(b.end, dayEnd), d) - top;
                     const soft = b.kind === "break";
+                    // a night can be changed from here: last night and every night to come
+                    const night = b.kind === "sleep" && b.end > now - SLEEP_EDIT_BACK;
+                    const carried = night && sleepDrag?.moved && sleepDrag.day === b.day;
+                    const changed = night && (carried || sleepEdited(b.day, routine));
                     return (
                       <div
-                        key={b.kind + b.start}
-                        className="absolute left-0 right-0 pointer-events-none overflow-hidden"
+                        key={b.kind === "sleep" ? `sleep${b.day}` : b.kind + b.day + b.start}
+                        role={night ? "button" : undefined}
+                        tabIndex={night ? 0 : undefined}
+                        aria-label={night ? `Sleep, ${range(b.start, b.end)}${changed ? ", changed for this night" : ""}. Change this night's sleep` : undefined}
+                        onKeyDown={night ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), setSleepEdit(b.day)) : undefined}
+                        onPointerDown={night ? (e) => onSleepDown(e, b, "move") : undefined}
+                        onDoubleClick={night ? (e) => e.stopPropagation() : undefined}
+                        className={cx("absolute left-0 right-0 overflow-hidden", night ? "cal-sleep group/slp touch-none select-none cursor-grab" : "pointer-events-none", carried && "cal-sleep-live z-[6]")}
                         style={{
                           top,
                           height: h,
                           background: soft
                             ? `color-mix(in oklab, ${st.color} 10%, transparent)`
-                            : `repeating-linear-gradient(135deg, color-mix(in oklab, ${st.color} 13%, transparent) 0 6px, color-mix(in oklab, ${st.color} 5%, transparent) 6px 12px)`,
+                            : `repeating-linear-gradient(135deg, color-mix(in oklab, ${st.color} ${carried ? 26 : 13}%, transparent) 0 6px, color-mix(in oklab, ${st.color} ${carried ? 12 : 5}%, transparent) 6px 12px)`,
                           borderTop: `1px solid color-mix(in oklab, ${st.color} 30%, transparent)`,
+                          ["--c" as string]: st.color,
                         }}
-                        title={`${b.label} · ${range(b.start, b.end)}`}
+                        title={night ? `Sleep · ${range(b.start, b.end)} · ${hoursMinutes(b.end - b.start)}${changed ? " · changed for this night" : ""}\nDrag to move the night · drag the top edge for bedtime or the bottom edge for wake-up (Alt for exact minutes)\nClick for exact times. The queue of tasks follows.` : `${b.label} · ${range(b.start, b.end)}`}
                       >
+                        {night && b.start >= d && <div onPointerDown={(e) => onSleepDown(e, b, "start")} className="cal-sleep-edge absolute left-0 right-0 top-0 h-2 cursor-ns-resize flex items-start justify-center" aria-hidden><span className="h-[3px] w-8 rounded-full mt-px" /></div>}
                         {h >= 13 && (
                           <span className="absolute left-1.5 top-0 flex items-center gap-1 text-[9px] font-semibold uppercase tracking-wider whitespace-nowrap" style={{ color: `color-mix(in oklab, ${st.color} 80%, var(--text))`, lineHeight: `${Math.min(h, 16)}px` }}>
                             {st.icon}
                             {days.length === 1 || h >= 22 ? b.label : ""}
+                            {night && (carried || (changed && (days.length === 1 || h >= 22))) && <span className="normal-case tracking-normal font-medium tabular">{carried ? `${range(b.start, b.end)} · ${hoursMinutes(b.end - b.start)}` : "· changed"}</span>}
                           </span>
                         )}
+                        {night && b.end <= dayEnd && <div onPointerDown={(e) => onSleepDown(e, b, "end")} className="cal-sleep-edge absolute left-0 right-0 bottom-0 h-2 cursor-ns-resize flex items-end justify-center" aria-hidden><span className="h-[3px] w-8 rounded-full mb-px" /></div>}
                       </div>
                     );
                   })}
@@ -766,6 +946,7 @@ function TimeGrid({
           </div>
         </div>
       </div>
+      <SleepEditor day={sleepEdit} routine={routine} zone={zone} hour12={hour12} now={now} onClose={() => setSleepEdit(null)} />
     </div>
   );
 }
@@ -1117,7 +1298,7 @@ export default function Calendar() {
                 <MenuItem icon={<CalendarClock size={14} />} onClick={() => { close(); useUI.getState().openRoutine(true); }}>Daily routine</MenuItem>
                 <MenuLabel>Legend</MenuLabel>
                 <Legend />
-                <p className="text-[11px] text-muted leading-snug mt-1">Times in <b>{zone}</b>; lit bands are your working hours. Drag a block to move it; drag its top or bottom edge to change its length (hold <b>Alt</b> for exact minutes, Esc cancels). Ctrl + wheel zooms. Keys: T today, D/W/M views, ←/→ step, / search.</p>
+                <p className="text-[11px] text-muted leading-snug mt-1">Times in <b>{zone}</b>; lit bands are your working hours. Drag a block to move it; drag its top or bottom edge to change its length (hold <b>Alt</b> for exact minutes, Esc cancels). The <b>Sleep</b> band works the same way for one night at a time, or click it for exact times; the queue of tasks follows. Ctrl + wheel zooms. Keys: T today, D/W/M views, ←/→ step, / search.</p>
                 {unscheduled > 0 && (
                   <button type="button" onClick={() => useUI.getState().setView("tasks")} className="text-[11px] text-accent hover:underline text-left mt-1">
                     {unscheduled} task{unscheduled === 1 ? "" : "s"} without a date {unscheduled === 1 ? "is" : "are"} in the To-Do list →

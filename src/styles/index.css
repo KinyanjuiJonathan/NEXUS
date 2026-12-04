@@ -322,6 +322,12 @@ html.overlay body {
 .cal-now-dot { background: var(--danger); animation: cal-pulse 1.8s ease-out infinite; }
 
 /* the hairline under the pointer */
+/* The Sleep band can be dragged and resized: it lights up under the pointer and shows its two grips. */
+.cal-sleep { transition: box-shadow 0.15s; }
+.cal-sleep:hover, .cal-sleep:focus-visible, .cal-sleep-live { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c) 55%, transparent), inset 0 0 22px color-mix(in oklab, var(--c) 14%, transparent); outline: none; }
+.cal-sleep-live { cursor: grabbing; }
+.cal-sleep-edge > span { background: var(--c); opacity: 0; transition: opacity 0.15s; }
+.cal-sleep:hover .cal-sleep-edge > span, .cal-sleep-live .cal-sleep-edge > span { opacity: 0.75; }
 .cal-hair { height: 0; border-top: 1px solid color-mix(in oklab, var(--accent) 55%, transparent); transition: opacity 0.12s; will-change: transform; }
 .cal-hair-label { position: absolute; right: 100%; margin-right: 4px; white-space: nowrap; top: -8px; font-size: 9px; line-height: 14px; padding: 0 5px; border-radius: 4px; color: white; background: color-mix(in oklab, var(--accent) 85%, black); font-variant-numeric: tabular-nums; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4); }
 

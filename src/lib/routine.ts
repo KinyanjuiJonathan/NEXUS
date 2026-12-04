@@ -234,6 +234,38 @@ export function withAnchor(r: Routine, key: string, patch: DayAnchor | null, now
   return { ...r, anchors };
 }
 
+/** One night set by hand can be shorter or longer than the routine's sleep, within these limits (minutes). */
+export const NIGHT_MIN = 60;
+export const NIGHT_MAX = 16 * 60;
+
+/** Whether the sleep that ends with the wake-up of day `key` differs from the routine's own time. */
+export function sleepEdited(key: string, r: Routine): boolean {
+  const a = r.anchors?.[key];
+  return !!a && (a.wake != null || a.sleptFrom != null || a.sleepMin != null);
+}
+
+/**
+ * The sleep that ends with the wake-up of day `key`, set by hand (from the
+ * calendar): it runs from `span.start` to `span.end`, and that day's morning
+ * and work follow from the new wake-up. Only this one night changes. `null`
+ * puts the night back to the routine's own time. Breakfast already counted as
+ * done for that day stays counted.
+ */
+export function editSleep(r: Routine, key: string, span: { start: number; end: number } | null, now: number): Routine {
+  const cur = r.anchors?.[key];
+  const base = withAnchor(r, key, null, now);
+  const next: DayAnchor = cur?.skip?.length ? { skip: cur.skip } : {};
+  if (span) {
+    const end = Math.round(span.end / MIN) * MIN;
+    const length = clamp(Math.round((end - span.start) / MIN), NIGHT_MIN, NIGHT_MAX);
+    next.wake = end;
+    // a night the user already confirmed stays confirmed; a planned one keeps its new length if it has to move later
+    if (cur?.sleptFrom != null) next.sleptFrom = end - length * MIN;
+    else next.sleepMin = length;
+  }
+  return Object.keys(next).length ? { ...base, anchors: { ...base.anchors, [key]: next } } : base;
+}
+
 const QUARTER = 15 * MIN;
 
 /**
