@@ -1500,7 +1500,14 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
 
       async autoReschedule() {
         const s = get().settings;
-        if (!s.smartEnabled || !s.smartAutoReschedule || rescheduling || !get().ready) return [];
+        if (!get().ready) return [];
+        // A task whose deadline has passed while time is still booked for it later (its block was moved
+        // to a later day before the deadline came) is not overdue: it is due when that time ends.
+        const ts = now();
+        for (const t of get().tasks) {
+          if (t.dueAt != null && t.dueAt < ts && t.status !== "done" && !t.deletedAt) await liftOverdue(t.id);
+        }
+        if (!s.smartEnabled || !s.smartAutoReschedule || rescheduling) return [];
         rescheduling = true;
         try {
           const moves = planUnfinished(get().tasks, get().events, now(), get().slotSettings(), get().workSessions);

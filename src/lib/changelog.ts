@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.44",
+    date: "2026-12-04",
+    title: "No false \"Overdue\" for tasks booked later",
+    changes: [
+      "A task whose time block was moved to a later day before its deadline no longer turns \"Overdue\" when the old deadline passes. It is due when its booked time ends, and you get a \"No longer overdue\" notice.",
+      "Tasks already showing this are fixed within a minute of updating. Tasks with no time booked ahead still show as overdue.",
+    ],
+  },
+  {
     version: "1.1.43",
     date: "2026-12-02",
     title: "Extraction: table headers and headings",

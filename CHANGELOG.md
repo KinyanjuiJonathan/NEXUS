@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.44 (4 December 2026)
+
+**No false "Overdue" for tasks booked later**
+- **Fixed:** a task could show "Overdue" while its time on the calendar was still days ahead. This happened when its block was moved to a later day *before* the deadline came: the deadline stayed on the old day, and once that time passed the task was marked overdue even though its work was planned for later.
+- NEXUS now checks every minute: an unfinished task whose deadline has passed but which still has time booked ahead is due when that booked time ends, the same as when you move a block after its deadline. A "No longer overdue" notice tells you the new due time.
+- Tasks already stuck like this are corrected within a minute of updating. A task with no time booked ahead still shows as overdue.
+
 ## v1.1.43 (2 December 2026)
 
 **Extraction: table headers and headings**

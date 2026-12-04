@@ -75,6 +75,21 @@ describe("in the app", () => {
     return { s, clock, add, event };
   }
 
+  it("a task whose block was moved to a later day before its deadline is not left overdue", async () => {
+    const { s, clock } = await setup();
+    // due today at 14:30, but its time was moved to Tuesday 14:30–16:10 while the deadline was still ahead
+    const t = await s().addTask({ title: "Comparative evaluation", estimateMin: 100, reminders: [], dueAt: at("2026-11-21T14:30") }, { autoPlace: false });
+    await s().addEvent({ title: t.title, startAt: at("2026-11-24T14:30"), endAt: at("2026-11-24T16:10"), taskId: t.id, tz: NBO, reminders: [] });
+    expect(s().tasks.find((x) => x.id === t.id)!.dueAt).toBe(at("2026-11-21T14:30"));
+    clock.now = at("2026-11-21T15:54"); // the old deadline has passed
+    await s().autoReschedule();
+    expect(s().tasks.find((x) => x.id === t.id)!.dueAt).toBe(at("2026-11-24T16:10")); // due when its booked time ends
+    // a task with nothing booked ahead stays overdue
+    const u = await s().addTask({ title: "Nothing booked", reminders: [], dueAt: at("2026-11-21T12:00") }, { autoPlace: false });
+    await s().autoReschedule();
+    expect(s().tasks.find((x) => x.id === u.id)!.dueAt).toBe(at("2026-11-21T12:00"));
+  });
+
   it("works weekends by default, and an unfinished task is pushed into the hours I said I would work", async () => {
     const { s, clock, add, event } = await setup();
     expect(s().settings.workDays).toEqual([1, 2, 3, 4, 5, 6, 7]);
