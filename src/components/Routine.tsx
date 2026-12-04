@@ -1,10 +1,10 @@
 import { useMemo } from "react";
 import { DateTime } from "luxon";
-import { BedDouble, Briefcase, Coffee, Dumbbell, Sunrise, Utensils, ClipboardList, AlarmClock } from "lucide-react";
+import { BedDouble, Briefcase, Coffee, Dumbbell, Sofa, Sunrise, Utensils, ClipboardList, AlarmClock } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
 import { KENYA_ZONE, formatTime } from "@/lib/time";
-import { MAX_WORK_MIN, MIN_SLEEP_MIN, normalizeRoutine, routineDay, workMinutes, type Routine, type RoutineKind } from "@/lib/routine";
+import { AWAKE_MAX, AWAKE_MIN, MAX_WORK_MIN, MIN_SLEEP_MIN, normalizeRoutine, routineDay, sleepFloats, workMinutes, type Routine, type RoutineKind } from "@/lib/routine";
 import { hoursMinutes } from "@/lib/countdown";
 import { Button, Modal, Toggle, cx } from "./ui";
 
@@ -27,6 +27,7 @@ export const ROUTINE_STYLE: Record<RoutineKind, { color: string; icon: React.Rea
   lunch: { color: "#f97316", icon: <Utensils size={12} /> },
   gym: { color: "#22c55e", icon: <Dumbbell size={12} /> },
   open: { color: "#22d3ee", icon: <Briefcase size={12} /> },
+  free: { color: "#94a3b8", icon: <Sofa size={12} /> },
 };
 
 function Minutes({ label, value, onChange, min = 0, max = 240, step = 5 }: { label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number }) {
@@ -63,6 +64,7 @@ export function RoutineDialog() {
   const lastWork = [...sample].reverse().find((b) => b.kind === "work");
   const time = (ms: number) => formatTime(ms, r.zone, hour12);
   const maxSessions = Math.floor(MAX_WORK_MIN / r.sessionMin);
+  const floats = sleepFloats(r);
 
   return (
     <Modal open={open} onClose={close} title="Daily routine" icon={<Sunrise size={18} />} width={720} footer={<Button variant="primary" onClick={close}>Done</Button>}>
@@ -90,13 +92,33 @@ export function RoutineDialog() {
                 Wake up at
                 <input type="time" value={hhmm(r.wake)} onChange={(e) => { const m = toMin(e.target.value); if (m != null) set({ wake: m }); }} className="h-8 px-2 rounded-lg border border-line bg-hover text-xs tabular text-fg outline-none focus:border-accent" />
               </label>
-              <label className="flex flex-col gap-1 text-[11px] text-muted">
-                Sleep (at least 6 h)
-                <span className="flex items-center gap-1.5">
-                  <input type="number" min={6} max={12} step={0.5} value={r.sleepMin / 60} onChange={(e) => set({ sleepMin: Math.max(MIN_SLEEP_MIN, Number(e.target.value) * 60) })} className="h-8 w-16 px-2 rounded-lg border border-line bg-hover text-xs tabular text-fg outline-none focus:border-accent" />
-                  hours, from {hhmm(r.wake - r.sleepMin)}
-                </span>
-              </label>
+              {floats ? (
+                <label className="flex flex-col gap-1 text-[11px] text-muted">
+                  Awake for
+                  <span className="flex items-center gap-1.5">
+                    <input type="number" min={AWAKE_MIN / 60} max={AWAKE_MAX / 60} step={0.5} value={r.awakeMin / 60} onChange={(e) => set({ awakeMin: Number(e.target.value) * 60 })} className="h-8 w-16 px-2 rounded-lg border border-line bg-hover text-xs tabular text-fg outline-none focus:border-accent" />
+                    hours, then sleep (about {hhmm(r.wake + r.awakeMin)} – {hhmm(r.wake)})
+                  </span>
+                </label>
+              ) : (
+                <label className="flex flex-col gap-1 text-[11px] text-muted">
+                  Sleep (at least 6 h)
+                  <span className="flex items-center gap-1.5">
+                    <input type="number" min={6} max={12} step={0.5} value={r.sleepMin / 60} onChange={(e) => set({ sleepMin: Math.max(MIN_SLEEP_MIN, Number(e.target.value) * 60) })} className="h-8 w-16 px-2 rounded-lg border border-line bg-hover text-xs tabular text-fg outline-none focus:border-accent" />
+                    hours, from {hhmm(r.wake - r.sleepMin)}
+                  </span>
+                </label>
+              )}
+              {r.flexible && (
+                <div className="basis-full">
+                  <Toggle
+                    checked={r.sleepFixed}
+                    onChange={(v) => set({ sleepFixed: v })}
+                    label="Same sleep time every night"
+                    description={r.sleepFixed ? "Sleep keeps its clock time whenever your day began." : "Off: sleep follows your day. It begins when your waking hours are over, counted from when you really got up, so a late start means a later night and at least 6 hours of sleep after it. A night you set yourself on the calendar stays as you set it."}
+                  />
+                </div>
+              )}
             </section>
             <section>
               <h4 className="text-[11px] uppercase tracking-[0.12em] font-semibold text-muted mb-2">Morning</h4>

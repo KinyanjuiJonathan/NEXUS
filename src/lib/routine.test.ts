@@ -22,7 +22,7 @@ describe("daily routine", () => {
   it("builds the day asked for: morning, admin, five 90-minute sessions, breaks, lunch, gym and sleep", () => {
     // Wednesday 18 November 2026
     expect(day("2026-11-18")).toEqual([
-      "23:30-06:30 Sleep",
+      "00:30-06:30 Sleep", // 18 hours after getting up the day before
       "06:30-06:45 Wake up",
       "06:45-07:15 Exercise",
       "07:15-07:35 Get ready",
@@ -39,6 +39,7 @@ describe("daily routine", () => {
       "16:15-17:45 Work session 5",
       "17:45-22:15 Open for work", // a freelancer's day does not end at a set hour (12 hours of work at most)
       "21:00-22:30 Gym",
+      "22:30-00:30 Free time", // the whole waking day is accounted for, up to sleep
     ]);
     expect(workMinutes(DEFAULT_ROUTINE)).toBe(7.5 * 60);
     // gym Monday to Thursday only; work every day of the week
@@ -306,16 +307,16 @@ describe("a routine that adapts (freelance)", () => {
 
   it("moves sleep later while I am still working, keeping its full length, and shifts the next day with it", async () => {
     const { postponeSleep } = await import("./routine");
-    // 11:28 PM on Wednesday: sleep was due at 11:30
-    const p = postponeSleep(at("2026-11-18T23:28"), R)!;
-    expect([hm(p.start), hm(p.end)]).toEqual(["00:00", "07:00"]);
+    // 00:28 on Thursday: sleep was due at 00:30, 18 hours after getting up
+    const p = postponeSleep(at("2026-11-19T00:28"), R)!;
+    expect([hm(p.start), hm(p.end)]).toEqual(["01:00", "07:00"]);
     expect(list("2026-11-19", p.routine).slice(0, 7)).toEqual([
-      "00:00-07:00 Sleep", "07:00-07:15 Wake up", "07:15-07:45 Exercise", "07:45-08:05 Get ready", "08:05-08:30 Breakfast", "08:30-09:00 Admin & planning", "09:00-10:30 Work session 1",
+      "01:00-07:00 Sleep", "07:00-07:15 Wake up", "07:15-07:45 Exercise", "07:45-08:05 Get ready", "08:05-08:30 Breakfast", "08:30-09:00 Admin & planning", "09:00-10:30 Work session 1",
     ]);
     // still working at 00:10: it moves again; not before it is due; never when the mode is off
-    expect(hm(postponeSleep(at("2026-11-19T00:10"), p.routine)!.start)).toBe("00:45");
-    expect(postponeSleep(at("2026-11-18T22:00"), R)).toBeNull();
-    expect(postponeSleep(at("2026-11-18T23:28"), { ...R, flexible: false })).toBeNull();
+    expect(hm(postponeSleep(at("2026-11-19T01:10"), p.routine)!.start)).toBe("01:45");
+    expect(postponeSleep(at("2026-11-18T23:00"), R)).toBeNull();
+    expect(postponeSleep(at("2026-11-19T00:28"), { ...R, flexible: false })).toBeNull();
     // the gym is not touched by any of this
     expect(list("2026-11-19", p.routine)).toContain("21:00-22:30 Gym");
   });
@@ -337,8 +338,8 @@ describe("a routine that adapts (freelance)", () => {
     const r = countAsSleep(R, at("2026-11-18T13:00"), at("2026-11-18T17:30"), false, at("2026-11-18T17:30"));
     expect(r).toMatchObject({ kind: "deducted", day: "2026-11-19" });
     const s = sleepOf("2026-11-19", r.routine);
-    expect([hm(s.start), hm(s.end)]).toEqual(["04:00", "06:30"]); // 7 h planned minus 4 h 30 min already taken
-    expect(list("2026-11-18", r.routine)[0]).toBe("23:30-06:30 Sleep"); // today itself is unchanged
+    expect([hm(s.start), hm(s.end)]).toEqual(["05:00", "06:30"]); // 6 h planned minus 4 h 30 min already taken
+    expect(list("2026-11-18", r.routine)[0]).toBe("00:30-06:30 Sleep"); // today itself is unchanged
   });
 
   it("recognises admin and planning work", async () => {
@@ -371,16 +372,16 @@ describe("a routine that adapts (freelance)", () => {
     const { s, clock, add, where } = await setup("2026-11-18T22:45:00");
     const early = await add("Early task", "2026-11-19T08:30", "2026-11-19T09:30");
     await s().clockIn();
-    clock.now = at("2026-11-18T23:00");
+    clock.now = at("2026-11-19T00:00");
     expect(await s().adaptRoutine()).toBeNull(); // not due yet
-    clock.now = at("2026-11-18T23:27");
-    expect(hm((await s().adaptRoutine())!)).toBe("00:00");
+    clock.now = at("2026-11-19T00:27");
+    expect(hm((await s().adaptRoutine())!)).toBe("01:00");
     expect(s().toasts.some((t) => t.title === "Sleep moved later")).toBe(true);
     // tomorrow now starts at 7:00, with admin until 9:00: the 8:30 task moves to the first session
     expect(where(early.t.id)).toEqual(["Thu 09:00–10:00"]);
     // away from the keyboard: nothing moves any more
     await s().pauseWork();
-    clock.now = at("2026-11-19T00:20");
+    clock.now = at("2026-11-19T01:20");
     expect(await s().adaptRoutine()).toBeNull();
   });
 
@@ -438,9 +439,12 @@ describe("one night's sleep changed from the calendar", () => {
       "01:00-09:00 Sleep", "09:00-09:15 Wake up", "09:15-09:45 Exercise", "09:45-10:05 Get ready", "10:05-10:30 Breakfast", "10:30-11:00 Admin & planning", "11:00-12:30 Work session 1",
     ]);
     expect(sleepEdited("2026-11-19", r)).toBe(true);
-    // the nights before and after keep the routine's time
-    expect(list("2026-11-18", r)[0]).toBe("23:30-06:30 Sleep");
-    expect(list("2026-11-20", r)[0]).toBe("23:30-06:30 Sleep");
+    // the night before is untouched; the night after follows the day: 18 hours after getting up at 9:00
+    expect(list("2026-11-18", r)[0]).toBe("00:30-06:30 Sleep");
+    expect(list("2026-11-20", r)[0]).toBe("03:00-09:00 Sleep");
+    // with sleep kept constant, only the night that was set differs
+    const fixed = editSleep({ ...R, sleepFixed: true }, "2026-11-19", { start: at("2026-11-19T01:00"), end: at("2026-11-19T09:00") }, now);
+    expect([list("2026-11-19", fixed)[0], list("2026-11-20", fixed)[0]]).toEqual(["01:00-09:00 Sleep", "23:30-06:30 Sleep"]);
     // never shorter than an hour, whatever is asked
     const tiny = sleepOf("2026-11-19", editSleep(R, "2026-11-19", { start: at("2026-11-19T06:20"), end: at("2026-11-19T06:30") }, now));
     expect([hm(tiny.start), hm(tiny.end)]).toEqual(["05:30", "06:30"]);
@@ -451,7 +455,7 @@ describe("one night's sleep changed from the calendar", () => {
     // back to the routine
     const back = editSleep(r, "2026-11-19", null, now);
     expect(sleepEdited("2026-11-19", back)).toBe(false);
-    expect(list("2026-11-19", back)[0]).toBe("23:30-06:30 Sleep");
+    expect(list("2026-11-19", back)[0]).toBe("00:30-06:30 Sleep");
   });
 
   async function setup(at0: string) {
@@ -508,8 +512,8 @@ describe("one night's sleep changed from the calendar", () => {
     const { s, add, where } = await setup("2026-11-18T10:00:00");
     await add("First task", "2026-11-19T08:30", "2026-11-19T09:30");
     await add("Odd time", "2026-11-19T09:40", "2026-11-19T10:40");
-    // half an hour more sleep at the start of the night: the day after it is the same
-    expect(await s().setSleep("2026-11-19", { start: at("2026-11-18T23:00"), end: at("2026-11-19T06:30") })).toBe(true);
+    // an hour more sleep at the start of the night: the day after it is the same
+    expect(await s().setSleep("2026-11-19", { start: at("2026-11-18T23:30"), end: at("2026-11-19T06:30") })).toBe(true);
     expect(where("First task")).toEqual(["Thu 08:30–09:30"]);
     expect(where("Odd time")).toEqual(["Thu 09:40–10:40"]);
     expect(s().toasts.find((t) => t.title === "Sleep changed")!.body).toContain("No task had to move");
@@ -523,6 +527,61 @@ describe("one night's sleep changed from the calendar", () => {
     s().toasts.find((t) => t.title === "Sleep changed")!.action!.run();
     await new Promise((r) => setTimeout(r, 20));
     expect(where("First task")).toEqual(["Thu 08:30–09:30"]);
-    expect(routineDay("2026-11-19", s().settings.routine)[0]).toMatchObject({ kind: "sleep", start: at("2026-11-18T23:30"), end: at("2026-11-19T06:30") });
+    expect(routineDay("2026-11-19", s().settings.routine)[0]).toMatchObject({ kind: "sleep", start: at("2026-11-19T00:30"), end: at("2026-11-19T06:30") });
+  });
+});
+
+describe("sleep follows the day: 18 waking hours, then sleep", () => {
+  const R = DEFAULT_ROUTINE;
+  const list = (key: string, r = R) => routineDay(key, r).map((b) => `${hm(b.start)}-${hm(b.end)} ${b.label}`);
+  /** Minutes of the waking day that no activity covers, from getting up to going to sleep. */
+  const uncovered = (key: string, r = R) => {
+    const blocks = routineDay(key, r).filter((b) => b.kind !== "sleep");
+    const wake = routineDay(key, r).find((b) => b.kind === "sleep")!.end;
+    const bed = routineDay(DateTime.fromISO(key, { zone: NBO }).plus({ days: 1 }).toISODate()!, r).find((b) => b.kind === "sleep")!.start;
+    let gap = 0;
+    for (let t = wake; t < bed; t += 5 * MIN) if (!blocks.some((b) => b.start <= t && b.end > t)) gap += 5;
+    return { awakeH: (bed - wake) / 3600_000, gap };
+  };
+
+  it("an ordinary day: up at 6:30, 18 hours of activities with no gap, asleep at 00:30", () => {
+    expect(uncovered("2026-11-18")).toEqual({ awakeH: 18, gap: 0 });
+    expect(uncovered("2026-11-21")).toEqual({ awakeH: 18, gap: 0 }); // a Saturday, without the gym
+    expect(list("2026-11-21").slice(-2)).toEqual(["17:45-22:15 Open for work", "22:15-00:30 Free time"]);
+  });
+
+  it("a late morning moves the night and the days after it; nothing is tied to the clock", async () => {
+    const { countAsSleep } = await import("./routine");
+    // slept 3:00 to 10:00 on Thursday
+    const r = countAsSleep(R, at("2026-11-19T03:00"), at("2026-11-19T10:00"), false, at("2026-11-19T10:00")).routine;
+    expect(uncovered("2026-11-19", r)).toEqual({ awakeH: 18, gap: 0 });
+    expect(list("2026-11-20", r).slice(0, 2)).toEqual(["04:00-10:00 Sleep", "10:00-10:15 Wake up"]); // 18 hours after 10:00, then six hours of sleep
+    expect(list("2026-11-21", r)[0]).toBe("04:00-10:00 Sleep"); // and so on, until a morning says otherwise
+    // work never exceeds 12 hours: what is left of the waking day is free time
+    expect(list("2026-11-19", r).slice(-2)).toEqual(["21:15-01:45 Open for work", "01:45-04:00 Free time"]);
+  });
+
+  it("an early morning brings the night forward, after the gym, and sleep is longer", async () => {
+    const { editSleep } = await import("./routine");
+    const r = editSleep(R, "2026-11-19", { start: at("2026-11-18T21:00"), end: at("2026-11-19T04:00") }, at("2026-11-18T10:00"));
+    // up at 4:00 on a gym day: 18 hours later is 22:00, in the middle of the gym, so sleep starts when it ends
+    expect(list("2026-11-20", r)[0]).toBe("22:30-06:30 Sleep");
+    expect(uncovered("2026-11-19", r).gap).toBe(0);
+  });
+
+  it("unless specified: a constant sleep time, a night set by hand, or other waking hours", async () => {
+    const { countAsSleep, editSleep, normalizeRoutine } = await import("./routine");
+    const late = (r: typeof R) => countAsSleep(r, at("2026-11-19T03:00"), at("2026-11-19T10:00"), false, at("2026-11-19T10:00")).routine;
+    // "same sleep time every night": 23:30 to 6:30 whenever the day began
+    expect(list("2026-11-20", late({ ...R, sleepFixed: true }))[0]).toBe("23:30-06:30 Sleep");
+    expect(list("2026-11-18", { ...R, sleepFixed: true })[0]).toBe("23:30-06:30 Sleep");
+    // a night set on the calendar stays as set, even after a late morning
+    const set = editSleep(late(R), "2026-11-20", { start: at("2026-11-20T00:00"), end: at("2026-11-20T07:00") }, at("2026-11-19T10:00"));
+    expect(list("2026-11-20", set)[0]).toBe("00:00-07:00 Sleep");
+    expect(list("2026-11-21", set)[0]).toBe("01:00-07:00 Sleep"); // the next one follows that day again
+    // 16 waking hours instead of 18; never more than 18, so six hours of sleep always fit
+    expect(list("2026-11-18", { ...R, awakeMin: 16 * 60 })[0]).toBe("22:30-06:30 Sleep");
+    expect(normalizeRoutine({ awakeMin: 22 * 60 }).awakeMin).toBe(18 * 60);
+    expect(normalizeRoutine({}).sleepFixed).toBe(false);
   });
 });

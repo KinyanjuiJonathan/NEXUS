@@ -37,6 +37,14 @@ export interface Routine {
    */
   flexible: boolean;
   anchors: Record<string, DayAnchor>;
+  /**
+   * Waking hours, in minutes: sleep begins this long after getting up, so its
+   * time follows the day instead of the clock (18 hours by default). Used
+   * while the routine adapts, unless `sleepFixed` is on or a night was set by hand.
+   */
+  awakeMin: number;
+  /** Sleep keeps the same clock time every night (wake-up time minus `sleepMin`), whenever the day began. */
+  sleepFixed: boolean;
   zone: string;
   /** Wake-up time, minutes after midnight. */
   wake: number;
@@ -61,11 +69,18 @@ export interface Routine {
 
 export const MIN_SLEEP_MIN = 6 * 60;
 export const MAX_WORK_MIN = 12 * 60;
+/** Waking hours can be set between these (minutes). 18 hours awake leaves the 6 hours of sleep a 24-hour day needs. */
+export const AWAKE_MIN = 12 * 60;
+export const AWAKE_MAX = 24 * 60 - MIN_SLEEP_MIN;
+/** How many days a real wake-up carries forward when later days have none of their own. */
+const CHAIN_DAYS = 10;
 
 export const DEFAULT_ROUTINE: Routine = {
   enabled: true,
   flexible: true,
   anchors: {},
+  awakeMin: 18 * 60,
+  sleepFixed: false,
   zone: "Africa/Nairobi",
   wake: 6 * 60 + 30,
   sleepMin: 7 * 60,
@@ -84,7 +99,7 @@ export const DEFAULT_ROUTINE: Routine = {
   gymMin: 90,
 };
 
-export type RoutineKind = "sleep" | "wake" | "exercise" | "prepare" | "breakfast" | "admin" | "work" | "break" | "lunch" | "gym" | "open";
+export type RoutineKind = "sleep" | "wake" | "exercise" | "prepare" | "breakfast" | "admin" | "work" | "break" | "lunch" | "gym" | "open" | "free";
 export interface RoutineBlock {
   /** The day (ISO date in the routine's zone) this block belongs to. */
   day: string;
@@ -96,7 +111,7 @@ export interface RoutineBlock {
 
 const LABEL: Record<RoutineKind, string> = {
   sleep: "Sleep", wake: "Wake up", exercise: "Exercise", prepare: "Get ready", breakfast: "Breakfast",
-  admin: "Admin & planning", work: "Work session", break: "Break", lunch: "Lunch", gym: "Gym", open: "Open for work",
+  admin: "Admin & planning", work: "Work session", break: "Break", lunch: "Lunch", gym: "Gym", open: "Open for work", free: "Free time",
 };
 /** Time nothing is ever scheduled over. Breaks are not in it: they are a guide. */
 const PROTECTED: ReadonlySet<RoutineKind> = new Set(["sleep", "wake", "exercise", "prepare", "breakfast", "admin", "lunch", "gym"]);
@@ -117,6 +132,8 @@ export function normalizeRoutine(raw: Partial<Routine> | undefined): Routine {
   r.gymStart = clamp(Math.round(r.gymStart), 0, 24 * 60 - 1);
   r.gymMin = clamp(Math.round(r.gymMin), 15, 240);
   r.flexible = r.flexible !== false;
+  r.awakeMin = clamp(Math.round(r.awakeMin), AWAKE_MIN, AWAKE_MAX);
+  r.sleepFixed = r.sleepFixed === true;
   r.anchors = r.anchors && typeof r.anchors === "object" ? r.anchors : {};
   return r;
 }
@@ -125,16 +142,47 @@ export const workMinutes = (r: Routine) => r.sessions * r.sessionMin;
 
 const dayOf = (key: string, r: Routine) => DateTime.fromISO(key, { zone: r.zone }).startOf("day");
 
-/** When the day `key` starts: the real wake-up if it is known, otherwise the planned time. */
-export function wakeAt(key: string, r: Routine): number {
-  return r.anchors?.[key]?.wake ?? dayOf(key, r).plus({ minutes: r.wake }).toMillis();
+/** Sleep follows the day (so many hours after getting up) instead of keeping a clock time. */
+export const sleepFloats = (r: Routine) => r.flexible && !r.sleepFixed;
+
+const prevKey = (key: string, r: Routine) => dayOf(key, r).minus({ days: 1 }).toISODate()!;
+
+function wakeFrom(key: string, r: Routine, depth: number): number {
+  const a = r.anchors?.[key];
+  if (a?.wake != null) return a.wake;
+  const clock = dayOf(key, r).plus({ minutes: r.wake }).toMillis();
+  if (!sleepFloats(r) || depth <= 0) return clock;
+  // No real wake-up earlier than this day: every day before it starts by the clock, and so does this one.
+  if (!Object.entries(r.anchors ?? {}).some(([k, v]) => k < key && v.wake != null)) return clock;
+  // A late day pushes the next one: the full waking hours first, then at least six hours of sleep.
+  return Math.max(clock, wakeFrom(prevKey(key, r), r, depth - 1) + (r.awakeMin + MIN_SLEEP_MIN) * MIN);
 }
 
-/** The sleep that ends with the wake-up of day `key`. */
+/** When the day `key` starts: the real wake-up if it is known, otherwise the planned time (later, when the day before ran late). */
+export function wakeAt(key: string, r: Routine): number {
+  return wakeFrom(key, r, CHAIN_DAYS);
+}
+
+/**
+ * The sleep that ends with the wake-up of day `key`. A night that was set
+ * (by hand, confirmed, or moved while working) is as it was set. Otherwise it
+ * begins when the waking hours of the day before are over, or, when sleep is
+ * kept constant, the routine's hours before the wake-up.
+ */
 export function sleepOf(key: string, r: Routine): { start: number; end: number } {
   const a = r.anchors?.[key];
   const end = wakeAt(key, r);
-  const start = a?.sleptFrom ?? end - Math.max(0, a?.sleepMin ?? r.sleepMin) * MIN;
+  let start: number;
+  if (a?.sleptFrom != null) start = a.sleptFrom;
+  else if (a?.sleepMin != null) start = end - Math.max(0, a.sleepMin) * MIN;
+  else if (sleepFloats(r)) {
+    start = Math.max(wakeAt(prevKey(key, r), r) + r.awakeMin * MIN, end - 12 * 60 * MIN);
+    // the gym keeps its time: a night that would begin during it begins when it is over
+    const d = DateTime.fromMillis(start, { zone: r.zone }).startOf("day");
+    const gymEnd = d.plus({ minutes: r.gymStart + r.gymMin }).toMillis();
+    if (r.gymDays.includes(d.weekday) && start >= d.plus({ minutes: r.gymStart }).toMillis() && start < gymEnd) start = gymEnd;
+  }
+  else start = end - r.sleepMin * MIN;
   return { start: Math.min(start, end), end };
 }
 
@@ -161,14 +209,22 @@ export function routineDay(key: string, r: Routine): RoutineBlock[] {
     if (i === r.sessions) break;
     t = i === r.lunchAfter ? add("lunch", t, r.lunchMin) : add("break", t, r.breakMin);
   }
+  const bedtime = sleepOf(day.plus({ days: 1 }).toISODate()!, r).start;
   if (r.flexible) {
     // A freelancer's day does not end at a set hour: the rest of the waking day stays open for work,
     // up to 12 hours of work in all and never into the next sleep.
-    const next = day.plus({ days: 1 }).toISODate()!;
-    const until = Math.min(sleepOf(next, r).start, t + Math.max(0, MAX_WORK_MIN - workMinutes(r)) * MIN);
-    if (until - t >= 15 * MIN) out.push({ day: key, kind: "open", label: LABEL.open, start: t, end: until });
+    const until = Math.min(bedtime, t + Math.max(0, MAX_WORK_MIN - workMinutes(r)) * MIN);
+    if (until - t >= 15 * MIN) {
+      out.push({ day: key, kind: "open", label: LABEL.open, start: t, end: until });
+      t = until;
+    }
   }
-  if (r.gymDays.includes(day.weekday)) out.push({ day: key, kind: "gym", label: LABEL.gym, start: day.plus({ minutes: r.gymStart }).toMillis(), end: day.plus({ minutes: r.gymStart + r.gymMin }).toMillis() });
+  const gym = r.gymDays.includes(day.weekday) ? { start: day.plus({ minutes: r.gymStart }).toMillis(), end: day.plus({ minutes: r.gymStart + r.gymMin }).toMillis() } : null;
+  if (gym) out.push({ day: key, kind: "gym", label: LABEL.gym, ...gym });
+  // Whatever is left of the waking day, around the gym, is free time: the whole day is accounted for, up to sleep.
+  for (const f of gym ? [{ start: t, end: Math.min(bedtime, gym.start) }, { start: Math.max(t, gym.end), end: bedtime }] : [{ start: t, end: bedtime }]) {
+    if (f.end - f.start >= 15 * MIN) out.push({ day: key, kind: "free", label: LABEL.free, start: f.start, end: f.end });
+  }
   return out.sort((a, b) => a.start - b.start);
 }
 
@@ -279,10 +335,11 @@ export function postponeSleep(now: number, r: Routine): { routine: Routine; star
   // only a planned sleep that is due: one the user already confirmed is in the past and stays as it is
   if (!sleep || r.anchors?.[sleep.day]?.sleptFrom != null || sleep.start > now + 5 * MIN) return null;
   const start = Math.ceil((now + 30 * MIN) / QUARTER) * QUARTER;
-  const length = Math.max(0, r.anchors?.[sleep.day]?.sleepMin ?? r.sleepMin) * MIN;
+  // the night keeps the length it had (never under six hours unless it was set shorter)
+  const length = r.anchors?.[sleep.day]?.sleepMin != null ? Math.max(0, r.anchors[sleep.day].sleepMin!) * MIN : Math.max(MIN_SLEEP_MIN * MIN, sleep.end - sleep.start);
   const end = start + length;
   if (end <= sleep.end) return null;
-  return { routine: withAnchor(r, sleep.day, { wake: end }, now), start, end };
+  return { routine: withAnchor(r, sleep.day, { wake: end, sleepMin: Math.round(length / MIN) }, now), start, end };
 }
 
 /**
@@ -300,7 +357,8 @@ export function countAsSleep(r: Routine, from: number, to: number, breakfast: bo
     return { routine: withAnchor(r, key, { wake: to, sleptFrom: prior != null ? Math.min(prior, from) : from, skip: breakfast ? ["breakfast"] : [] }, now), kind: "night", day: key };
   }
   const next = DateTime.fromISO(key, { zone: r.zone }).plus({ days: 1 }).toISODate()!;
-  const left = Math.max(0, (r.anchors?.[next]?.sleepMin ?? r.sleepMin) - Math.round((to - from) / MIN));
+  const planned = sleepOf(next, r);
+  const left = Math.max(0, Math.round((planned.end - planned.start) / MIN) - Math.round((to - from) / MIN));
   return { routine: withAnchor(r, next, { sleepMin: left < 60 ? 0 : left, skip: breakfast ? ["breakfast"] : r.anchors?.[next]?.skip }, now), kind: "deducted", day: next };
 }
 

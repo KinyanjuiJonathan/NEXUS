@@ -793,7 +793,7 @@ function TimeGrid({
                     const st = ROUTINE_STYLE[b.kind];
                     const top = y(Math.max(b.start, d), d);
                     const h = y(Math.min(b.end, dayEnd), d) - top;
-                    const soft = b.kind === "break";
+                    const soft = b.kind === "break" || b.kind === "free";
                     // a night can be changed from here: last night and every night to come
                     const night = b.kind === "sleep" && b.end > now - SLEEP_EDIT_BACK;
                     const carried = night && sleepDrag?.moved && sleepDrag.day === b.day;
