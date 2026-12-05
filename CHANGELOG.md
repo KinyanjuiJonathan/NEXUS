@@ -2,6 +2,16 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.45 (5 December 2026)
+
+**Suggestions from your history when adding tasks**
+- **Type a few letters, get your past tasks.** In the quick-add box and in New task, NEXUS lists tasks you have added before that match what you are typing ("glad" finds "Gladys English Document Comparative Evaluation"). Use ↑/↓ to choose and **Tab** (or a click) to use one; Esc hides the list.
+- **It brings what your history knows:** the category and priority you normally use, **how long it really takes you** (from time tracked and clocked on it, not just the old estimate), the time of day you usually start it, and the **checklist from last time**, unticked.
+- **Numbered series carry on:** after "AfterQuery Exams trial 3" the suggestion is "AfterQuery Exams trial 4".
+- **Click the empty quick-add box** to see your usual tasks. The ones you often do on this day of the week come first, so repeat work is one click away. Tasks that are still open are not offered again.
+- **Due at the usual time:** after picking a suggestion, one click makes it due at the time you normally do it, plus how long it takes. A date typed in the box (for example "tomorrow 5pm") still wins.
+- Choose **Don't use** to add the task with just its title.
+
 ## v1.1.44 (4 December 2026)
 
 **No false "Overdue" for tasks booked later**

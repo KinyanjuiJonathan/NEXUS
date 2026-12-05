@@ -13,6 +13,8 @@ import { PRIORITY_META } from "./meta";
 import { ZonedDateTime } from "./ZonedDateTime";
 import { RecurrencePicker } from "./RecurrencePicker";
 import { ReminderPicker } from "./ReminderPicker";
+import { SuggestionList, useTaskSuggestions } from "./TaskSuggest";
+import type { TaskSuggestion } from "@/lib/taskSuggest";
 
 type Draft = Omit<Task, "id" | "createdAt" | "updatedAt" | "spentMs" | "sortOrder" | "completedAt" | "archivedAt" | "deletedAt" | "status">;
 
@@ -45,10 +47,27 @@ export function TaskEditor() {
     setD(existing ? { ...existing } : blank());
     setNewSub("");
     setNewCat(null);
+    setPicked(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, taskId]);
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  // a new task: what was typed before offers to fill the rest
+  const [titleFocus, setTitleFocus] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const sug = useTaskSuggestions(d.title, open && !existing && titleFocus && d.title.trim().length > 0 && picked !== d.title);
+  const pick = (x: TaskSuggestion) => {
+    setPicked(x.title);
+    setD((cur) => ({
+      ...cur,
+      title: x.title,
+      categoryId: x.categoryId,
+      priority: x.priority,
+      estimateMin: x.estimateMin ?? cur.estimateMin,
+      // the checklist used last time, all unticked; anything already added stays
+      subtasks: cur.subtasks.length ? cur.subtasks : x.subtasks.map((title) => ({ id: crypto.randomUUID(), title, done: false })),
+    }));
+  };
   const valid = d.title.trim().length > 0;
   const estimateHint = useMemo(() => suggestEstimate({ title: d.title, categoryId: d.categoryId, priority: d.priority }, tasks), [d.title, d.categoryId, d.priority, tasks]);
 
@@ -140,14 +159,21 @@ export function TaskEditor() {
           void save();
         }}
       >
-        <Input
-          autoFocus
-          placeholder="What needs to get done?"
-          value={d.title}
-          onChange={(e) => set("title", e.target.value)}
-          className="!h-11 !text-base font-medium"
-          aria-label="Task title"
-        />
+        <div className="relative">
+          <Input
+            autoFocus
+            placeholder="What needs to get done?"
+            value={d.title}
+            onChange={(e) => set("title", e.target.value)}
+            onFocus={() => setTitleFocus(true)}
+            onBlur={() => setTitleFocus(false)}
+            onKeyDown={(e) => sug.onKeyDown(e, pick)}
+            className="!h-11 !text-base font-medium"
+            aria-label="Task title"
+            aria-autocomplete="list"
+          />
+          <SuggestionList items={sug.items} index={sug.index} typed={sug.typed} onPick={pick} onHover={sug.setIndex} onDismiss={sug.dismiss} className="absolute left-0 right-0 top-full mt-1 z-30" />
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Priority">

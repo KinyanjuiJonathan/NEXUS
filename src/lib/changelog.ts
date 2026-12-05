@@ -11,6 +11,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.45",
+    date: "2026-12-05",
+    title: "Suggestions from your history when adding tasks",
+    changes: [
+      "As you type a new task (quick add or New task), NEXUS suggests matching tasks you have done before. Press Tab or click to use one.",
+      "A suggestion brings its category, priority, how long it really took you, the time you usually do it, and its checklist.",
+      "Numbered series continue: after \"AfterQuery Exams trial 3\" it offers \"trial 4\".",
+      "Click the empty quick-add box to see your usual tasks, with the ones you often do on this day of the week first.",
+      "\"Due at the usual time\" makes a suggested task due at the time you normally do it.",
+    ],
+  },
+  {
     version: "1.1.44",
     date: "2026-12-04",
     title: "No false \"Overdue\" for tasks booked later",

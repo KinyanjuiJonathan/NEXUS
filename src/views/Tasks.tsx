@@ -17,6 +17,8 @@ import { queueUnits } from "@/lib/smart/reschedule";
 import { Button, Card, EmptyState, Input, Select, cx } from "@/components/ui";
 import { PRIORITY_META } from "@/components/meta";
 import { confirm } from "@/components/Confirm";
+import { SuggestionFacts, SuggestionList, useTaskSuggestions } from "@/components/TaskSuggest";
+import { clockOf, nextAtUsual, type TaskSuggestion } from "@/lib/taskSuggest";
 
 type TaskView = TV | "queue";
 
@@ -49,6 +51,17 @@ export default function Tasks() {
   const [cat, setCat] = useState<string>("all");
   const [pri, setPri] = useState<Priority | "all">("all");
   const [quick, setQuick] = useState("");
+  const [focused, setFocused] = useState(false);
+  // a suggestion taken from history: its title starts the text, and what the history says comes with it
+  const [tpl, setTpl] = useState<TaskSuggestion | null>(null);
+  const [atUsual, setAtUsual] = useState(false);
+  const template = tpl && quick.trim().toLowerCase().startsWith(tpl.title.toLowerCase()) ? tpl : null;
+  const sug = useTaskSuggestions(template ? "" : quick, focused && !template);
+  const pick = (x: TaskSuggestion) => {
+    setTpl(x);
+    setAtUsual(false);
+    setQuick(`${x.title} `);
+  };
   const minute = Math.floor(now / 60_000);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
@@ -81,20 +94,33 @@ export default function Tasks() {
     const text = quick.trim();
     if (!text) return;
     const p = parseCommand(/^(add|create|remind)/i.test(text) ? text : `add ${text}`, { now: Date.now(), homeZone: settings.homeZone, texasZone: settings.texasZone });
+    // what the history says, where the typed text does not say otherwise
+    const t = template;
+    const fromHistory = t
+      ? {
+          categoryId: t.categoryId,
+          priority: t.priority,
+          estimateMin: t.estimateMin,
+          subtasks: t.subtasks.map((title) => ({ id: crypto.randomUUID(), title, done: false })),
+          ...(atUsual && t.usualStart != null ? { dueAt: nextAtUsual(t.usualStart, Date.now(), settings.homeZone) + (t.estimateMin ?? 30) * 60_000, dueTz: settings.homeZone } : {}),
+        }
+      : {};
     if (p.intent.type === "add_task") {
       await s.addTask({
+        ...fromHistory,
         title: p.intent.title,
-        dueAt: p.intent.dueAt,
-        dueTz: p.intent.tz,
-        estimateMin: p.intent.estimateMin,
-        priority: p.intent.priority ?? undefined,
-        categoryId: p.intent.categoryId ?? (cat !== "all" ? cat : undefined),
+        ...(p.intent.dueAt != null ? { dueAt: p.intent.dueAt, dueTz: p.intent.tz } : t ? {} : { dueAt: p.intent.dueAt, dueTz: p.intent.tz }),
+        ...(p.intent.estimateMin != null || !t ? { estimateMin: p.intent.estimateMin } : {}),
+        priority: p.intent.priority ?? t?.priority ?? undefined,
+        categoryId: p.intent.categoryId ?? t?.categoryId ?? (cat !== "all" ? cat : undefined),
         reminders: p.intent.reminderAtTime ? [0] : undefined,
       });
     } else {
-      await s.addTask({ title: text, categoryId: cat !== "all" ? cat : undefined });
+      await s.addTask({ ...fromHistory, title: text, categoryId: t?.categoryId ?? (cat !== "all" ? cat : undefined) });
     }
     setQuick("");
+    setTpl(null);
+    setAtUsual(false);
   };
 
   const rowProps = { categories, now, hour12: settings.hour12, texasZone: settings.texasZone, warnMin: settings.deadlineWarningMin };
@@ -141,18 +167,35 @@ export default function Tasks() {
         </div>
 
         {view !== "trash" && view !== "archive" && view !== "completed" && view !== "queue" && (
-          <form onSubmit={(e) => { e.preventDefault(); void quickAdd(); }}>
+          <form onSubmit={(e) => { e.preventDefault(); void quickAdd(); }} className="relative">
             <Card className="flex items-center gap-2 px-3 py-1.5 focus-within:border-accent transition">
               <Plus size={16} className="text-accent" />
               <input
                 value={quick}
                 onChange={(e) => setQuick(e.target.value)}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
+                onKeyDown={(e) => sug.onKeyDown(e, pick)}
                 placeholder="Quick add — try “Pay rent Friday 5pm high priority” or “Call Amina tomorrow 10am Texas time”"
                 className="flex-1 h-10 bg-transparent outline-none text-sm placeholder:text-muted"
                 aria-label="Quick add task"
+                aria-autocomplete="list"
               />
               <Button type="submit" size="sm" variant="primary" disabled={!quick.trim()}>Add</Button>
             </Card>
+            {template && (
+              <div className="mt-1.5 flex flex-wrap items-center gap-2 px-1">
+                <span className="text-[11px] text-accent font-medium">From your history:</span>
+                <SuggestionFacts s={template} categories={categories} hour12={settings.hour12} />
+                {template.usualStart != null && (
+                  <button type="button" onClick={() => setAtUsual((v) => !v)} aria-pressed={atUsual} title="Make it due at the time you usually do it, plus how long it takes" className={cx("h-6 px-2 rounded-lg border text-[11px] font-medium transition", atUsual ? "border-accent text-accent bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]" : "border-line text-fg-2 hover:text-accent hover:border-accent")}>
+                    {atUsual ? "✓ " : ""}Due at the usual time ({clockOf(template.usualStart, settings.hour12)} start)
+                  </button>
+                )}
+                <button type="button" onClick={() => setTpl(null)} className="text-[11px] text-muted hover:text-fg underline">Don't use</button>
+              </div>
+            )}
+            <SuggestionList items={sug.items} index={sug.index} typed={sug.typed} onPick={pick} onHover={sug.setIndex} onDismiss={sug.dismiss} className="absolute left-0 right-0 top-full mt-1 z-30" />
           </form>
         )}
 
