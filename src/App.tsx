@@ -110,12 +110,16 @@ export default function App() {
     // "NEXUS Auto Typer" in the Start menu, or the tray: only the Auto Typer on screen.
     let un3: (() => void) | undefined;
     listenTo("nexus://typer-alone", () => useUI.getState().setTyperOnly(true)).then((u) => (un3 = u));
+    // The overlay's Auto Typer: "Full Auto Typer" opens the whole screen here.
+    let un4: (() => void) | undefined;
+    listenTo("nexus://open-typer", () => useUI.getState().setView("typer")).then((u) => (un4 = u));
     void typerAloneAsked().then((on) => on && useUI.getState().setTyperOnly(true));
     return () => {
       offs.forEach((o) => o());
       un1?.();
       un2?.();
       un3?.();
+      un4?.();
     };
   }, []);
 

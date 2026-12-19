@@ -73,6 +73,7 @@ export const DEFAULT_SETTINGS: Settings = {
   overlayPinned: true,
   overlayClickThrough: false,
   overlaySizes: {},
+  overlayFace: "tasks",
   overlayOnStartup: false,
   overlayPerf: true,
   overlayFps: true,
@@ -315,6 +316,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.homeZone = normalizeZone(s.homeZone, localZone());
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
+  if (s.overlayFace !== "tasks" && s.overlayFace !== "typer") s.overlayFace = "tasks";
   return s;
 }
 

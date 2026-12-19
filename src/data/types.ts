@@ -266,6 +266,10 @@ export type ActivityEvent =
   | { kind: "back"; at: number };
 
 export type OverlayMode = "mini" | "standard" | "expanded";
+/** What the overlay shows: tasks, clocks and stats, or the Auto Typer. Added in 1.1.46. */
+export type OverlayFace = "tasks" | "typer";
+/** Each mode and the Auto Typer face remember their own size. */
+export type OverlaySizeKey = OverlayMode | "typer";
 /** A system metric that can be charted over time. */
 export type PerfMetric = "cpu" | "ram" | "gpu" | "vram" | "fps" | "temp";
 /** America/Denver = Mountain time used by El Paso (tzdb has no America/El_Paso). */
@@ -324,7 +328,9 @@ export interface Settings {
   overlayOpacity: number;
   overlayPinned: boolean;
   overlayClickThrough: boolean;
-  overlaySizes: Partial<Record<OverlayMode, { w: number; h: number }>>;
+  overlaySizes: Partial<Record<OverlaySizeKey, { w: number; h: number }>>;
+  /** Which face the overlay shows (flipped with its keyboard button). */
+  overlayFace: OverlayFace;
   overlayOnStartup: boolean;
   /** Show CPU / GPU / VRAM / RAM in the overlay. */
   overlayPerf: boolean;

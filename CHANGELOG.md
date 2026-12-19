@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.46 (19 December 2026)
+
+**The Auto Typer in the floating overlay**
+- **Turn the overlay over.** The overlay now has two faces: tasks and clocks on one, the **Auto Typer** on the other. Switch with the **keyboard button** at the top of the overlay (also in Mini mode), the **Typer** button beside Voice and Add task, or **In overlay** on the Auto Typer screen. It turns over like a card (not with "Reduce motion" on). Press the button again, now showing a dashboard icon, to turn back. *Settings → Floating overlay → Shows* sets it too.
+- **The same Auto Typer, not a copy.** The text box is shared with the Auto Typer screen: what you write or paste in one appears in the other. The settings are the same settings, so a change in the overlay is a change on the screen and the other way round. It types with the same engine, waits for you to click into another app as before, and never types into NEXUS. **F6** (or your start/stop key) works whenever the overlay shows the Auto Typer, even with the Auto Typer screen closed; Esc still stops.
+- **A start ring.** One round button starts and stops. During the countdown the number is inside it; while typing, a ring fills with the progress, the status says how much is done and about how long is left, and a thin bar across the top of the overlay shows it from a distance. A lock appears when "Lock" is holding the text box.
+- **One-tap settings.** Speed (Calm 35, Natural 60, Quick 90, Turbo 140 words a minute, or the slider), typos (Clean, Human, Sloppy), countdown (0, 3, 5 or 10 seconds), formatting (Bold/italic, Plain, Exact), **Lock**, **Enter** after each repeat, and repeats (− ×1 +). Values set on the Auto Typer screen that are not a preset simply show no preset lit.
+- **The clipboard.** **Paste** puts the clipboard's text in the box. **Type clipboard** types whatever is on the clipboard at once, without touching the box: copy, press, click into the target.
+- **Recent.** The last six texts you started typing are kept on this PC. Open **Recent** to put one back in the box, type it again straight away, or remove it.
+- **Still the overlay.** It keeps its opacity, pin, click-through and position, has a size of its own for the Auto Typer face (resize it and it is remembered), and shows Kenya and Texas time and the work clock along the bottom. **Full Auto Typer** opens the whole screen for dictation, reading from the screen and the rest of the rhythm settings.
+
 ## v1.1.45 (5 December 2026)
 
 **Suggestions from your history when adding tasks**

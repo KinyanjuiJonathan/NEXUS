@@ -11,6 +11,20 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.46",
+    date: "2026-12-19",
+    title: "The Auto Typer in the floating overlay",
+    changes: [
+      "The overlay turns over to the Auto Typer: press the keyboard button at the top of the overlay, Typer under the clock-in row, or In overlay on the Auto Typer screen. Press it again to turn back to tasks and clocks.",
+      "It is the same Auto Typer: the same text (what you write in one shows in the other), the same settings and the same start/stop key (F6), which works while the overlay shows the Auto Typer.",
+      "A start ring that fills as the text is typed, with the countdown inside it, how much is done and about how long is left.",
+      "One tap for speed (Calm, Natural, Quick, Turbo, or the slider), typos (Clean, Human, Sloppy), the countdown, formatting, Lock, Enter after each repeat and the number of repeats.",
+      "Paste puts the clipboard's text in the box; Type clipboard types it straight away without changing the box.",
+      "Recent keeps the last six texts you typed, to put back in the box or type again.",
+      "The overlay keeps its own size for the Auto Typer, its opacity, pin and click-through, and shows the Kenya and Texas time and the work clock along the bottom.",
+    ],
+  },
+  {
     version: "1.1.45",
     date: "2026-12-05",
     title: "Suggestions from your history when adding tasks",

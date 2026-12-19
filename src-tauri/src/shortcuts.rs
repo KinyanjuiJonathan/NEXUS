@@ -1,6 +1,7 @@
 //! System-wide keyboard shortcuts (work even when NEXUS is not focused).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::collections::BTreeSet;
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
@@ -48,8 +49,14 @@ impl Default for Shortcuts {
 }
 
 /// The Auto Typer shortcut is a bare function key by default, so it is only
-/// claimed while the Auto Typer screen is open; other apps keep the key the rest of the time.
-static TYPER_SHORTCUT_ON: AtomicBool = AtomicBool::new(false);
+/// claimed while an Auto Typer is on screen; other apps keep the key the rest of the time.
+/// Each window claims it for itself (the Auto Typer screen in the main window, the overlay's
+/// Auto Typer face), and the key is taken while at least one of them holds it.
+static TYPER_SHORTCUT_CLAIMS: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn typer_shortcut_on() -> bool {
+    TYPER_SHORTCUT_CLAIMS.lock().map(|c| !c.is_empty()).unwrap_or(false)
+}
 
 #[derive(Clone, Copy)]
 enum Action {
@@ -117,7 +124,7 @@ pub fn register(app: &AppHandle, sc: &Shortcuts) -> Vec<String> {
         if accel.trim().is_empty() {
             continue;
         }
-        if matches!(action, Action::ToggleTyper) && !TYPER_SHORTCUT_ON.load(Ordering::SeqCst) {
+        if matches!(action, Action::ToggleTyper) && !typer_shortcut_on() {
             continue;
         }
         let res = gs.on_shortcut(accel.as_str(), move |app, _sc, ev| {
@@ -144,9 +151,16 @@ pub fn shortcuts_apply(app: AppHandle, shortcuts: Shortcuts) -> CmdResult<Vec<St
     Ok(register(&app, &shortcuts))
 }
 
-/// Claim or give back the Auto Typer shortcut (the UI calls this as its screen opens and closes).
+/// Claim or give back the Auto Typer shortcut for the calling window (the UI calls this as
+/// an Auto Typer opens and closes). The key stays taken while any window still claims it.
 #[tauri::command]
-pub fn typer_shortcut(app: AppHandle, enabled: bool) -> Vec<String> {
-    TYPER_SHORTCUT_ON.store(enabled, Ordering::SeqCst);
+pub fn typer_shortcut(app: AppHandle, window: tauri::Window, enabled: bool) -> Vec<String> {
+    if let Ok(mut claims) = TYPER_SHORTCUT_CLAIMS.lock() {
+        if enabled {
+            claims.insert(window.label().to_string());
+        } else {
+            claims.remove(window.label());
+        }
+    }
     register(&app, &load(&app))
 }

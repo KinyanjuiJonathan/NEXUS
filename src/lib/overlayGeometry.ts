@@ -1,4 +1,4 @@
-import type { OverlayMode } from "@/data/types";
+import type { OverlayMode, OverlaySizeKey } from "@/data/types";
 
 export interface Rect {
   x: number;
@@ -8,21 +8,23 @@ export interface Rect {
 }
 
 /** Default logical size of each overlay mode. */
-export const MODE_SIZES: Record<OverlayMode, { w: number; h: number }> = {
+export const MODE_SIZES: Record<OverlaySizeKey, { w: number; h: number }> = {
   mini: { w: 300, h: 72 },
   standard: { w: 360, h: 270 },
   expanded: { w: 400, h: 620 },
+  /** The Auto Typer face: text box, start ring and quick settings. */
+  typer: { w: 380, h: 500 },
 };
 
 export const MIN_SIZE = { w: 220, h: 56 };
 
 /** Extra height needed by the performance strip in each mode. */
-export const PERF_EXTRA: Record<OverlayMode, number> = { mini: 26, standard: 50, expanded: 50 };
+export const PERF_EXTRA: Record<OverlaySizeKey, number> = { mini: 26, standard: 50, expanded: 50, typer: 0 };
 
 /** Extra height needed by the live performance graph (not shown in Mini mode). */
-export const GRAPH_EXTRA: Record<OverlayMode, number> = { mini: 0, standard: 96, expanded: 96 };
+export const GRAPH_EXTRA: Record<OverlaySizeKey, number> = { mini: 0, standard: 96, expanded: 96, typer: 0 };
 
-export function sizeForMode(mode: OverlayMode, saved?: Partial<Record<OverlayMode, { w: number; h: number }>>, perf = false, graph = false): { w: number; h: number } {
+export function sizeForMode(mode: OverlaySizeKey, saved?: Partial<Record<OverlaySizeKey, { w: number; h: number }>>, perf = false, graph = false): { w: number; h: number } {
   const base = MODE_SIZES[mode];
   const minH = base.h + (perf ? PERF_EXTRA[mode] : 0) + (perf && graph ? GRAPH_EXTRA[mode] : 0);
   const s = saved?.[mode];

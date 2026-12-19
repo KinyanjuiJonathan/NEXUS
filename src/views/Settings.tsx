@@ -360,6 +360,11 @@ export default function SettingsView() {
         <div className="flex flex-wrap items-center gap-3">
           <Segmented value={settings.overlayMode} onChange={(v) => set("overlayMode", v)} options={[{ value: "mini", label: "Mini" }, { value: "standard", label: "Standard" }, { value: "expanded", label: "Expanded" }]} />
         </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm">Shows</span>
+          <Segmented value={settings.overlayFace} onChange={(v) => set("overlayFace", v)} options={[{ value: "tasks", label: "Tasks & clocks" }, { value: "typer", label: "Auto Typer" }]} />
+          <span className="text-xs text-muted">The keyboard button at the top of the overlay turns it over between the two.</span>
+        </div>
         <Toggle
           checked={overlay.visible}
           disabled={!native}

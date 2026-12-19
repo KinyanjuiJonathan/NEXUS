@@ -541,6 +541,11 @@ export async function relayClipboard(): Promise<string> {
   if (!native) return "";
   return invokeSafe("relay_clipboard");
 }
+/** The text on the clipboard, read through Windows in the desktop app (no permission prompt) or the page in a browser. */
+export async function readClipboard(): Promise<string> {
+  if (native) return invokeSafe<string>("relay_clipboard");
+  return navigator.clipboard.readText();
+}
 /** Click the text box at a saved place and paste `text` there (and press Enter when asked). */
 export async function relayPaste(at: { x: number; y: number }, text: string, enter: boolean): Promise<void> {
   if (!native) throw new Error("Sending text to another app runs in the NEXUS desktop app for Windows.");

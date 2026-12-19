@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, CalendarCheck, CalendarClock, Check, CheckCircle2, Flag, Lock, RotateCcw, ChevronDown, ChevronUp, Expand, LogIn, LogOut, Mic, MousePointerClick, Pause, Pin, PinOff, Play, Plus, Shrink, X } from "lucide-react";
+import { Activity, CalendarCheck, CalendarClock, Check, CheckCircle2, Flag, Lock, RotateCcw, ChevronDown, ChevronUp, Expand, Keyboard, LayoutDashboard, LogIn, LogOut, Mic, MousePointerClick, Pause, Pin, PinOff, Play, Plus, Shrink, X } from "lucide-react";
 import { useWorkClock } from "@/components/WorkClock";
-import type { OverlayMode, PerfMetric, ReminderItem } from "@/data/types";
+import type { OverlayFace, OverlayMode, PerfMetric, ReminderItem } from "@/data/types";
 import { useNexus, nexus, getBackend } from "@/store";
 import { useNow } from "@/lib/ticker";
 import { useTheme } from "@/lib/useTheme";
@@ -18,6 +18,7 @@ import { clampOpacity, ensureVisible, nextMode, sizeForMode } from "@/lib/overla
 import { getOverlayState, listenTo, native, onOverlayState, playChime, setClickThrough, setOverlayVisible, setPinned, type OverlayState } from "@/lib/platform";
 import { CommandPanel } from "@/components/CommandBar";
 import { PerfStrip } from "./PerfStrip";
+import OverlayTyper from "./OverlayTyper";
 import { PerfGraph } from "@/components/PerfGraph";
 import { AiMaverix, Flags, PoweredBy } from "@/components/Brand";
 import { availableMetrics, usePerf, usePerfHistory } from "@/lib/perf";
@@ -73,8 +74,11 @@ export default function OverlayApp() {
   const [voice, setVoice] = useState(false);
   const [quick, setQuick] = useState("");
   const resizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
+  // Which face is up: tasks, clocks and stats, or the Auto Typer. It has a size of its own.
+  const [face, setFace] = useState<OverlayFace>(settings.overlayFace);
+  const sizeKey = face === "typer" ? "typer" : mode;
+  const modeRef = useRef<OverlayMode | "typer">(sizeKey);
+  modeRef.current = sizeKey;
   useTheme(settings.theme, true);
   const perfOn = settings.overlayPerf;
   const allowCT = settings.overlayAllowClickThrough;
@@ -135,6 +139,7 @@ export default function OverlayApp() {
 
   // Follow mode changes made from the main window's settings.
   useEffect(() => setMode(settings.overlayMode), [settings.overlayMode]);
+  useEffect(() => setFace(settings.overlayFace), [settings.overlayFace]);
 
   // Apply size for the mode, keep the window on a connected monitor, and remember resizes.
   useEffect(() => {
@@ -143,7 +148,7 @@ export default function OverlayApp() {
     (async () => {
       const { getCurrentWindow, availableMonitors, primaryMonitor, PhysicalPosition, LogicalSize } = await import("@tauri-apps/api/window");
       const w = getCurrentWindow();
-      const size = sizeForMode(mode, nexus().settings.overlaySizes, nexus().settings.overlayPerf, nexus().settings.overlayGraph);
+      const size = sizeForMode(sizeKey, nexus().settings.overlaySizes, nexus().settings.overlayPerf, nexus().settings.overlayGraph);
       await w.setSize(new LogicalSize(size.w, size.h));
       const [pos, outer, mons, prim, scale] = await Promise.all([w.outerPosition(), w.outerSize(), availableMonitors(), primaryMonitor(), w.scaleFactor()]);
       const rects = mons.map((m) => ({ x: m.position.x, y: m.position.y, w: m.size.width, h: m.size.height }));
@@ -163,11 +168,16 @@ export default function OverlayApp() {
       });
     })();
     return () => off?.();
-  }, [mode, perfOn, graphOn]);
+  }, [sizeKey, perfOn, graphOn]);
 
   const switchMode = (m: OverlayMode) => {
     setMode(m);
     void nexus().setSetting("overlayMode", m);
+  };
+  /** Turn the overlay over: tasks and clocks on one side, the Auto Typer on the other. */
+  const flip = (f: OverlayFace = face === "typer" ? "tasks" : "typer") => {
+    setFace(f);
+    void nexus().setSetting("overlayFace", f);
   };
 
   const startResize = async () => {
@@ -234,8 +244,9 @@ export default function OverlayApp() {
     <div data-tauri-drag-region className="drag-region flex items-center gap-1 h-7 px-2 shrink-0">
       <span data-tauri-drag-region className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500" />
       <span data-tauri-drag-region className="text-[10px] font-bold tracking-[0.3em] text-gradient">NEXUS</span>
-      <AiMaverix className="text-[8px] pointer-events-none" />
-      <Flags height={8} className="pointer-events-none mr-auto opacity-90" />
+      {face !== "typer" && <AiMaverix className="text-[8px] pointer-events-none" />}
+      <Flags height={8} className={cx("pointer-events-none opacity-90", face !== "typer" && "mr-auto")} />
+      {face === "typer" && <span data-tauri-drag-region className="mr-auto ml-1.5 whitespace-nowrap text-[9px] font-bold tracking-[0.12em] text-accent">AUTO TYPER</span>}
       <div className="no-drag flex items-center gap-0.5">
         {loadError && <span className="text-[9px] font-semibold text-warning mr-1" title={`Saved data could not be loaded (${loadError}). Open the NEXUS window to recover it. Nothing was overwritten.`}>DATA NOT LOADED · OPEN NEXUS</span>}
         {ov.clickThrough && <span className="text-[9px] text-accent mr-1">CLICK-THROUGH</span>}
@@ -252,9 +263,14 @@ export default function OverlayApp() {
             <MousePointerClick size={12} />
           </Btn>
         )}
-        <Btn label={mode === "expanded" ? "Collapse to mini" : "Expand"} onClick={() => switchMode(nextMode(mode))}>
-          {mode === "expanded" ? <Shrink size={12} /> : <Expand size={12} />}
+        <Btn label={face === "typer" ? "Back to tasks and clocks" : "Auto Typer in the overlay"} active={face === "typer"} onClick={() => flip()}>
+          {face === "typer" ? <LayoutDashboard size={12} /> : <Keyboard size={12} />}
         </Btn>
+        {face !== "typer" && (
+          <Btn label={mode === "expanded" ? "Collapse to mini" : "Expand"} onClick={() => switchMode(nextMode(mode))}>
+            {mode === "expanded" ? <Shrink size={12} /> : <Expand size={12} />}
+          </Btn>
+        )}
         <Btn label="Hide overlay (to tray)" onClick={() => void setOverlayVisible(false)} className="hover:!text-danger">
           <X size={13} />
         </Btn>
@@ -299,13 +315,18 @@ export default function OverlayApp() {
     <div
       className={cx("h-screen w-screen overflow-hidden rounded-[14px] border border-line-strong flex flex-col text-fg", ov.clickThrough && "ring-1 ring-accent/40")}
       style={{ background: `rgba(var(--overlay-bg), ${opacity})`, backdropFilter: opacity < 1 ? "blur(10px)" : undefined }}
-      onDoubleClick={(e) => (e.target as HTMLElement).dataset.tauriDragRegion !== undefined && switchMode(nextMode(mode))}
+      onDoubleClick={(e) => face !== "typer" && (e.target as HTMLElement).dataset.tauriDragRegion !== undefined && switchMode(nextMode(mode))}
     >
-      {mode === "mini" ? (
-        <div data-tauri-drag-region className="drag-region flex-1 flex flex-col justify-center gap-1 px-2.5">
+      {face === "typer" ? (
+        <div key="face-typer" className={cx("flex-1 min-h-0 flex flex-col", !settings.reducedMotion && "ov-flip")}>
+          <OverlayTyper header={Header} visible={ov.visible} />
+        </div>
+      ) : mode === "mini" ? (
+        <div key="face-mini" data-tauri-drag-region className={cx("drag-region flex-1 flex flex-col justify-center gap-1 px-2.5", !settings.reducedMotion && "ov-flip")}>
           <div data-tauri-drag-region className="flex items-center gap-2">
             <div className="no-drag flex-1 min-w-0">{TimerLine}</div>
             <div className="no-drag flex items-center">
+              <Btn label="Auto Typer in the overlay" onClick={() => flip("typer")}><Keyboard size={12} /></Btn>
               <Btn label="Expand" onClick={() => switchMode("standard")}><ChevronDown size={13} /></Btn>
               <Btn label="Hide overlay" onClick={() => void setOverlayVisible(false)}><X size={12} /></Btn>
             </div>
@@ -319,7 +340,7 @@ export default function OverlayApp() {
           )}
         </div>
       ) : (
-        <>
+        <div key="face-tasks" className={cx("flex-1 min-h-0 flex flex-col", !settings.reducedMotion && "ov-flip")}>
           {Header}
           <div className="flex-1 min-h-0 flex flex-col gap-2 px-3 pb-3 overflow-hidden">
             <div className="flex gap-3">
@@ -347,6 +368,9 @@ export default function OverlayApp() {
               </button>
               <button onClick={() => (mode === "expanded" ? document.getElementById("ov-quick")?.focus() : void openInMain("nexus://quick-add"))} className="flex-1 h-7 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 bg-hover hover:text-accent transition" aria-label="Quick add task">
                 <Plus size={12} /> Add task
+              </button>
+              <button onClick={() => flip("typer")} className="flex-1 h-7 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 bg-hover hover:text-accent transition" aria-label="Open the Auto Typer in the overlay" title="Turn the overlay over to the Auto Typer: the same text and settings as the Auto Typer screen">
+                <Keyboard size={12} /> Typer
               </button>
               {missed > 0 && (
                 <button onClick={() => void openInMain(null)} className="h-7 px-2 rounded-lg text-[10px] font-semibold text-danger bg-[color-mix(in_oklab,var(--danger)_14%,transparent)]" title="Missed items — open Smart Reschedule">
@@ -458,7 +482,7 @@ export default function OverlayApp() {
               </div>
             )}
           </div>
-        </>
+        </div>
       )}
       {/* resize grip */}
       <div onPointerDown={() => void startResize()} className="no-drag absolute right-0 bottom-0 h-3.5 w-3.5 cursor-se-resize opacity-40 hover:opacity-100" aria-hidden>

@@ -316,6 +316,23 @@ describe("overlay positioning & settings", () => {
     expect(sizeForMode("mini", {}, true, true)).toEqual({ w: 300, h: 72 + PERF_EXTRA.mini });
   });
 
+  it("gives the Auto Typer face a size of its own, unaffected by the stats and the graph", () => {
+    expect(sizeForMode("typer", {}, true, true)).toEqual({ w: 380, h: 500 });
+    expect(sizeForMode("typer", { typer: { w: 420, h: 560 }, standard: { w: 300, h: 300 } }, true)).toEqual({ w: 420, h: 560 });
+    expect(sizeForMode("standard", { typer: { w: 420, h: 560 } })).toEqual({ w: 360, h: 270 });
+  });
+
+  it("opens on the tasks face and keeps a saved Auto Typer face", async () => {
+    const kv = memoryKV();
+    const a = createNexusStore({ backend: createLocalBackend(kv) });
+    await a.getState().init();
+    expect(a.getState().settings.overlayFace).toBe("tasks");
+    await a.getState().setSetting("overlayFace", "typer");
+    const b = createNexusStore({ backend: createLocalBackend(kv) });
+    await b.getState().init();
+    expect(b.getState().settings.overlayFace).toBe("typer");
+  });
+
   it("formats memory sizes for the stats strip", () => {
     expect(formatBytes(512 * 1024 ** 2)).toBe("512 MB");
     expect(formatBytes(3.24 * 1024 ** 3)).toBe("3.2 GB");
