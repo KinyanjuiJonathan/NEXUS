@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ClipboardPaste, ClipboardType, CornerDownLeft, Eraser, History, Lock, Maximize2, Minus, Play, Plus, Square, X } from "lucide-react";
+import { ClipboardPaste, ClipboardType, CornerDownLeft, MessageSquareText, Eraser, History, Lock, Maximize2, Minus, Play, Plus, Square, X } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useNow } from "@/lib/ticker";
 import { clockFor, KENYA_ZONE } from "@/lib/time";
@@ -283,8 +283,11 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
             <button type="button" className="ot-chip inline-flex items-center gap-1" aria-pressed={options.lock} disabled={busy} onClick={() => set("lock", !options.lock)} title="Lock onto the text box: clicks on other apps are ignored while typing, and it pauses if the window changes. Clicks on NEXUS still work.">
               <Lock size={10} /> Lock
             </button>
-            <button type="button" className="ot-chip inline-flex items-center gap-1" aria-pressed={options.enterAfter} disabled={busy} onClick={() => set("enterAfter", !options.enterAfter)} title="Press Enter after each repeat">
-              <CornerDownLeft size={10} /> Enter
+            <button type="button" className="ot-chip inline-flex items-center gap-1" aria-pressed={options.newline === "shift"} disabled={busy} onClick={() => set("newline", options.newline === "shift" ? "enter" : "shift")} title="Chat mode: line breaks are typed as Shift+Enter, so Claude, ChatGPT, WhatsApp, Teams or Slack start a new line instead of sending. Leave off for Word and Google Docs.">
+              <MessageSquareText size={10} /> Chat lines
+            </button>
+            <button type="button" className="ot-chip inline-flex items-center gap-1" aria-pressed={options.enterAfter} disabled={busy} onClick={() => set("enterAfter", !options.enterAfter)} title="Press Enter once at the end (after each repeat): sends the message in a chat">
+              <CornerDownLeft size={10} /> Send
             </button>
             <span className="inline-flex items-center rounded-full bg-[var(--surface-hover)] h-[22px]" title={`Type it this many times (1–${MAX_REPEAT})`}>
               <button type="button" className="h-full px-1.5 text-muted hover:text-fg disabled:opacity-30" aria-label="Fewer repeats" disabled={busy || options.repeat <= 1} onClick={() => set("repeat", Math.max(1, options.repeat - 1))}><Minus size={10} /></button>

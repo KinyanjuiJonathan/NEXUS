@@ -38,6 +38,11 @@ export interface HumanizerOptions {
   revise?: boolean;
   /** Hold Shift for symbols as on a US keyboard; off = send symbols as-is. */
   usShift?: boolean;
+  /**
+   * Hold Shift for each line break (Shift+Enter). Chat apps such as Claude, ChatGPT, WhatsApp,
+   * Teams or Slack send the message on a plain Enter and start a new line on Shift+Enter.
+   */
+  shiftEnter?: boolean;
   /** Uniform random source in [0, 1); defaults to Math.random. */
   random?: () => number;
 }
@@ -244,6 +249,7 @@ export class Humanizer {
   private readonly ps: number;
   private readonly revise: boolean;
   private readonly usShift: boolean;
+  private readonly shiftEnter: boolean;
   private readonly overlap: boolean;
   private readonly digraph: boolean;
   private readonly sigma: number;
@@ -274,6 +280,7 @@ export class Humanizer {
     this.ps = opts.pauseScale ?? 1;
     this.revise = opts.revise ?? true;
     this.usShift = opts.usShift ?? true;
+    this.shiftEnter = opts.shiftEnter ?? false;
     [this.overlap, this.digraph, this.sigma] = TECHNIQUES[opts.technique ?? "touch"];
     this.burstLeft = this.burstLen();
   }
@@ -404,7 +411,7 @@ export class Humanizer {
     let cls: KeyClass;
     let shift = false;
     let overlap = true;
-    if (c === "\n") [key, cls, overlap] = ["<enter>", "special", false];
+    if (c === "\n") [key, cls, shift, overlap] = ["<enter>", "special", this.shiftEnter, false];
     else if (c === "\t") [key, cls, overlap] = ["<tab>", "special", false];
     else if (c === " ") cls = "space";
     else if (isAsciiLetter(c)) [key, cls, shift] = [c.toLowerCase(), "letter", isUpper(c)];
@@ -715,6 +722,12 @@ export interface TyperOptions {
   usShift: boolean;
   enterAfter: boolean;
   lock: boolean;
+  /**
+   * How a line break in the text is typed: "enter" (a plain Enter, a new paragraph in Word or
+   * Google Docs) or "shift" (Shift+Enter, a new line that does not send in chat apps).
+   * "Press Enter after each repeat" is always a plain Enter, as it is meant to send.
+   */
+  newline: "enter" | "shift";
 }
 
 export const DEFAULT_TYPER: TyperOptions = {
@@ -729,6 +742,7 @@ export const DEFAULT_TYPER: TyperOptions = {
   usShift: true,
   enterAfter: false,
   lock: false,
+  newline: "enter",
 };
 
 export const MAX_REPEAT = 50;
@@ -768,6 +782,7 @@ export function buildPlan(source: string, o: TyperOptions, random?: () => number
       technique: o.technique,
       revise: o.revise,
       usShift: o.usShift,
+      shiftEnter: o.newline === "shift",
       random,
     });
     const plan = h.run(text, styles);

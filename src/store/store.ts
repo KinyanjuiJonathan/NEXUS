@@ -317,6 +317,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
   if (s.overlayFace !== "tasks" && s.overlayFace !== "typer") s.overlayFace = "tasks";
+  if (s.typer.newline !== "enter" && s.typer.newline !== "shift") s.typer = { ...s.typer, newline: "enter" };
   return s;
 }
 

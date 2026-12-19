@@ -335,7 +335,14 @@ export default function TyperView() {
               <Toggle checked={options.lock} disabled={busy} onChange={(v) => set("lock", v)} label="Lock onto the text box" description="Ignores mouse clicks on other apps while typing, so a click can't move the cursor to another box, and pauses if the window changes. Clicks on NEXUS still work, so you can always press Stop." />
               <Toggle checked={options.revise} disabled={busy} onChange={(v) => set("revise", v)} label="Revise with arrow keys" description="Off: corrections use Backspace only (safer in apps with autocomplete)." />
               <Toggle checked={options.usShift} disabled={busy} onChange={(v) => set("usShift", v)} label="US keyboard layout" description="Holds Shift for symbols like a person would. Turn off for other layouts." />
-              <Toggle checked={options.enterAfter} disabled={busy} onChange={(v) => set("enterAfter", v)} label="Press Enter after each repeat" />
+              <Toggle
+                checked={options.newline === "shift"}
+                disabled={busy}
+                onChange={(v) => set("newline", v ? "shift" : "enter")}
+                label="New lines with Shift+Enter (for chats)"
+                description="Turn on for Claude, ChatGPT, WhatsApp, Teams, Slack and other chats, where Enter sends the message. Leave off for Word and Google Docs, where Enter starts a new paragraph."
+              />
+              <Toggle checked={options.enterAfter} disabled={busy} onChange={(v) => set("enterAfter", v)} label="Press Enter after each repeat" description="A plain Enter at the end, which sends the message in a chat." />
             </div>
           </Card>
         </div>

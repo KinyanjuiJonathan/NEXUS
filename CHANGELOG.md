@@ -2,6 +2,14 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.47 (19 December 2026)
+
+**Chat lines: new lines that don't send**
+- Text with several lines used to be typed with a plain Enter at every line break, which **sends the message** in Claude, ChatGPT, WhatsApp, Teams, Slack and most other chats, so a pasted form or note went out one line at a time.
+- New setting **New lines with Shift+Enter (for chats)** under Behaviour on the Auto Typer screen, and the **Chat lines** chip in the overlay's Auto Typer. With it on, every line break is typed as Shift+Enter: a new line in a chat, the whole text stays in the box. It is remembered, and dictation follows it too.
+- Leave it off for Word and Google Docs, where Enter starts a new paragraph (Shift+Enter there is a line break inside the paragraph).
+- **Press Enter after each repeat** (**Send** in the overlay) is still a plain Enter, so with both on the text is typed with its lines and then sent once.
+
 ## v1.1.46 (19 December 2026)
 
 **The Auto Typer in the floating overlay**

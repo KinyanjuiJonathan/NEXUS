@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.47",
+    date: "2026-12-19",
+    title: "Chat lines: new lines that don't send",
+    changes: [
+      "New setting \"New lines with Shift+Enter (for chats)\" on the Auto Typer screen, and \"Chat lines\" in the overlay's Auto Typer. With it on, each line break is typed as Shift+Enter, so Claude, ChatGPT, WhatsApp, Teams and Slack start a new line instead of sending the message.",
+      "Leave it off for Word and Google Docs, where Enter starts a new paragraph.",
+      "\"Press Enter after each repeat\" (\"Send\" in the overlay) is still a plain Enter, so it sends the message when the text is finished.",
+      "Dictation follows the same setting.",
+    ],
+  },
+  {
     version: "1.1.46",
     date: "2026-12-19",
     title: "The Auto Typer in the floating overlay",

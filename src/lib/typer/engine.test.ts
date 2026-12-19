@@ -212,6 +212,41 @@ describe("buildPlan", () => {
     expect(plan.duration).toBeGreaterThan(plan.events[plan.events.length - 2].t);
   });
 
+  /** For each Enter pressed, whether Shift was held at that moment. */
+  const entersWithShift = (events: { down: boolean; key: string }[]) => {
+    let shift = false;
+    const out: boolean[] = [];
+    for (const e of events) {
+      if (e.key === "<shift>") shift = e.down;
+      else if (e.key === "<enter>" && e.down) out.push(shift);
+    }
+    return out;
+  };
+  const FORM = "Full name\n\nJonathan Kinyanjui\n\nCountry or region\nUnited States\n\nAddress line 1\nThis field is incomplete.";
+
+  it("types line breaks as Shift+Enter in chat mode, so chats do not send", () => {
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const plan = buildPlan(FORM, { ...DEFAULT_TYPER, newline: "shift", mistakes: 6 }, seeded(seed));
+      const enters = entersWithShift(plan.events);
+      expect(enters.length).toBeGreaterThanOrEqual(FORM.split("\n").length - 1);
+      expect(enters.every(Boolean)).toBe(true);
+      expect(replay(plan.events).text).toBe(FORM);
+    }
+  });
+
+  it("types line breaks as a plain Enter by default", () => {
+    const plan = buildPlan(FORM, DEFAULT_TYPER, seeded(7));
+    const enters = entersWithShift(plan.events);
+    expect(enters).toHaveLength(FORM.split("\n").length - 1);
+    expect(enters.some(Boolean)).toBe(false);
+  });
+
+  it("keeps the Enter that sends at the end plain, even in chat mode", () => {
+    const plan = buildPlan("line one\nline two", { ...DEFAULT_TYPER, newline: "shift", enterAfter: true, mistakes: 0 }, seeded(2));
+    expect(entersWithShift(plan.events)).toEqual([true, false]);
+    expect(replay(plan.events).text).toBe("line one\nline two\n");
+  });
+
   it("plans nothing for empty text and clamps wild settings", () => {
     expect(buildPlan("", DEFAULT_TYPER).events).toEqual([]);
     const plan = buildPlan("ok", { ...DEFAULT_TYPER, wpm: NaN, mistakes: 999, pauses: -5, repeat: 1e9 }, seeded(1));
