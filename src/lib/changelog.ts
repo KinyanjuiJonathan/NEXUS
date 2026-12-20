@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.50",
+    date: "2026-12-20",
+    title: "Opening the Typing Lab no longer freezes NEXUS",
+    changes: [
+      "In 1.1.49, opening the Typing Lab froze the whole app: the dashboard stopped responding and the Lab window couldn't be closed. The Lab now opens the same way as the TypeQuest window, without stopping the rest of NEXUS.",
+      "A new check makes sure no window can be opened that way again.",
+    ],
+  },
+  {
     version: "1.1.49",
     date: "2026-12-20",
     title: "The Typing Lab, and test builds",

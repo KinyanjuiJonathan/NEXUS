@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.50 (20 December 2026)
+
+**Opening the Typing Lab no longer freezes NEXUS**
+- In 1.1.49 the Typing Lab was opened by a command that runs on Windows' main thread, and building a window there waits for that same thread: the whole app froze, the dashboard stopped responding and the Lab couldn't be closed. It is now opened in the background, as the TypeQuest window always was.
+- A new test reads the source and fails if any command that opens a window is not run in the background, so this can't happen again with another window.
+
 ## v1.1.49 (20 December 2026)
 
 **The Typing Lab, and test builds**
