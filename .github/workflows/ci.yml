@@ -69,6 +69,24 @@ jobs:
       - run: npm ci
       - name: Rust tests on Windows
         run: cargo test --manifest-path src-tauri/Cargo.toml -p nexus-core
+      - name: Release notes
+        # This version's part of CHANGELOG.md, and its data format (database schema version) in a hidden marker.
+        # Release control reads the marker to tell whether rolling back to a version is safe: an older NEXUS cannot open
+        # data that a newer one has moved to a new format.
+        id: notes
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $schema = (cargo run -q --manifest-path src-tauri/Cargo.toml -p nexus-core --bin nexus-schema).Trim()
+          $log = Get-Content CHANGELOG.md -Raw
+          $m = [regex]::Match($log, "(?ms)^## v$([regex]::Escape($version)) [^\n]*\n(.*?)(?=^## v|\z)")
+          $part = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "See CHANGELOG.md for what changed." }
+          $body = "$part`n`nInstall over your current version: your tasks, schedule, history and settings are kept.`n`n<!-- nexus-schema: $schema -->"
+          $delim = "NOTES_$([guid]::NewGuid().ToString('N'))"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "body<<$delim"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $body
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $delim
+          Write-Host "Notes for v$version (data format $schema): $($part.Length) characters"
       - name: Build NSIS + MSI installers
         uses: tauri-apps/tauri-action@v0
         env:
@@ -83,7 +101,7 @@ jobs:
           # Installing a release over an older version keeps the user's data (it lives in %APPDATA%, not in the program folder).
           tagName: ${{ inputs.publish && 'v__VERSION__' || (startsWith(github.ref, 'refs/tags/v') && github.ref_name || '') }}
           releaseName: ${{ inputs.publish && 'NEXUS v__VERSION__' || (startsWith(github.ref, 'refs/tags/v') && format('NEXUS {0}', github.ref_name) || '') }}
-          releaseBody: "See CHANGELOG.md for what changed. Install over your current version: your tasks, schedule, history and settings are kept."
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: ${{ !inputs.publish }}
           prerelease: ${{ inputs.publish && inputs.prerelease || false }}
       - name: Publish the installer's checksum
@@ -104,6 +122,25 @@ jobs:
           [IO.File]::WriteAllText($sum, "$hash  $($exe.Name)`n")
           gh release upload "v$version" $sum --clobber --repo "${{ github.repository }}"
           Write-Host "Published $($exe.Name).sha256 ($hash)"
+      - name: Build and publish NEXUS Preview (test builds)
+        # A second app, "NEXUS Preview", with its own name, program file, identifier and data folder
+        # (src-tauri/tauri.preview.conf.json), so the person who publishes can try a test build for real next to their
+        # normal NEXUS: Settings → About → Release control → Preview this update copies their data to it and installs it.
+        if: ${{ inputs.publish && inputs.prerelease }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npx tauri build --config src-tauri/tauri.preview.conf.json --bundles nsis
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $built = Get-Item -LiteralPath "src-tauri/target/release/bundle/nsis/NEXUS Preview_${version}_x64-setup.exe"
+          $name = "NEXUS-Preview_${version}_x64-setup.exe"
+          $dest = Join-Path $env:RUNNER_TEMP $name
+          Copy-Item -LiteralPath $built.FullName $dest
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLower()
+          [IO.File]::WriteAllText("$dest.sha256", "$hash  $name`n")
+          gh release upload "v$version" $dest "$dest.sha256" --clobber --repo "${{ github.repository }}"
+          Write-Host "Published $name ($hash)"
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

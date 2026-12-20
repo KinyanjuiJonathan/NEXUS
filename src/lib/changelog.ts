@@ -11,6 +11,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.51",
+    date: "2026-12-20",
+    title: "Release control: preview, approve, roll back",
+    changes: [
+      "Release control (Settings → About), on the PC that publishes NEXUS: the test builds waiting for approval, what changed in each, the version everyone runs, and earlier versions to roll back to. It needs a GitHub key that can only release NEXUS, kept in Windows Credential Manager on that PC alone.",
+      "Preview this update installs the test build as NEXUS Preview, a separate app next to NEXUS, with a copy of your data. It runs for real; nothing done in it changes your real data.",
+      "In NEXUS Preview, Test this update lists what to check for that version. Mark each one Works or Problem. When every check works, Approve and publish releases it to everyone; Report problem sends your notes to GitHub.",
+      "Every copy of NEXUS now installs a new release by itself, 30 seconds after telling you (Later waits until the next start). Roll back withdraws the latest version, and every copy on it goes back to the earlier one by itself, keeping its data.",
+      "A roll-back is refused when the earlier version couldn't open today's data.",
+    ],
+  },
+  {
     version: "1.1.50",
     date: "2026-12-20",
     title: "Opening the Typing Lab no longer freezes NEXUS",

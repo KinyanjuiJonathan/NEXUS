@@ -3,6 +3,7 @@
 mod activity;
 mod ai;
 mod lab;
+mod releases;
 mod linkchat;
 mod commands;
 mod overlay;
@@ -288,6 +289,17 @@ pub fn run() {
             relay::relay_paste,
             relay::typer_alone_asked,
             lab::lab_open,
+            releases::release_key_set,
+            releases::release_key_clear,
+            releases::release_key_status,
+            releases::release_list,
+            releases::release_publish,
+            releases::release_roll_back,
+            releases::release_withdraw,
+            releases::release_report,
+            releases::release_status,
+            releases::app_flavor,
+            releases::preview_open,
             typequest::typequest_open,
             typequest::typequest_ready,
             typequest::typequest_close,

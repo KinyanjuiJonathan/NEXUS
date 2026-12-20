@@ -358,6 +358,55 @@ export async function latestRelease(testBuilds = false): Promise<ReleaseInfo | n
   return invokeSafe<ReleaseInfo | null>("update_check", { testBuilds });
 }
 
+// ---------------------------------------------------------------- release control
+
+export interface ReleaseRow {
+  tag: string;
+  name: string;
+  notes: string;
+  publishedAt: string;
+  url: string;
+  prerelease: boolean;
+  withdrawn: boolean;
+  /** The latest full release: what every copy runs. */
+  latest: boolean;
+  schema: number | null;
+  previewUrl: string;
+  previewSha256: string;
+}
+
+export interface VersionStatus {
+  found: boolean;
+  withdrawn: boolean;
+  prerelease: boolean;
+  schema: number | null;
+}
+
+/** Whether this copy is NEXUS Preview, and the data format it uses. */
+export interface Flavor {
+  preview: boolean;
+  schema: number;
+}
+
+let flavorCache: Flavor | null = null;
+export async function appFlavor(): Promise<Flavor> {
+  if (flavorCache) return flavorCache;
+  flavorCache = native ? await invokeSafe<Flavor>("app_flavor") : { preview: new URLSearchParams(location.search).has("preview"), schema: 6 };
+  return flavorCache;
+}
+
+export const releaseKeyStatus = () => (native ? invokeSafe<boolean>("release_key_status") : Promise.resolve(false));
+export const releaseKeySet = (key: string) => invokeSafe<string>("release_key_set", { key });
+export const releaseKeyClear = () => invokeSafe<void>("release_key_clear");
+export const releaseList = () => invokeSafe<ReleaseRow[]>("release_list");
+export const releasePublish = (tag: string) => invokeSafe<void>("release_publish", { tag });
+export const releaseRollBack = (to: string) => invokeSafe<string>("release_roll_back", { to });
+export const releaseWithdraw = (tag: string) => invokeSafe<void>("release_withdraw", { tag });
+export const releaseReport = (tag: string, title: string, body: string) => invokeSafe<string>("release_report", { tag, title, body });
+export const releaseStatus = (tag: string) => invokeSafe<VersionStatus>("release_status", { tag });
+/** Copy the data to NEXUS Preview, install the test build's preview and open it. */
+export const previewOpen = (url: string, sha256: string) => invokeSafe<void>("preview_open", { url, sha256 });
+
 /** Open the Typing Lab window (in a browser: the Lab page in a new tab). */
 export async function openTypingLab(): Promise<void> {
   if (!native) {

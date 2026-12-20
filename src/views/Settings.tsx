@@ -9,7 +9,7 @@ import { useNexus, nexus } from "@/store";
 import { DEFAULT_SETTINGS } from "@/store/store";
 import { KENYA_ZONE, TEXAS_CENTRAL, TEXAS_MOUNTAIN, isValidZone, localZone } from "@/lib/time";
 import {
-  aiClearKey, aiHasKey, aiSetKey, applyShortcuts, dataInfo, ensureNotificationPermission, getAutostart, invokeSafe, native, setClickThrough,
+  aiClearKey, aiHasKey, aiSetKey, appFlavor, applyShortcuts, dataInfo, ensureNotificationPermission, getAutostart, invokeSafe, native, setClickThrough,
   pickOpenPath, pickSavePath, playChime, relaunch, setAutostart, setOverlayVisible, testNotification, type DataInfo,
 } from "@/lib/platform";
 import { voiceSupported, webSpeechAvailable } from "@/lib/voice/engine";
@@ -75,6 +75,9 @@ export default function SettingsView() {
   const tqSuggest = useTypeQuest((x) => x.state?.settings.suggest ?? null);
   const setTqSuggest = useTypeQuest((x) => x.setSuggest);
   const [autostart, setAuto] = useState(false);
+  // NEXUS Preview is for trying a test build: it never starts with Windows.
+  const [preview, setPreview] = useState(false);
+  useEffect(() => void appFlavor().then((f) => setPreview(f.preview)).catch(() => {}), []);
   const [hasKey, setHasKey] = useState(false);
   const [key, setKey] = useState("");
   const [info, setInfo] = useState<DataInfo | null>(null);
@@ -474,7 +477,7 @@ export default function SettingsView() {
       </Section>
 
       <Section id="startup" title="Startup & tray" icon={<Power size={16} />}>
-        <Toggle checked={autostart} disabled={!native} onChange={async (v) => { try { await setAutostart(v); setAuto(v); } catch (e) { s.toast({ kind: "error", title: "Couldn't change startup setting", body: String(e) }); } }} label="Launch NEXUS when Windows starts" description="Starts quietly in the tray so reminders and the overlay are always available." />
+        <Toggle checked={autostart && !preview} disabled={!native || preview} onChange={async (v) => { try { await setAutostart(v); setAuto(v); } catch (e) { s.toast({ kind: "error", title: "Couldn't change startup setting", body: String(e) }); } }} label="Launch NEXUS when Windows starts" description={preview ? "Off in NEXUS Preview: it is only for trying a test build." : "Starts quietly in the tray so reminders and the overlay are always available."} />
         <Toggle checked={settings.startMinimized} onChange={(v) => set("startMinimized", v)} label="Start minimized to tray (when launched at startup)" />
         <Toggle checked={settings.closeToTray} onChange={(v) => set("closeToTray", v)} label="Closing the window keeps NEXUS running in the tray" description="Recommended — reminders need NEXUS running. Quit from the tray menu." />
       </Section>

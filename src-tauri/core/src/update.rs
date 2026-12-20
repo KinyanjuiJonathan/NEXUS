@@ -28,6 +28,62 @@ pub fn installer_name(tag: &str) -> Option<String> {
     is_version_tag(tag).then(|| format!("NEXUS_{}_x64-setup.exe", &tag[1..]))
 }
 
+/// The installer of NEXUS Preview, the side-by-side copy built for test builds (own name, own data folder).
+pub fn preview_installer_name(tag: &str) -> Option<String> {
+    is_version_tag(tag).then(|| format!("NEXUS-Preview_{}_x64-setup.exe", &tag[1..]))
+}
+
+// ---------------------------------------------------------------- release control
+
+/// A withdrawn release keeps its page, with this at the end of its name. Copies of NEXUS that have it
+/// installed go back to the latest full release.
+pub const WITHDRAWN: &str = " (withdrawn)";
+
+pub fn is_withdrawn(name: &str) -> bool {
+    name.trim_end().ends_with(WITHDRAWN.trim_start())
+}
+
+pub fn withdrawn_name(name: &str) -> String {
+    if is_withdrawn(name) { name.trim_end().to_string() } else { format!("{}{WITHDRAWN}", name.trim_end()) }
+}
+
+/// The name a release had before it was withdrawn (for publishing it again).
+pub fn restored_name(name: &str) -> String {
+    let t = name.trim_end();
+    t.strip_suffix(WITHDRAWN.trim_start()).map(str::trim_end).unwrap_or(t).to_string()
+}
+
+/// The marker each release's notes carry from 1.1.51 on: the data format (schema version) of its database.
+pub fn schema_marker(version: i64) -> String {
+    format!("<!-- nexus-schema: {version} -->")
+}
+
+/// The data format a release uses: its marker, or for releases published before markers, what is known
+/// (v1.1.30 to v1.1.50 all use format 6). None when it cannot be told.
+pub fn schema_of(tag: &str, notes: &str) -> Option<i64> {
+    if let Some(i) = notes.find("<!-- nexus-schema:") {
+        let rest = &notes[i + "<!-- nexus-schema:".len()..];
+        let end = rest.find("-->")?;
+        return rest[..end].trim().parse().ok();
+    }
+    let v = version_key(tag)?;
+    ([1, 1, 30, 0]..=[1, 1, 50, 0]).contains(&v).then_some(6)
+}
+
+/// Whether copies on data format `current` can go back to a release on format `target`. An older NEXUS
+/// refuses a database a newer one has changed, so a roll-back across a change in format would stop
+/// every copy at the recovery screen: those are refused, and so are formats that cannot be told.
+pub fn can_roll_back(current: Option<i64>, target: Option<i64>) -> Result<(), String> {
+    match (current, target) {
+        (Some(c), Some(t)) if c == t => Ok(()),
+        (Some(c), Some(t)) if t < c => Err(format!(
+            "That version uses an older data format ({t}) than the current one ({c}), so it could not open the data saved since. Publish a fixed version instead."
+        )),
+        (Some(c), Some(t)) => Err(format!("That version uses a newer data format ({t}) than the current one ({c}).")),
+        _ => Err("The data format of one of these versions is not known, so going back could leave copies unable to open their data.".into()),
+    }
+}
+
 /// The SHA-256 in a published checksum file ("<64 hex digits>  <file name>"), in lower case.
 pub fn parse_sha256(text: &str) -> Option<String> {
     let first = text.trim_start_matches('\u{feff}').split_whitespace().next()?;
@@ -76,6 +132,38 @@ pub fn newest_release(releases: &[(&str, bool)]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn withdrawn_releases_are_named_and_restored() {
+        assert!(!is_withdrawn("NEXUS v1.1.51"));
+        assert_eq!(withdrawn_name("NEXUS v1.1.51"), "NEXUS v1.1.51 (withdrawn)");
+        assert!(is_withdrawn("NEXUS v1.1.51 (withdrawn)"));
+        assert_eq!(withdrawn_name("NEXUS v1.1.51 (withdrawn)"), "NEXUS v1.1.51 (withdrawn)");
+        assert_eq!(restored_name("NEXUS v1.1.51 (withdrawn)"), "NEXUS v1.1.51");
+        assert_eq!(restored_name("NEXUS v1.1.51"), "NEXUS v1.1.51");
+        assert_eq!(preview_installer_name("v1.1.51").as_deref(), Some("NEXUS-Preview_1.1.51_x64-setup.exe"));
+        assert_eq!(preview_installer_name("latest"), None);
+    }
+
+    #[test]
+    fn data_formats_come_from_the_marker_or_what_is_known() {
+        let notes = format!("What changed…\n\n{}", schema_marker(7));
+        assert_eq!(schema_of("v1.2.0", &notes), Some(7));
+        assert_eq!(schema_of("v1.1.47", "no marker"), Some(6));
+        assert_eq!(schema_of("v1.1.30", ""), Some(6));
+        assert_eq!(schema_of("v1.1.29", ""), None);
+        assert_eq!(schema_of("v1.1.51", ""), None);
+        assert_eq!(schema_of("v1.1.51", "<!-- nexus-schema: x -->"), None);
+    }
+
+    #[test]
+    fn roll_backs_only_within_one_data_format() {
+        assert!(can_roll_back(Some(6), Some(6)).is_ok());
+        assert!(can_roll_back(Some(7), Some(6)).unwrap_err().contains("older data format"));
+        assert!(can_roll_back(Some(6), Some(7)).is_err());
+        assert!(can_roll_back(None, Some(6)).is_err());
+        assert!(can_roll_back(Some(6), None).is_err());
+    }
 
     #[test]
     fn the_newest_version_is_picked_from_a_list_of_releases() {

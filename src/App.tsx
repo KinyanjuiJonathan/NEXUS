@@ -7,6 +7,7 @@ import { useNexus, nexus, getBackend, getStore } from "@/store";
 import { followTypeQuest, offerPractice, useTypeQuest } from "@/typequest/nexus";
 import { useUI, type View } from "@/store/ui";
 import { Sidebar, TitleBar, NAV } from "@/components/Shell";
+import { PreviewBar } from "@/components/ReleaseTesting";
 import { Toasts } from "@/components/Toasts";
 import { ConfirmHost } from "@/components/Confirm";
 import { TaskEditor } from "@/components/TaskEditor";
@@ -351,6 +352,7 @@ export default function App() {
         <AmbientLayer state={ambient} />
         <div className="pointer-events-none fixed inset-0 grid-bg opacity-60" />
         <TitleBar />
+        <PreviewBar />
         {error ? (
           // Saved data could not be loaded: never an empty dashboard, always the way back to the data.
           <RecoveryScreen error={error} />

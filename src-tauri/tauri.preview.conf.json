@@ -1,0 +1,15 @@
+{
+  "productName": "NEXUS Preview",
+  "mainBinaryName": "nexus-preview",
+  "identifier": "com.nexus.productivity.preview",
+  "bundle": {
+    "targets": [
+      "nsis"
+    ],
+    "windows": {
+      "nsis": {
+        "installerHooks": null
+      }
+    }
+  }
+}

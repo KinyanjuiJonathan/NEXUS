@@ -276,7 +276,9 @@ const SETTINGS_PAGES: [&str; 3] = ["ms-settings:sound", "ms-settings:privacy-mic
 /// Open a link in the default browser (or mail program). Only GitHub pages of this project, mailto links and a few Windows settings pages are allowed.
 #[tauri::command]
 pub fn open_external(url: String) -> CmdResult<()> {
-    let allowed = url.starts_with("https://github.com/KinyanjuiJonathan/") || url.starts_with("mailto:") || SETTINGS_PAGES.contains(&url.as_str());
+    // GitHub's page for a new key, for connecting release control (Settings → About).
+    let key_page = url == "https://github.com/settings/personal-access-tokens/new";
+    let allowed = url.starts_with("https://github.com/KinyanjuiJonathan/") || key_page || url.starts_with("mailto:") || SETTINGS_PAGES.contains(&url.as_str());
     if !allowed || url.contains('"') || url.chars().any(|c| c.is_control()) {
         return Err("That link cannot be opened from here.".into());
     }

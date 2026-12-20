@@ -2,6 +2,19 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.51 (20 December 2026)
+
+**Release control: preview, approve, roll back**
+- **Release control** (Settings → About), on the PC that publishes NEXUS. It needs a GitHub key that can only release NEXUS: **I publish NEXUS updates** walks through making one on GitHub (Contents and Issues set to Read and write, for the NEXUS repository only). The key is kept in Windows Credential Manager on that PC alone, so no other copy of NEXUS can publish. It shows:
+  - **Waiting for your approval**: each test build, what changed in it, and **Preview this update**, **Approve and publish** and **Withdraw**;
+  - **Everyone runs**: the version every copy is on;
+  - **Roll back to an earlier version**: one button per earlier release.
+- **NEXUS Preview.** **Preview this update** copies your data, downloads the test build's preview installer, checks it against its checksum and installs it as **NEXUS Preview**: a separate app next to NEXUS, with its own name, Start-menu entry and data folder. It runs for real (typing, calendar, overlay, everything), starting from your data; nothing done in it changes your real data. Your normal NEXUS keeps running. NEXUS Preview never updates itself and never starts with Windows.
+- **Test this update.** NEXUS Preview shows a strip at the top with **Test this update**: the checks written for that version, each with **Try it** (opens the place to try it), **✓ Works** and **✗ Problem** (with a note). When every check works, **Approve and publish** makes it the full release. **Report problem** sends the notes to GitHub as an issue, and the test build stays unpublished.
+- **Updates install by themselves.** With **Install updates automatically** on (Settings → About), each copy of NEXUS checks at start-up and once a day and, when a new full release is out, installs it 30 seconds after telling you (**Later** waits until the next check; never in the middle of Auto Typer typing). Test builds are never installed by themselves.
+- **Roll back.** Rolling back withdraws the version everyone runs (its page stays, marked withdrawn) and makes the earlier one the latest again. Every copy on the withdrawn version goes back by itself, keeping its data. A roll-back is refused when the earlier version uses a different data format and so couldn't open today's data; each release now records its data format in its notes for this.
+- The build workflow builds the NEXUS Preview installer for test builds, and puts each version's part of this changelog in its release notes.
+
 ## v1.1.50 (20 December 2026)
 
 **Opening the Typing Lab no longer freezes NEXUS**

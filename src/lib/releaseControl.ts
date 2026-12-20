@@ -1,0 +1,108 @@
+/**
+ * Release control in the UI: what a copy of NEXUS does about a published version, the data
+ * format each release uses, and the checklist each test build is tried against in NEXUS Preview.
+ * Pure, so the rules are tested without GitHub.
+ */
+import { isNewer } from "./updates";
+
+// ---------------------------------------------------------------- data formats
+
+/** The data format (database schema version) a release uses: its marker, or what is known for older releases. Mirrors the Rust rule. */
+export function schemaOf(tag: string, notes: string): number | null {
+  const m = notes.match(/<!-- nexus-schema:\s*(\d+)\s*-->/);
+  if (m) return Number(m[1]);
+  const v = tag.replace(/^v/i, "").split(".").map(Number);
+  if (v.length !== 3 || v.some((n) => !Number.isInteger(n))) return null;
+  const key = v[0] * 1e6 + v[1] * 1e3 + v[2];
+  return key >= 1_001_030 && key <= 1_001_050 ? 6 : null;
+}
+
+// ---------------------------------------------------------------- what this copy does
+
+export interface LatestInfo {
+  version: string;
+  notes: string;
+}
+
+export interface OwnStatus {
+  found: boolean;
+  withdrawn: boolean;
+  prerelease: boolean;
+}
+
+export type UpdateDecision =
+  | { kind: "none" }
+  /** A newer full release: install it. */
+  | { kind: "update"; to: string }
+  /** This version was withdrawn: go back to the latest full release. */
+  | { kind: "rollback"; to: string }
+  /** This version was withdrawn, but the latest release cannot open this copy's data. */
+  | { kind: "blocked"; to: string; reason: string };
+
+/**
+ * What a copy of NEXUS does about the latest full release. `status` is GitHub's word on this
+ * copy's own version (asked only when it is ahead of the latest release). NEXUS Preview never
+ * updates itself: test builds reach it from the normal NEXUS.
+ */
+export function decideUpdate(o: { current: string; latest: LatestInfo | null; status: OwnStatus | null; preview: boolean; schema: number }): UpdateDecision {
+  if (o.preview || !o.latest) return { kind: "none" };
+  const to = o.latest.version;
+  if (isNewer(to, o.current)) return { kind: "update", to };
+  if (!isNewer(o.current, to) || !o.status?.withdrawn) return { kind: "none" };
+  const target = schemaOf(to, o.latest.notes);
+  if (target === null) return { kind: "blocked", to, reason: `The data format of ${to} is not known, so going back could leave NEXUS unable to open your data.` };
+  if (target < o.schema) return { kind: "blocked", to, reason: `${to} uses an older data format than this version, so it could not open the data saved since.` };
+  return { kind: "rollback", to };
+}
+
+// ---------------------------------------------------------------- the checklist for a test build
+
+export type CheckAction = "lab" | "overlay-typer" | "typer" | "calendar" | "tasks" | "settings" | "dashboard";
+
+export interface ReleaseCheck {
+  id: string;
+  /** What to try, in a few words. */
+  title: string;
+  /** How to try it and what should happen. */
+  how: string;
+  /** Opens the place to try it. */
+  open?: CheckAction;
+}
+
+/**
+ * What each version asks to be checked before it is published, written with the change itself.
+ * NEXUS Preview shows the list for its own version.
+ */
+export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.51": [
+    { id: "preview-data", title: "Your data is here", how: "Your tasks, calendar and settings should look as they do in your normal NEXUS. Changes you make here stay in the preview.", open: "dashboard" },
+    { id: "lab", title: "The Typing Lab runs", how: "Open the Typing Lab and press Run all. NEXUS should keep working while it types, the window should close normally, and every result should pass.", open: "lab" },
+    { id: "overlay", title: "The overlay's Auto Typer", how: "Open the overlay, press the keyboard button, paste a few lines and type them into Notepad.", open: "overlay-typer" },
+    { id: "calendar", title: "Calendar and tasks as usual", how: "Add a task with a deadline and check it lands on the calendar where you expect.", open: "calendar" },
+  ],
+};
+
+export const checksFor = (version: string): ReleaseCheck[] => RELEASE_CHECKS[version.replace(/^v/i, "")] ?? [];
+
+export type Mark = "works" | "problem";
+
+export interface CheckMark {
+  mark: Mark;
+  note?: string;
+}
+
+/** Ready to publish: every check marked as working. A version with no checks needs none. */
+export function readyToPublish(checks: ReleaseCheck[], marks: Record<string, CheckMark | undefined>): boolean {
+  return checks.every((c) => marks[c.id]?.mark === "works");
+}
+
+/** The report sent to GitHub for the checks marked as a problem. */
+export function problemReport(checks: ReleaseCheck[], marks: Record<string, CheckMark | undefined>, extra = ""): { title: string; body: string } | null {
+  const bad = checks.filter((c) => marks[c.id]?.mark === "problem");
+  if (!bad.length && !extra.trim()) return null;
+  const title = bad.length ? `Problem with ${bad.map((c) => c.title.toLowerCase()).join(", ")}` : "Problem found while testing";
+  const lines = bad.map((c) => `- **${c.title}**${marks[c.id]?.note?.trim() ? `: ${marks[c.id]!.note!.trim()}` : ""}`);
+  const passed = checks.filter((c) => marks[c.id]?.mark === "works").map((c) => c.title);
+  const body = [lines.join("\n"), extra.trim(), passed.length ? `Working: ${passed.join(", ")}.` : ""].filter(Boolean).join("\n\n");
+  return { title, body };
+}
