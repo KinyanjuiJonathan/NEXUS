@@ -43,6 +43,15 @@ export interface HumanizerOptions {
    * Teams or Slack send the message on a plain Enter and start a new line on Shift+Enter.
    */
   shiftEnter?: boolean;
+  /**
+   * Code editor mode. Editors such as VS Code, LeetCode, CodePen or Colab indent each new line
+   * and close brackets, quotes and tags by themselves, and typing on top of that doubles them.
+   * With this on, each line ends by clearing what the editor put after the caret (Shift+End,
+   * type over it, take it back) and each new line starts by clearing the indentation the editor
+   * added (Shift+Home, the same way, twice for editors whose Home stops at the indentation), so
+   * the text's own indentation is typed and the result is the same with or without those features.
+   */
+  codeSafe?: boolean;
   /** Uniform random source in [0, 1); defaults to Math.random. */
   random?: () => number;
 }
@@ -250,6 +259,7 @@ export class Humanizer {
   private readonly revise: boolean;
   private readonly usShift: boolean;
   private readonly shiftEnter: boolean;
+  private readonly codeSafe: boolean;
   private readonly overlap: boolean;
   private readonly digraph: boolean;
   private readonly sigma: number;
@@ -281,6 +291,7 @@ export class Humanizer {
     this.revise = opts.revise ?? true;
     this.usShift = opts.usShift ?? true;
     this.shiftEnter = opts.shiftEnter ?? false;
+    this.codeSafe = opts.codeSafe ?? false;
     [this.overlap, this.digraph, this.sigma] = TECHNIQUES[opts.technique ?? "touch"];
     this.burstLeft = this.burstLen();
   }
@@ -445,6 +456,36 @@ export class Humanizer {
       this.bufStyles.splice(this.cur, 1);
     }
     this.caretStyle();
+  }
+
+  // ---- code editors: undo what the editor added by itself
+
+  /**
+   * Type a space over the selection (or at the caret, if nothing is selected) and take it back.
+   * Removes exactly the selection and nothing else, in every editor, with no Delete key that
+   * could join the next line.
+   */
+  private overwrite() {
+    this.press(" ", "space", this.navGap(true), false, false);
+    this.press("<backspace>", "special", this.navGap(true), false, false);
+    this.prev = null;
+  }
+
+  /** Remove what the editor put after the caret on this line: auto-closed brackets, quotes and tags. */
+  private clearToLineEnd() {
+    this.press("<end>", "special", this.navGap(), true, false);
+    this.overwrite();
+  }
+
+  /**
+   * Remove the indentation the editor gave the new line. Twice, because in some editors Home
+   * first stops where the indentation ends; on a line already empty the second pass does nothing.
+   */
+  private clearIndent() {
+    for (let i = 0; i < 2; i++) {
+      this.press("<home>", "special", this.navGap(i > 0), true, false);
+      this.overwrite();
+    }
   }
 
   /** Move the cursor n characters (negative = left). */
@@ -626,7 +667,9 @@ export class Humanizer {
       if (isSpace(tok[0])) {
         if (word === "\n") {
           this.review();
+          if (this.codeSafe) this.clearToLineEnd();
           this.ch("\n", S[a]);
+          if (this.codeSafe) this.clearIndent();
           this.pause(rng.uniform(1.0, 4.5) * this.ps);
           sentenceStart = true;
         } else if (!(skipSpace && word === " ")) {
@@ -696,6 +739,7 @@ export class Humanizer {
     });
 
     this.review();
+    if (this.codeSafe) this.clearToLineEnd();
     if (this.style) this.restyle(0); // leave bold/italic off
     if (this.shiftDown) {
       this.emit(this.shiftPress + Math.max(0.012, this.shiftHold * rng.uniform(0.6, 1.5)), false, "<shift>");
@@ -728,6 +772,12 @@ export interface TyperOptions {
    * "Press Enter after each repeat" is always a plain Enter, as it is meant to send.
    */
   newline: "enter" | "shift";
+  /**
+   * Code editor mode (see `HumanizerOptions.codeSafe`): "auto" turns it on when the text looks
+   * like code, "on" always, "off" never. Start in an empty editor or at the end of a line: it
+   * clears what is after the caret when each line ends.
+   */
+  code: "auto" | "on" | "off";
 }
 
 export const DEFAULT_TYPER: TyperOptions = {
@@ -743,7 +793,28 @@ export const DEFAULT_TYPER: TyperOptions = {
   enterAfter: false,
   lock: false,
   newline: "enter",
+  code: "auto",
 };
+
+/**
+ * Whether a text looks like code, for code editor mode on "auto": more than one line, and an
+ * indented line, a line ending in an opening bracket, a colon or a semicolon, a line starting
+ * with a closing bracket, or a closing tag, twice or more. Prose, letters, addresses and forms
+ * end their lines in words, commas or full stops.
+ */
+export function looksLikeCode(text: string): boolean {
+  const lines = text.split(/\r?\n/);
+  if (lines.length < 2) return false;
+  let hits = 0;
+  for (const raw of lines) {
+    const line = raw.replace(/\s+$/, "");
+    if (!line) continue;
+    if (/^(\t| {2,})\S/.test(line)) hits += 1;
+    if (/[{[(:;]$/.test(line) || /<\/[A-Za-z]/.test(line) || /^[}\])]/.test(line)) hits += 1;
+    if (hits >= 2) return true;
+  }
+  return false;
+}
 
 export const MAX_REPEAT = 50;
 
@@ -765,6 +836,8 @@ export interface TyperPlan {
   duration: number;
   /** Characters in the finished text (all repeats). */
   chars: number;
+  /** Whether code editor mode is on for this text. */
+  codeSafe: boolean;
 }
 
 /** Plan every repeat (each with a fresh rhythm) as one timeline. */
@@ -772,6 +845,7 @@ export function buildPlan(source: string, o: TyperOptions, random?: () => number
   const { text, styles } = prepareText(source, o.format);
   const repeat = Math.round(clamp(o.repeat, 1, MAX_REPEAT, 1));
   const rnd = random ?? Math.random;
+  const codeSafe = o.code === "on" || (o.code !== "off" && looksLikeCode(text));
   const events: TyperPlan["events"] = [];
   let offset = 0;
   for (let n = 0; n < repeat && text.length; n++) {
@@ -783,6 +857,7 @@ export function buildPlan(source: string, o: TyperOptions, random?: () => number
       revise: o.revise,
       usShift: o.usShift,
       shiftEnter: o.newline === "shift",
+      codeSafe,
       random,
     });
     const plan = h.run(text, styles);
@@ -796,7 +871,7 @@ export function buildPlan(source: string, o: TyperOptions, random?: () => number
     }
     if (n + 1 < repeat) offset += 0.6 + rnd() * 1.9; // a breath between repeats
   }
-  return { events, duration: offset, chars: Array.from(text).length * repeat };
+  return { events, duration: offset, chars: Array.from(text).length * repeat, codeSafe };
 }
 
 // ------------------------------------------------------------------ pasted rich text → markers

@@ -70,12 +70,12 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
   }, [visible, shortcut]);
 
   // How long the text takes at these settings: a guide only, as every run differs.
-  const [estimate, setEstimate] = useState<{ seconds: number; chars: number } | null>(null);
+  const [estimate, setEstimate] = useState<{ seconds: number; chars: number; code: boolean } | null>(null);
   useEffect(() => {
     if (!text.trim() || text.length > 30_000) return setEstimate(null);
     const t = setTimeout(() => {
       const plan = buildPlan(text, options);
-      setEstimate({ seconds: plan.duration, chars: plan.chars });
+      setEstimate({ seconds: plan.duration, chars: plan.chars, code: plan.codeSafe });
     }, 300);
     return () => clearTimeout(t);
   }, [text, options]);
@@ -149,7 +149,7 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
     default:
       headline = text.trim() ? "Ready to type" : "Add some text";
       detail = text.trim()
-        ? `${estimate ? `${estimate.chars.toLocaleString()} characters · about ${shortClock(estimate.seconds)}. ` : ""}${shortcut ? `${accel(shortcut)} starts from any app.` : ""}`
+        ? `${estimate ? `${estimate.chars.toLocaleString()} characters · about ${shortClock(estimate.seconds)}${estimate.code ? " · code mode" : ""}. ` : ""}${shortcut ? `${accel(shortcut)} starts from any app.` : ""}`
         : native
           ? "Type, paste, or use the clipboard below."
           : "Typing runs in the NEXUS desktop app for Windows.";
@@ -277,6 +277,17 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
             value={options.format}
             disabled={busy}
             onPick={(v) => set("format", v)}
+          />
+          <Chips
+            label="Code"
+            presets={[
+              { label: "Auto", value: "auto", title: "Code editor mode when the text looks like code: undoes the auto-indent and auto-closed brackets of sites like VS Code, LeetCode or CodePen, so the code comes out as written" },
+              { label: "On", value: "on", title: "Always undo the editor's auto-indent and auto-closed brackets. Start in an empty editor or at the end of a line." },
+              { label: "Off", value: "off", title: "Type every key as it is, for editors that indent nothing by themselves" },
+            ] as Preset<TyperOptions["code"]>[]}
+            value={options.code}
+            disabled={busy}
+            onPick={(v) => set("code", v)}
           />
           <div className="flex items-center gap-1 flex-wrap">
             <span className="w-[62px] shrink-0 text-[9px] uppercase tracking-wider text-muted">Options</span>

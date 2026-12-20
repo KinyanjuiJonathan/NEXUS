@@ -2,6 +2,18 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.48 (20 December 2026)
+
+**Code editor mode: indentation that stays right**
+- Code editors on the web (VS Code, LeetCode, CodePen, Colab, Replit and others) indent each new line and close brackets, quotes and tags by themselves. The Auto Typer then typed the code's own indentation and closers on top, so lines drifted right and brackets doubled.
+- **Code editor mode** undoes the editor's additions as it types, without needing to know whether the site makes them:
+  - before each Enter (and at the end) it selects to the end of the line and types over it, removing auto-closed brackets, quotes and tags;
+  - after each Enter it selects to the start of the line and types over it, twice (some editors' Home stops at the indentation first), removing the editor's indentation; then it types the code's own spaces or tabs.
+  Where the site adds nothing, these steps remove nothing. Tested on a plain text box and two kinds of code editor, with typos and with chat lines on: the code comes out character for character.
+- **Auto** (the default) turns it on when the text looks like code: more than one line, with indented lines, lines ending in `{ [ ( : ;`, lines starting with a closing bracket, or closing tags. Letters, forms and addresses are typed as before. **On** and **Off** are under **Behaviour → Code editors** on the Auto Typer screen and in the **Code** row of the overlay's Auto Typer; the status line says "code editor mode" when it is on.
+- Start in an empty editor or at the end of a line: at each line end it clears what is after the cursor.
+- Dictation is never in code editor mode.
+
 ## v1.1.47 (19 December 2026)
 
 **Chat lines: new lines that don't send**

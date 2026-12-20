@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.48",
+    date: "2026-12-20",
+    title: "Code editor mode: indentation that stays right",
+    changes: [
+      "Sites like VS Code, LeetCode, CodePen, Colab and Replit indent new lines and close brackets, quotes and tags by themselves, which doubled the indentation and the closing brackets when the Auto Typer typed code.",
+      "Code editor mode undoes that as it types: before each Enter it clears what the editor put after the cursor, and after each Enter it clears the indentation the editor added, then types the code's own. The code comes out exactly as written, whether the site auto-indents or not.",
+      "Auto (the default) turns it on when the text looks like code, and leaves letters, forms and addresses as before. On and Off are under Behaviour → Code editors, and in the overlay's Auto Typer (Code).",
+      "Start in an empty editor or at the end of a line: at each line end it clears what is after the cursor.",
+    ],
+  },
+  {
     version: "1.1.47",
     date: "2026-12-19",
     title: "Chat lines: new lines that don't send",

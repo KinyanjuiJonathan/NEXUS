@@ -9,7 +9,8 @@ use serde::Deserialize;
 
 /// One planned key transition. `key` is a single character or a name such as
 /// `<shift>`, `<mod>` (Ctrl), `<backspace>`, `<delete>`, `<left>`, `<right>`,
-/// `<enter>`, `<tab>`.
+/// `<home>`, `<end>` (with Shift held: select to the line's start or end, for code
+/// editor mode), `<enter>`, `<tab>`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct PlanEvent {
     /// Seconds from the start of typing.

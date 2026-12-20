@@ -318,6 +318,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.ambient = normalizeAmbient(raw.ambient);
   if (s.overlayFace !== "tasks" && s.overlayFace !== "typer") s.overlayFace = "tasks";
   if (s.typer.newline !== "enter" && s.typer.newline !== "shift") s.typer = { ...s.typer, newline: "enter" };
+  if (s.typer.code !== "auto" && s.typer.code !== "on" && s.typer.code !== "off") s.typer = { ...s.typer, code: "auto" };
   return s;
 }
 

@@ -317,7 +317,7 @@ describe("overlay positioning & settings", () => {
   });
 
   it("gives the Auto Typer face a size of its own, unaffected by the stats and the graph", () => {
-    expect(sizeForMode("typer", {}, true, true)).toEqual({ w: 380, h: 500 });
+    expect(sizeForMode("typer", {}, true, true)).toEqual({ w: 380, h: 530 });
     expect(sizeForMode("typer", { typer: { w: 420, h: 560 }, standard: { w: 300, h: 300 } }, true)).toEqual({ w: 420, h: 560 });
     expect(sizeForMode("standard", { typer: { w: 420, h: 560 } })).toEqual({ w: 360, h: 270 });
   });

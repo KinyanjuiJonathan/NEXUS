@@ -13,7 +13,7 @@ export const MODE_SIZES: Record<OverlaySizeKey, { w: number; h: number }> = {
   standard: { w: 360, h: 270 },
   expanded: { w: 400, h: 620 },
   /** The Auto Typer face: text box, start ring and quick settings. */
-  typer: { w: 380, h: 500 },
+  typer: { w: 380, h: 530 },
 };
 
 export const MIN_SIZE = { w: 220, h: 56 };

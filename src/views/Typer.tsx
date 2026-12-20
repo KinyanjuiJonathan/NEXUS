@@ -145,14 +145,14 @@ export default function TyperView() {
   }, [idleReturn, idleReturnMin, mode, alone]);
 
   // A rough length for the run; every run differs, so this is planned once per change and only as a guide.
-  const [estimate, setEstimate] = useState<{ seconds: number; chars: number } | null>(null);
+  const [estimate, setEstimate] = useState<{ seconds: number; chars: number; code: boolean } | null>(null);
   // Where the text comes from: written here, spoken, or read off a part of the screen.
   const [source, setSource] = useState<"text" | "voice">("text");
   useEffect(() => {
     if (!text.trim() || text.length > 30_000) return setEstimate(null);
     const t = setTimeout(() => {
       const plan = buildPlan(text, options);
-      setEstimate({ seconds: plan.duration, chars: plan.chars });
+      setEstimate({ seconds: plan.duration, chars: plan.chars, code: plan.codeSafe });
     }, 350);
     return () => clearTimeout(t);
   }, [text, options]);
@@ -252,7 +252,7 @@ export default function TyperView() {
             icon={source === "text" ? <Keyboard size={16} /> : <Mic size={16} />}
             right={
               <div className="flex items-center gap-3">
-                {source === "text" && estimate && <span className="text-xs text-muted tabular hidden md:inline">{estimate.chars.toLocaleString()} characters · about {clock(estimate.seconds)}</span>}
+                {source === "text" && estimate && <span className="text-xs text-muted tabular hidden md:inline">{estimate.chars.toLocaleString()} characters · about {clock(estimate.seconds)}{estimate.code ? " · code editor mode" : ""}</span>}
                 <Segmented
                   size="sm"
                   value={source}
@@ -335,6 +335,19 @@ export default function TyperView() {
               <Toggle checked={options.lock} disabled={busy} onChange={(v) => set("lock", v)} label="Lock onto the text box" description="Ignores mouse clicks on other apps while typing, so a click can't move the cursor to another box, and pauses if the window changes. Clicks on NEXUS still work, so you can always press Stop." />
               <Toggle checked={options.revise} disabled={busy} onChange={(v) => set("revise", v)} label="Revise with arrow keys" description="Off: corrections use Backspace only (safer in apps with autocomplete)." />
               <Toggle checked={options.usShift} disabled={busy} onChange={(v) => set("usShift", v)} label="US keyboard layout" description="Holds Shift for symbols like a person would. Turn off for other layouts." />
+              <div className="py-3 border-b border-line flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-sm font-medium">Code editors</span>
+                  <Segmented
+                    value={options.code}
+                    onChange={(v) => set("code", v)}
+                    options={[{ value: "auto", label: "Auto" }, { value: "on", label: "On" }, { value: "off", label: "Off" }]}
+                  />
+                </div>
+                <p className="text-xs text-muted leading-relaxed">
+                  Sites like VS Code, LeetCode, CodePen, Colab and Replit indent new lines and close brackets, quotes and tags by themselves. This mode undoes that as it types, so the code comes out exactly as written whether the site does it or not. <b className="font-medium text-fg-2">Auto</b> turns it on when the text looks like code. Start in an empty editor or at the end of a line: it clears what is after the cursor at each line end.
+                </p>
+              </div>
               <Toggle
                 checked={options.newline === "shift"}
                 disabled={busy}

@@ -104,7 +104,7 @@ export const useLive = create<LiveStore>((set, get) => {
           const at = lead.length ? lead[lead.length - 1].t + 0.12 : 0;
           // "Keep up": quick, steady and without deliberate typos, so a backlog never builds while speaking
           const pace = get().keepUp ? { wpm: Math.max(o.wpm, 140), mistakes: 0, pauses: Math.min(o.pauses, 20) } : {};
-          const plan = text ? buildPlan(text, { ...o, ...pace, format: "literal", repeat: 1, enterAfter: false, countdown: 0 }) : null;
+          const plan = text ? buildPlan(text, { ...o, ...pace, format: "literal", repeat: 1, enterAfter: false, countdown: 0, code: "off" }) : null;
           const events = [...lead, ...(plan?.events ?? []).map((e) => ({ t: e.t + at, down: e.down, key: e.key }))];
           if (events.length) {
             await typerStart({ events, countdown: 0, lock: false });

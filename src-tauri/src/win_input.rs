@@ -11,7 +11,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyState, MapVirtualKeyW, SendInput, VkKeyScanW, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYBD_EVENT_FLAGS,
     MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MOUSE_EVENT_FLAGS,
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, VIRTUAL_KEY, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE,
-    VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB,
+    VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_TAB,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetAncestor, GetCursorPos, GetForegroundWindow, SetCursorPos, GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SetWindowsHookExW,
@@ -38,6 +38,8 @@ fn named(key: &str) -> Option<Sent> {
         "<delete>" => Sent::Vk(VK_DELETE, true),
         "<left>" => Sent::Vk(VK_LEFT, true),
         "<right>" => Sent::Vk(VK_RIGHT, true),
+        "<home>" => Sent::Vk(VK_HOME, true),
+        "<end>" => Sent::Vk(VK_END, true),
         _ => return None,
     })
 }
