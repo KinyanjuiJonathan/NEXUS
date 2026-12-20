@@ -260,6 +260,8 @@ export class Humanizer {
   private readonly usShift: boolean;
   private readonly shiftEnter: boolean;
   private readonly codeSafe: boolean;
+  /** True while typing the "</" of a closing tag the roundabout way (see `typeClosingTag`). */
+  private closingTag = false;
   private readonly overlap: boolean;
   private readonly digraph: boolean;
   private readonly sigma: number;
@@ -417,6 +419,7 @@ export class Humanizer {
   // ---- low level: keys that edit the buffer
 
   private ch(c: string, style = 0) {
+    if (this.codeSafe && c === "/" && this.cur > 0 && this.buf[this.cur - 1] === "<" && !this.closingTag) return this.typeClosingTag(style);
     if (style !== this.style) this.restyle(style);
     let key = c;
     let cls: KeyClass;
@@ -469,6 +472,22 @@ export class Humanizer {
     this.press(" ", "space", this.navGap(true), false, false);
     this.press("<backspace>", "special", this.navGap(true), false, false);
     this.prev = null;
+  }
+
+  /**
+   * Type the "/" of "</" so that code editors don't complete the closing tag by themselves:
+   * HTML editors (VS Code, CodeMirror) finish "</" into "</ul>" the moment "/" follows "<",
+   * and the tag name typed next then appears twice. So the "<" is taken back, "/" typed, the
+   * caret moved before it and "<" typed there: the same "</", without "/" ever following "<".
+   */
+  private typeClosingTag(style: number) {
+    this.closingTag = true;
+    this.backspace(1);
+    this.ch("/", style);
+    this.move(-1);
+    this.ch("<", style);
+    this.move(1);
+    this.closingTag = false;
   }
 
   /** Remove what the editor put after the caret on this line: auto-closed brackets, quotes and tags. */

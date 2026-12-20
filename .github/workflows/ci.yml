@@ -11,6 +11,10 @@ on:
         description: "Publish this build as a release (v + the version in package.json) once every test has passed"
         type: boolean
         default: false
+      prerelease:
+        description: "Publish it as a test build (pre-release): only copies with Settings → About → Get test builds on are offered it"
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -73,12 +77,15 @@ jobs:
           # A release is made in two cases, always after the tests above have passed:
           #  - "Run workflow" with "publish" ticked: published as v<version from package.json>, with the installers attached;
           #  - a pushed version tag (v1.2.3): a draft release for that tag.
+          # With "prerelease" ticked too, the published release is a test build: GitHub's "latest" release stays the
+          # previous full release, so only copies with "Get test builds" on are offered it. Promote it to a full
+          # release afterwards with: gh release edit v<version> --prerelease=false --latest
           # Installing a release over an older version keeps the user's data (it lives in %APPDATA%, not in the program folder).
           tagName: ${{ inputs.publish && 'v__VERSION__' || (startsWith(github.ref, 'refs/tags/v') && github.ref_name || '') }}
           releaseName: ${{ inputs.publish && 'NEXUS v__VERSION__' || (startsWith(github.ref, 'refs/tags/v') && format('NEXUS {0}', github.ref_name) || '') }}
           releaseBody: "See CHANGELOG.md for what changed. Install over your current version: your tasks, schedule, history and settings are kept."
           releaseDraft: ${{ !inputs.publish }}
-          prerelease: false
+          prerelease: ${{ inputs.publish && inputs.prerelease || false }}
       - name: Publish the installer's checksum
         # NEXUS checks a downloaded update against its SHA-256. GitHub's API reports one, but that API allows only a
         # few anonymous requests an hour from one internet address, so on a shared connection the update check can be

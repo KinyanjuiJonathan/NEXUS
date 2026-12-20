@@ -2,6 +2,7 @@
 
 mod activity;
 mod ai;
+mod lab;
 mod linkchat;
 mod commands;
 mod overlay;
@@ -286,6 +287,7 @@ pub fn run() {
             relay::relay_copy,
             relay::relay_paste,
             relay::typer_alone_asked,
+            lab::lab_open,
             typequest::typequest_open,
             typequest::typequest_ready,
             typequest::typequest_close,

@@ -182,7 +182,7 @@ export interface TyperStatus {
   message: string | null;
 }
 
-export async function typerStart(job: { events: { t: number; down: boolean; key: string }[]; countdown: number; lock: boolean }) {
+export async function typerStart(job: { events: { t: number; down: boolean; key: string }[]; countdown: number; lock: boolean; /** A Typing Lab run: may type into the Lab window. */ lab?: boolean }) {
   return invokeSafe<void>("typer_start", { job });
 }
 /** Claim (or give back) the global start/stop shortcut. Returns shortcuts that could not be registered. */
@@ -343,6 +343,8 @@ export interface ReleaseInfo {
   installerUrl: string;
   installerSha256: string;
   installerSize: number;
+  /** A test build (pre-release), offered only with "Get test builds" on. */
+  prerelease: boolean;
 }
 
 /** Download the release's installer, verify it, and run it without its wizard. NEXUS closes and comes back updated. */
@@ -351,9 +353,18 @@ export async function installUpdate(rel: ReleaseInfo): Promise<void> {
 }
 
 /** The latest published release, or null when none exists. Throws when the server cannot be reached. */
-export async function latestRelease(): Promise<ReleaseInfo | null> {
+export async function latestRelease(testBuilds = false): Promise<ReleaseInfo | null> {
   if (!native) return null;
-  return invokeSafe<ReleaseInfo | null>("update_check");
+  return invokeSafe<ReleaseInfo | null>("update_check", { testBuilds });
+}
+
+/** Open the Typing Lab window (in a browser: the Lab page in a new tab). */
+export async function openTypingLab(): Promise<void> {
+  if (!native) {
+    window.open(`${location.pathname}?window=lab`, "_blank", "noopener");
+    return;
+  }
+  await invokeSafe<void>("lab_open");
 }
 
 /** Open a project page or a mailto link in the default browser / mail program. */

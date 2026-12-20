@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.49",
+    date: "2026-12-20",
+    title: "The Typing Lab, and test builds",
+    changes: [
+      "Typing Lab: a window with the real VS Code editor (Monaco), CodeMirror and a plain text box. The Auto Typer types a sample into each one and the result is checked against the original, character by character, with each difference named (\"4 extra spaces at the start\", \"extra } at the end\"). Open it from the Auto Typer screen or Settings → About.",
+      "Samples in JavaScript, Python and HTML, an address form and a chat message. Run test types one; Run all types every sample into every editor. Switch code editor mode Off to see what it fixes.",
+      "Get test builds (Settings → About): also offers versions published for testing before everyone gets them. Copies with it off never see them.",
+      "Code editor mode now types the \"</\" of a closing tag so HTML editors don't complete the tag by themselves and type its name twice.",
+    ],
+  },
+  {
     version: "1.1.48",
     date: "2026-12-20",
     title: "Code editor mode: indentation that stays right",

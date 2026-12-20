@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { Download, MessageSquarePlus, RefreshCw } from "lucide-react";
+import { Download, FlaskConical, MessageSquarePlus, RefreshCw } from "lucide-react";
 import { useNexus, nexus } from "@/store";
-import { installUpdate, latestRelease, native, openExternal, type ReleaseInfo } from "@/lib/platform";
+import { installUpdate, latestRelease, native, openExternal, openTypingLab, type ReleaseInfo } from "@/lib/platform";
 import { CHANGELOG, versionLabel } from "@/lib/changelog";
 import { REPO_URL, feedbackBody, feedbackTitle, feedbackUrl, isNewer, type FeedbackKind } from "@/lib/updates";
 import { Button, Select, Toggle, cx } from "./ui";
@@ -12,10 +12,10 @@ const AREAS = ["", "Dashboard", "Tasks & queue", "Calendar", "Scheduling", "Work
 export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | null> {
   const s = nexus();
   try {
-    const rel = await latestRelease();
+    const rel = await latestRelease(s.settings.updateTestBuilds);
     if (rel && isNewer(rel.version, __APP_VERSION__)) {
       const page = () => void openExternal(rel.url || `${REPO_URL}/releases/latest`).catch(() => {});
-      const name = `NEXUS ${rel.version.replace(/^v/i, "")}`;
+      const name = `NEXUS ${rel.version.replace(/^v/i, "")}${rel.prerelease ? " (test build)" : ""}`;
       // One click when the release carries a verifiable installer; otherwise the download page.
       const direct = !!rel.installerUrl && rel.installerSha256.length === 64;
       const install = async () => {
@@ -30,7 +30,7 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
       s.toast({
         kind: "info",
         title: `${name} is available`,
-        body: `You have ${__APP_VERSION__}. ${direct ? "Install now downloads it, checks it and updates NEXUS without the installer's questions." : "Installing the new version over this one keeps your data."} Your tasks, history and settings are kept.`,
+        body: `You have ${__APP_VERSION__}. ${rel.prerelease ? "This is a test build: only you are offered it. Try it in the Typing Lab before it is released to everyone. " : ""}${direct ? "Install now downloads it, checks it and updates NEXUS without the installer's questions." : "Installing the new version over this one keeps your data."} Your tasks, history and settings are kept.`,
         action: direct ? { label: "Install now", run: () => void install() } : { label: "Open download page", run: page },
         keep: true,
         ttl: 0,
@@ -85,7 +85,7 @@ export function useUpdates() {
 
 /** Settings → About: version, update check and the feedback form. */
 export function UpdatesAndFeedback() {
-  const { auto, previous } = useNexus((s) => ({ auto: s.settings.updateAuto, previous: s.settings.previousVersion }));
+  const { auto, testBuilds, previous } = useNexus((s) => ({ auto: s.settings.updateAuto, testBuilds: s.settings.updateTestBuilds, previous: s.settings.previousVersion }));
   const [checking, setChecking] = useState(false);
   const [kind, setKind] = useState<FeedbackKind>("problem");
   const [area, setArea] = useState("");
@@ -119,6 +119,19 @@ export function UpdatesAndFeedback() {
         <Button size="sm" variant="ghost" icon={<Download size={14} />} onClick={() => void openExternal(`${REPO_URL}/releases`).catch(() => {})}>All versions</Button>
       </div>
       <Toggle checked={auto} onChange={(v) => void s.setSetting("updateAuto", v)} label="Check for updates automatically" description="Once a day NEXUS asks whether a newer version has been published and tells you when there is one. “Install now” then updates NEXUS in one click, without the installer’s pages; your tasks, history and settings are kept." />
+      <Toggle
+        checked={testBuilds}
+        onChange={(v) => {
+          void s.setSetting("updateTestBuilds", v);
+          if (v && native) void checkForUpdate(true);
+        }}
+        label="Get test builds"
+        description="Also offers versions published for testing before they are released to everyone (pre-releases). Copies of NEXUS with this off never see them. Install one, try it in the Typing Lab, and it is released to everyone once it passes. Turning this off again doesn't go back a version: the next full release takes over."
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" icon={<FlaskConical size={14} />} onClick={() => void openTypingLab().catch(() => {})}>Open the Typing Lab</Button>
+        <span className="text-xs text-muted">Types sample texts into real code editors on this PC and checks the result.</span>
+      </div>
       <div className="rounded-xl border border-line p-3 flex flex-col gap-3">
         <div className="text-sm font-medium">What changed in each version</div>
         {CHANGELOG.map((r) => (

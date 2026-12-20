@@ -49,9 +49,47 @@ pub fn refusal(status: u16, rate_limited: bool) -> String {
     }
 }
 
+/// The numbers of a version tag, for comparing: "v1.2.3" gives [1, 2, 3, 0].
+pub fn version_key(tag: &str) -> Option<[u64; 4]> {
+    if !is_version_tag(tag) {
+        return None;
+    }
+    let mut key = [0u64; 4];
+    for (slot, part) in key.iter_mut().zip(tag[1..].split('.')) {
+        *slot = part.parse().ok()?;
+    }
+    Some(key)
+}
+
+/// Which of the listed releases is the newest version, leaving out drafts and anything that is
+/// not a version tag. Each entry is (tag, draft). Used for the test-builds channel, where a
+/// pre-release can be newer than the latest full release.
+pub fn newest_release(releases: &[(&str, bool)]) -> Option<usize> {
+    releases
+        .iter()
+        .enumerate()
+        .filter(|(_, (tag, draft))| !draft && is_version_tag(tag))
+        .max_by_key(|(_, (tag, _))| version_key(tag))
+        .map(|(i, _)| i)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_newest_version_is_picked_from_a_list_of_releases() {
+        assert_eq!(version_key("v1.1.49"), Some([1, 1, 49, 0]));
+        assert_eq!(version_key("v1.10.0"), Some([1, 10, 0, 0]));
+        assert_eq!(version_key("nightly"), None);
+        // v1.1.49 is a pre-release, v1.1.50 a draft: the newest that is not a draft wins
+        let list = [("v1.1.47", false), ("v1.1.49", false), ("v1.1.50", true), ("v1.1.9", false), ("nightly", false)];
+        assert_eq!(newest_release(&list), Some(1));
+        // numbers, not letters: 1.10 is newer than 1.9
+        assert_eq!(newest_release(&[("v1.9.0", false), ("v1.10.0", false)]), Some(1));
+        assert_eq!(newest_release(&[("v1.0.0", true)]), None);
+        assert_eq!(newest_release(&[]), None);
+    }
 
     #[test]
     fn only_dotted_numbers_are_version_tags() {

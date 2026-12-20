@@ -24,6 +24,9 @@ pub struct TyperJob {
     countdown: u32,
     /// Ignore mouse clicks while typing and pause if the target window changes.
     lock: bool,
+    /// A Typing Lab run: it may type into the Lab window (and only that NEXUS window).
+    #[serde(default)]
+    lab: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default, PartialEq)]
@@ -108,11 +111,19 @@ pub fn typer_start(app: AppHandle, state: State<TyperState>, job: TyperJob) -> C
     }
     #[cfg(not(windows))]
     {
-        let _ = (&app, &state, job.countdown, job.lock);
+        let _ = (&app, &state, job.countdown, job.lock, job.lab);
         Err("The Auto Typer sends keystrokes through Windows, so it only works in the Windows desktop app.".into())
     }
     #[cfg(windows)]
     {
+        let allow = if job.lab {
+            match crate::lab::window_handle(&app) {
+                Some(hwnd) => Some(hwnd),
+                None => return Err("The Typing Lab is not open.".into()),
+            }
+        } else {
+            None
+        };
         if state.running.swap(true, Ordering::SeqCst) {
             return Err("The Auto Typer is already running.".into());
         }
@@ -123,7 +134,7 @@ pub fn typer_start(app: AppHandle, state: State<TyperState>, job: TyperJob) -> C
         std::thread::Builder::new()
             .name("nexus-typer".into())
             .spawn(move || {
-                win::run(job, stop, &reporter);
+                win::run(job, stop, &reporter, allow);
                 running.store(false, Ordering::SeqCst);
             })
             .map_err(|e| {
@@ -163,6 +174,8 @@ mod win {
         lock: bool,
         /// The window typing is locked to (set once the user is in a window other than NEXUS).
         target: Option<isize>,
+        /// The one NEXUS window this run may type into: the Typing Lab, for its own runs.
+        allow: Option<isize>,
         blocker: Option<ClickBlocker>,
         focus: Option<(Instant, bool)>,
         progress: f32,
@@ -182,8 +195,8 @@ mod win {
 
         fn check_focus(&mut self) -> bool {
             let Some((hwnd, ours)) = foreground() else { return false };
-            // Never type into NEXUS itself.
-            if ours {
+            // Never type into NEXUS itself, except the Typing Lab during a run it started.
+            if ours && self.allow != Some(hwnd) {
                 return false;
             }
             if !self.lock {
@@ -248,7 +261,7 @@ mod win {
         }
     }
 
-    pub fn run(job: TyperJob, stop: Arc<AtomicBool>, reporter: &Reporter) {
+    pub fn run(job: TyperJob, stop: Arc<AtomicBool>, reporter: &Reporter, allow: Option<isize>) {
         let halted = |stop: &AtomicBool| stop.load(Ordering::SeqCst) || escape_pressed();
         let idle = |state: &str, progress: f32, message: Option<&str>| {
             reporter.set(TyperStatus { state: state.into(), seconds_left: None, progress, locked: false, message: message.map(str::to_string) })
@@ -272,6 +285,7 @@ mod win {
             started: Instant::now(),
             lock: job.lock,
             target: None,
+            allow,
             blocker: None,
             focus: None,
             progress: 0.0,

@@ -15,8 +15,13 @@
 //! reach it. When it fails, the same answer is read from the public release
 //! pages: the "latest" address forwards to the newest release, and the
 //! installer's checksum is published next to the installer.
+//!
+//! With "Get test builds" on (Settings → About), the check also reads the list of releases,
+//! which includes pre-releases: test versions published for trying out before everyone gets
+//! them. The newest of the two is offered. Without the setting, pre-releases are never offered,
+//! because GitHub's "latest" release is always a full release.
 
-use nexus_core::update::{installer_name, is_rate_limit, parse_sha256, refusal, tag_from_release_url};
+use nexus_core::update::{installer_name, is_rate_limit, newest_release, parse_sha256, refusal, tag_from_release_url, version_key};
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -32,6 +37,8 @@ const AGENT: &str = "NEXUS-desktop";
 struct Source<'a> {
     /// GitHub's API: the latest release as JSON.
     api: &'a str,
+    /// GitHub's API: the most recent releases, pre-releases included, as JSON.
+    list: &'a str,
     /// Forwards to the page of the newest release.
     latest_page: &'a str,
     /// A release's page is this followed by its tag.
@@ -42,6 +49,7 @@ struct Source<'a> {
 
 const GITHUB: Source = Source {
     api: "https://api.github.com/repos/KinyanjuiJonathan/NEXUS/releases/latest",
+    list: "https://api.github.com/repos/KinyanjuiJonathan/NEXUS/releases?per_page=20",
     latest_page: "https://github.com/KinyanjuiJonathan/NEXUS/releases/latest",
     release_page: "https://github.com/KinyanjuiJonathan/NEXUS/releases/tag/",
     downloads: DOWNLOADS,
@@ -60,6 +68,8 @@ pub struct Release {
     pub installer_url: String,
     pub installer_sha256: String,
     pub installer_size: u64,
+    /// A test build (a pre-release on GitHub), offered only with "Get test builds" on.
+    pub prerelease: bool,
 }
 
 fn client(follow_forwards: bool) -> Result<reqwest::Client, String> {
@@ -91,10 +101,60 @@ fn why(e: &reqwest::Error) -> String {
     }
 }
 
-/// The latest published release, or None when nothing has been published yet.
+/// The latest published release, or None when nothing has been published yet. With `test_builds`,
+/// the newest test build (pre-release) when it is newer than the latest full release.
 #[tauri::command]
-pub async fn update_check() -> CmdResult<Option<Release>> {
-    check(&GITHUB).await
+pub async fn update_check(test_builds: Option<bool>) -> CmdResult<Option<Release>> {
+    with_test_builds(&GITHUB, test_builds.unwrap_or(false)).await
+}
+
+async fn with_test_builds(source: &Source<'_>, test_builds: bool) -> CmdResult<Option<Release>> {
+    let stable = check(source).await;
+    if !test_builds {
+        return stable;
+    }
+    // Test builds are an extra: when the list cannot be read, the full release is still offered.
+    let Ok(Some(test)) = from_list(source.list).await else { return stable };
+    match &stable {
+        Ok(Some(full)) if version_key(&full.version) >= version_key(&test.version) => stable,
+        _ => Ok(Some(test)),
+    }
+}
+
+/// The newest release in GitHub's list of releases, pre-releases included.
+async fn from_list(url: &str) -> Result<Option<Release>, String> {
+    let resp = client(true)?
+        .get(url)
+        .header("user-agent", AGENT)
+        .header("accept", "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(|e| why(&e))?;
+    if !resp.status().is_success() {
+        return Err(format!("{}", resp.status().as_u16()));
+    }
+    let v: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let list = v.as_array().cloned().unwrap_or_default();
+    let tags: Vec<(&str, bool)> = list.iter().map(|r| (r["tag_name"].as_str().unwrap_or_default(), r["draft"].as_bool().unwrap_or(true))).collect();
+    Ok(newest_release(&tags).map(|i| release_from(&list[i])))
+}
+
+/// A release as GitHub's API describes it.
+fn release_from(v: &Value) -> Release {
+    let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
+    let installer = v["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(INSTALLER_SUFFIX))));
+    let asset = |k: &str| installer.and_then(|x| x[k].as_str()).unwrap_or_default().to_string();
+    Release {
+        version: text("tag_name"),
+        name: text("name"),
+        notes: text("body"),
+        url: text("html_url"),
+        published_at: text("published_at"),
+        installer_url: asset("browser_download_url"),
+        installer_sha256: asset("digest").trim_start_matches("sha256:").to_ascii_lowercase(),
+        installer_size: installer.and_then(|x| x["size"].as_u64()).unwrap_or(0),
+        prerelease: v["prerelease"].as_bool().unwrap_or(false),
+    }
 }
 
 async fn check(source: &Source<'_>) -> CmdResult<Option<Release>> {
@@ -130,23 +190,8 @@ async fn from_api(url: &str) -> Result<Option<Release>, String> {
         return Err(refusal(status.as_u16(), limited));
     }
     let v: Value = resp.json().await.map_err(|e| format!("Unexpected answer from the update server: {e}"))?;
-    let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-    let version = text("tag_name");
-    if version.is_empty() {
-        return Ok(None);
-    }
-    let installer = v["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(INSTALLER_SUFFIX))));
-    let asset = |k: &str| installer.and_then(|x| x[k].as_str()).unwrap_or_default().to_string();
-    Ok(Some(Release {
-        version,
-        name: text("name"),
-        notes: text("body"),
-        url: text("html_url"),
-        published_at: text("published_at"),
-        installer_url: asset("browser_download_url"),
-        installer_sha256: asset("digest").trim_start_matches("sha256:").to_ascii_lowercase(),
-        installer_size: installer.and_then(|x| x["size"].as_u64()).unwrap_or(0),
-    }))
+    let release = release_from(&v);
+    Ok((!release.version.is_empty()).then_some(release))
 }
 
 /// The latest release as the public release pages show it, without the API. None when they do not say.
@@ -170,6 +215,7 @@ async fn from_pages(source: &Source<'_>) -> Result<Option<Release>, String> {
         installer_url: if sha256.is_some() { installer } else { String::new() },
         installer_sha256: sha256.unwrap_or_default(),
         installer_size: 0,
+        prerelease: false,
         version: tag,
     }))
 }
@@ -283,11 +329,16 @@ mod tests {
     }
 
     fn run(base: &str) -> CmdResult<Option<Release>> {
+        run_with(base, false)
+    }
+
+    fn run_with(base: &str, test_builds: bool) -> CmdResult<Option<Release>> {
         let api = format!("{base}/api/latest");
+        let list = format!("{base}/api/list");
         let latest_page = format!("{base}/releases/latest");
         let release_page = format!("{base}/releases/tag/");
         let downloads = format!("{base}/releases/download/");
-        tauri::async_runtime::block_on(check(&Source { api: &api, latest_page: &latest_page, release_page: &release_page, downloads: &downloads }))
+        tauri::async_runtime::block_on(with_test_builds(&Source { api: &api, list: &list, latest_page: &latest_page, release_page: &release_page, downloads: &downloads }, test_builds))
     }
 
     const SUM: &str = "2ac0f6145ae7a2b3f6fcefc032a8077963a6fb7947d9ce6dce831da33fb0d7c0";
@@ -341,6 +392,37 @@ mod tests {
         assert_eq!(r.installer_url, "");
         assert_eq!(r.installer_sha256, "");
         assert_eq!(r.url, format!("{base}/releases/tag/v9.8.7"));
+    }
+
+    fn release_json(tag: &str, prerelease: bool, draft: bool) -> String {
+        format!(r#"{{"tag_name":"{tag}","name":"NEXUS {tag}","body":"","html_url":"https://example.invalid/{tag}","published_at":"","prerelease":{prerelease},"draft":{draft},"assets":[]}}"#)
+    }
+
+    #[test]
+    fn test_builds_are_offered_only_when_asked_for_and_newer() {
+        let base = serve(|path| match path {
+            "/api/latest" => (200, vec![], release_json("v1.1.47", false, false)),
+            "/api/list" => (200, vec![], format!("[{},{},{}]", release_json("v1.1.50", true, true), release_json("v1.1.49", true, false), release_json("v1.1.47", false, false))),
+            _ => (404, vec![], String::new()),
+        });
+        // without the setting: the full release, never a pre-release
+        let r = run_with(&base, false).expect("an answer").expect("a release");
+        assert_eq!((r.version.as_str(), r.prerelease), ("v1.1.47", false));
+        // with it: the newest test build that is not a draft
+        let r = run_with(&base, true).expect("an answer").expect("a release");
+        assert_eq!((r.version.as_str(), r.prerelease), ("v1.1.49", true));
+    }
+
+    #[test]
+    fn a_full_release_wins_over_an_older_test_build_and_a_broken_list_is_ignored() {
+        let base = serve(|path| match path {
+            "/api/latest" => (200, vec![], release_json("v1.1.49", false, false)),
+            "/api/list" => (200, vec![], format!("[{}]", release_json("v1.1.48", true, false))),
+            _ => (404, vec![], String::new()),
+        });
+        assert_eq!(run_with(&base, true).expect("an answer").expect("a release").version, "v1.1.49");
+        let broken = serve(|path| if path == "/api/latest" { (200, vec![], release_json("v1.1.47", false, false)) } else { (500, vec![], String::new()) });
+        assert_eq!(run_with(&broken, true).expect("an answer").expect("a release").version, "v1.1.47");
     }
 
     #[test]

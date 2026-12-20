@@ -296,6 +296,8 @@ export interface Settings {
   workWeek: WorkWeek;
   /** Look for a newer version once a day and say when there is one. */
   updateAuto: boolean;
+  /** Also offer test builds (pre-releases) of NEXUS, to try before everyone gets them. Added in 1.1.49. */
+  updateTestBuilds: boolean;
   /** Ambient mode: drift between overview pages when the app is left alone. */
   ambient: AmbientSettings;
   /** The version that ran last time, to notice an update. */

@@ -2,10 +2,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
 import { AppWindow, ArrowLeft } from "lucide-react";
 import RelayPanel from "@/views/Relay";
-import { Keyboard, Lock, Mic, PanelTop, Play, ScanText, Square } from "lucide-react";
+import { FlaskConical, Keyboard, Lock, Mic, PanelTop, Play, ScanText, Square } from "lucide-react";
 import { TyperEditor as Editor } from "@/components/TyperEditor";
 import { useNexus, nexus } from "@/store";
-import { idleSeconds, native, setOverlayVisible, typerShortcut } from "@/lib/platform";
+import { idleSeconds, native, openTypingLab, setOverlayVisible, typerShortcut } from "@/lib/platform";
 import { shouldLeaveTyper } from "@/lib/typer/idle";
 import { useUI } from "@/store/ui";
 import { DEFAULT_TYPER, MAX_REPEAT, buildPlan, prepareText, type TyperOptions } from "@/lib/typer/engine";
@@ -231,6 +231,9 @@ export default function TyperView() {
             title="Show the Auto Typer in the floating overlay: the same text and settings, in a small window that stays on top of the app you type into"
           >
             In overlay
+          </Button>
+          <Button size="sm" variant="ghost" icon={<FlaskConical size={14} />} onClick={() => void openTypingLab().catch(() => {})} title="Test the Auto Typer: it types sample texts into real code editors and a plain box, and checks every result">
+            Typing Lab
           </Button>
           {alone ? (
             <Button size="sm" variant="ghost" icon={<ArrowLeft size={14} />} onClick={() => useUI.getState().setTyperOnly(false)} title="Show the rest of NEXUS again">All of NEXUS</Button>

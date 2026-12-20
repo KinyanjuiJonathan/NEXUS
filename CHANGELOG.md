@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.49 (20 December 2026)
+
+**The Typing Lab, and test builds**
+- **Typing Lab.** A new window (Auto Typer screen → **Typing Lab**, or **Settings → About → Open the Typing Lab**) with three editors side by side: the real **VS Code editor** (Monaco, as on vscode.dev, LeetCode and StackBlitz), **CodeMirror** (the kind used by Replit and Jupyter) and a **plain text box** (chats, forms, email). Each is set up as on those sites: auto-indent, closing brackets, quotes and tags, suggestions.
+  - Pick a sample (JavaScript, Python, HTML, an address form, a chat message) and press **Run test**: the Auto Typer types it into each editor in turn. **Run all** does every sample in every editor.
+  - Every result is checked against the original, character by character: **Passed** or **Failed**, with a table of the lines that differ and what is wrong with each ("4 extra spaces at the start", "extra `}` at the end", "line missing").
+  - Choose **Code editor mode** Auto, On or Off for the run (Off shows what goes wrong without it), and **Fast test** (140 words a minute, no typos) or **My settings**.
+  - It is the only NEXUS window the Auto Typer will type into, and only during a run the Lab starts. Keep your hands off the keyboard and mouse while it types; Esc stops.
+- **Test builds.** **Settings → About → Get test builds** also offers versions published for testing (GitHub pre-releases) before they are released to everyone. Copies of NEXUS with it off are never offered them, because GitHub's "latest" release stays the last full release. The build workflow has a matching **prerelease** option.
+- **Code editor mode**, found by the Lab: HTML editors finish "</" into a whole closing tag as soon as "/" follows "<", so the tag's name was typed twice. In code editor mode the "/" is now typed first and "<" put in front of it, which gives the same "</" without the editor stepping in.
+
 ## v1.1.48 (20 December 2026)
 
 **Code editor mode: indentation that stays right**

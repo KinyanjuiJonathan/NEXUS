@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS: Settings = {
   workPlans: {},
   workWeek: {},
   updateAuto: true,
+  updateTestBuilds: false,
   ambient: DEFAULT_AMBIENT,
   lastVersion: null,
   previousVersion: null,
