@@ -488,3 +488,13 @@ html.overlay body {
 /* ------------------------------------------------------------------ Typing Lab */
 .lab-host > .monaco-editor, .lab-host > .cm-editor { position: absolute; inset: 0; }
 .lab-plain { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; outline: none; padding: 10px 12px; background: transparent; color: var(--text); font: 13px/1.55 ui-monospace, Consolas, monospace; }
+
+/* Resize borders for the frameless main window (1.1.53) */
+.win-edge { position: fixed; z-index: 2147483000; }
+.we-n, .we-s { left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.we-n { top: 0; } .we-s { bottom: 0; }
+.we-e, .we-w { top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.we-e { right: 0; } .we-w { left: 0; }
+.we-nw, .we-ne, .we-sw, .we-se { width: 10px; height: 10px; }
+.we-nw { top: 0; left: 0; cursor: nwse-resize; } .we-se { bottom: 0; right: 0; cursor: nwse-resize; }
+.we-ne { top: 0; right: 0; cursor: nesw-resize; } .we-sw { bottom: 0; left: 0; cursor: nesw-resize; }

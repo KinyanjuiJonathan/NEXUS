@@ -352,6 +352,13 @@ export default function TyperView() {
                 </p>
               </div>
               <Toggle
+                checked={options.copyCaptures}
+                disabled={busy}
+                onChange={(v) => set("copyCaptures", v)}
+                label="Copy the text box after each capture"
+                description="Each right-click in the reading region also copies everything in the text box, so Ctrl+V pastes all of it anywhere. Copied as plain text, without formatting marks."
+              />
+              <Toggle
                 checked={options.newline === "shift"}
                 disabled={busy}
                 onChange={(v) => set("newline", v ? "shift" : "enter")}

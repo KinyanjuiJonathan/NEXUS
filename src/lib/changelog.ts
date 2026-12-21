@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.53",
+    date: "2026-12-21",
+    title: "Captures copy the whole text box; resizing always works",
+    changes: [
+      "Auto Typer: each right-click in the reading region now also copies everything in the text box, so Ctrl+V pastes all of it anywhere. The region bar says \"all copied\". It's copied as plain text, without formatting marks, and you can turn it off with \"Copy the text box after each capture\".",
+      "The NEXUS window can be resized by its edges and corners straight away. With two monitors at different scales, the borders Windows gives a frameless window could stop answering until the window was maximized and restored. NEXUS now draws its own resize borders, and settles the window once when it first appears.",
+    ],
+  },
+  {
     version: "1.1.52",
     date: "2026-12-21",
     title: "No more oversized text at start-up",

@@ -10,16 +10,27 @@ export function scaledWrong(pixelRatio: number, scaleFactor: number): boolean {
 }
 
 let busy = false;
+/** Whether this window has had its one refit after it first appeared. */
+let settled = false;
 
-/** Check once, and resize the window invisibly when the page is drawn at the wrong scale. */
+/**
+ * Check once, and resize the window invisibly when the page is drawn at the wrong scale. The first
+ * time the window is on screen it is refitted anyway (unless maximized): the same slip can leave
+ * the page's size, and with it the window's resize borders, out of step with the window even when
+ * the scale matches, so the window couldn't be resized until it was maximized and restored.
+ */
 export async function refitIfScaledWrong(): Promise<boolean> {
   if (!native || busy || document.visibilityState !== "visible") return false;
   busy = true;
   try {
     const { getCurrentWindow } = await import("@tauri-apps/api/window");
-    const sf = await getCurrentWindow().scaleFactor();
-    if (!scaledWrong(window.devicePixelRatio, sf)) return false;
-    console.warn(`[nexus] page drawn at ${window.devicePixelRatio}× in a ${sf}× window: refitting`);
+    const w = getCurrentWindow();
+    const sf = await w.scaleFactor();
+    const wrong = scaledWrong(window.devicePixelRatio, sf);
+    const first = !settled && (await w.isVisible()) && !(await w.isMinimized());
+    if (first) settled = true;
+    if (!wrong && !(first && !(await w.isMaximized()))) return false;
+    if (wrong) console.warn(`[nexus] page drawn at ${window.devicePixelRatio}× in a ${sf}× window: refitting`);
     return await invokeSafe<boolean>("window_refit");
   } catch {
     return false;

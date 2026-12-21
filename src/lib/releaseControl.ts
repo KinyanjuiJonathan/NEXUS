@@ -74,6 +74,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.53": [
+    { id: "resize-edges", title: "Resize the window by its edges", how: "Open NEXUS Preview without maximizing it, then drag each edge and a corner of the window. It should resize straight away, on both of your monitors, with no need to maximize first." },
+    { id: "capture-copies", title: "Each capture copies the whole text box", how: "In the Auto Typer, mark a reading region and right-click inside it two or three times over different text. After each right-click the region bar should say \"all copied\". Then press Ctrl+V in Notepad: everything in the text box should paste." },
+    { id: "capture-copy-off", title: "Copying can be turned off", how: "Turn off \"Copy the text box after each capture\" in the Auto Typer settings, right-click in the region again, and check the clipboard is left alone." },
+  ],
   "1.1.52": [
     { id: "opens-right-size", title: "Opens with normal-size text", how: "Quit NEXUS Preview completely (tray icon → Quit), open it again, and repeat a few times. The text should be its normal size every time, with no need to maximize and restore." },
     { id: "other-display", title: "On another display", how: "If you use a second screen or display scaling (Windows Settings → Display → Scale), move the window there, quit, and open it again: still normal size.", open: "dashboard" },

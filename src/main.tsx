@@ -1,5 +1,6 @@
 import { StrictMode, lazy, Suspense } from "react";
 import { watchScale } from "./lib/refit";
+import { WindowEdges } from "./components/WindowEdges";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { bootstrapStore } from "./store";
@@ -63,6 +64,7 @@ async function boot() {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <Suspense fallback={null}>{kind === "overlay" ? <OverlayApp /> : kind === "lab" ? <LabApp /> : <App />}</Suspense>
+      {kind === "main" && <WindowEdges />}
     </StrictMode>,
   );
 }

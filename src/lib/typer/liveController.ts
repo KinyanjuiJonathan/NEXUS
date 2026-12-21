@@ -1,8 +1,8 @@
 import { create } from "zustand";
 import { nexus } from "@/store";
-import { closeRegion, native, openRegion, pickRegion, regionNote, screenRead, startDictation, typerStart, typerStop, type ScreenRegion } from "@/lib/platform";
+import { closeRegion, copyText, native, openRegion, pickRegion, regionNote, screenRead, startDictation, typerStart, typerStop, type ScreenRegion } from "@/lib/platform";
 import { listen } from "@/lib/voice/engine";
-import { buildPlan } from "./engine";
+import { buildPlan, prepareText } from "./engine";
 import { isBusy, useTyper } from "./controller";
 import { NEW_DICTATION, backspaceEvents, dictate, type DictationState } from "./live";
 import { Stitcher, layout, mergeIntoPad, render } from "./extract";
@@ -69,6 +69,22 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Bumped by every start and stop, so a loop from an earlier session ends itself. */
 let session = 0;
 let queue: Promise<void> = Promise.resolve();
+/**
+ * Copy the whole text box as plain text (formatting marks taken out, unless it is typed exactly as
+ * written), for "Copy the text box after each capture". Returns whether anything was copied.
+ */
+export async function copyPad(): Promise<boolean> {
+  const text = useTyper.getState().text;
+  if (!text.trim()) return false;
+  const literal = nexus().settings.typer.format === "literal";
+  try {
+    await copyText(literal ? text : prepareText(text, "strip").text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What has been captured from the screen while the region is open. Captured text is never changed, only added to. */
 const stitcher = new Stitcher(true);
 /** The user is marking a region right now. */
@@ -286,7 +302,9 @@ export const useLive = create<LiveStore>((set, get) => {
             useTyper.getState().setText(mergeIntoPad(pad, before, render(stitcher.lines, marks), tail, sep));
           }
           set((s) => ({ input: seen.map((l) => l.text), fresh: r.fresh, extract: { lines: stitcher.lines.length, added: r.added, readings: s.extract.readings + 1, aligned: r.aligned, done: stitcher.lines.length > 0 } }));
-          void regionNote(seen.length ? (r.added ? `found:${r.added}` : "none") : "empty");
+          // the whole text box goes to the clipboard, so Ctrl+V pastes everything captured so far
+          const copied = nexus().settings.typer.copyCaptures && (await copyPad());
+          void regionNote(copied ? `copied:${r.added}` : seen.length ? (r.added ? `found:${r.added}` : "none") : "empty");
           // One press: what this capture added goes straight to the linked chat that asks for captures.
           const chats = linkChat();
           const chat = chats.chats.find((c) => c.id === chats.currentId);

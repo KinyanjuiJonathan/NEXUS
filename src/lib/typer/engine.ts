@@ -797,6 +797,11 @@ export interface TyperOptions {
    * clears what is after the caret when each line ends.
    */
   code: "auto" | "on" | "off";
+  /**
+   * After each right-click capture from the reading region, copy the whole text box to the
+   * clipboard (as plain text, without formatting marks), so Ctrl+V pastes all of it. Added in 1.1.53.
+   */
+  copyCaptures: boolean;
 }
 
 export const DEFAULT_TYPER: TyperOptions = {
@@ -813,6 +818,7 @@ export const DEFAULT_TYPER: TyperOptions = {
   lock: false,
   newline: "enter",
   code: "auto",
+  copyCaptures: true,
 };
 
 /**

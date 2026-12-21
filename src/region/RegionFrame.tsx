@@ -45,7 +45,9 @@ export default function RegionFrame() {
       }
       const lines = Number(count) || 0;
       setNote(
-        kind === "found"
+        kind === "copied"
+          ? { text: lines ? `+${lines} line${lines === 1 ? "" : "s"} · all copied (Ctrl+V)` : "Nothing new · text box copied (Ctrl+V)", tone: lines ? "ok" : "idle" }
+          : kind === "found"
           ? { text: `+${lines} line${lines === 1 ? "" : "s"} captured`, tone: "ok" }
           : kind === "none"
             ? { text: "Nothing new here", tone: "idle" }
@@ -53,7 +55,7 @@ export default function RegionFrame() {
               ? { text: "No text found", tone: "idle" }
               : { text: "Could not read", tone: "bad" },
       );
-      if (kind === "found") setFlash((f) => f + 1);
+      if (kind === "found" || (kind === "copied" && lines > 0)) setFlash((f) => f + 1);
       timer.current = setTimeout(() => setNote(null), 2600);
     }).then((u) => (off = u));
     return () => {

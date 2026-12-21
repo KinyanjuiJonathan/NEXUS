@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.53 (21 December 2026)
+
+**Captures copy the whole text box; resizing always works**
+- Auto Typer: after each right-click capture in the reading region, everything in the text box is copied to the clipboard (as plain text, without formatting marks), so Ctrl+V pastes all of it. The region bar shows "all copied". You can turn this off with the new setting "Copy the text box after each capture" (on by default).
+- The main window could not be resized by its edges until it was maximized and restored. This mostly happened with two monitors at different scales. The window has no Windows frame, and the resize borders Windows gives such a window could stop answering after NEXUS put the window back on a display with another scale. NEXUS now draws its own resize borders along every edge and corner (hidden while maximized). Each window is also refitted once when it first appears.
+
 ## v1.1.52 (21 December 2026)
 
 **No more oversized text at start-up**
