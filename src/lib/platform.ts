@@ -578,6 +578,9 @@ export async function linkChatSend(req: LinkChatSend, onDelta: (text: string) =>
 }
 export const linkChatCancel = (id: string) => invokeSafe<void>("linkchat_cancel", { id }).catch(() => {});
 
+/** Copy text straight through Windows (desktop app only), whichever window has focus. */
+export const clipboardSet = (text: string) => invokeSafe<void>("clipboard_set", { text });
+
 /** Copy text: through the page when it has focus, otherwise through Windows directly. */
 export async function copyText(text: string): Promise<void> {
   try {

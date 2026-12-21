@@ -74,6 +74,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.55": [
+    { id: "capture-paste", title: "Right-click, then paste everything", how: "In the Auto Typer, mark a reading region and right-click inside it a few times over different text, without clicking on NEXUS in between. Then click into Notepad and press Ctrl+V once: everything in the Auto Typer's text box should paste." },
+  ],
   "1.1.54": [
     { id: "held", title: "An important appointment waits for you", how: "Add a short appointment marked Important (★) that ends in a few minutes. When its time is over, the dashboard should show it under \"Important — not done yet\" and keep it there, even after the next appointment begins.", open: "dashboard" },
     { id: "mark-done", title: "Mark done lets it go", how: "Press Mark done on it (or open it and press Mark done). It should leave the dashboard. Open it again and press Mark not done: it comes back." },

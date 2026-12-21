@@ -5,6 +5,7 @@ const settings = { typer: { format: "markdown" as string, copyCaptures: true } }
 vi.mock("@/lib/platform", () => ({
   native: false,
   copyText: async (t: string) => void copied.push(t),
+  clipboardSet: async (t: string) => void copied.push(t),
   closeRegion: vi.fn(), openRegion: vi.fn(), pickRegion: vi.fn(), regionNote: vi.fn(), screenRead: vi.fn(),
   startDictation: vi.fn(), typerStart: vi.fn(), typerStop: vi.fn(),
 }));

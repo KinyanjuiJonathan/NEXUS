@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { nexus } from "@/store";
-import { closeRegion, copyText, native, openRegion, pickRegion, regionNote, screenRead, startDictation, typerStart, typerStop, type ScreenRegion } from "@/lib/platform";
+import { clipboardSet, closeRegion, copyText, native, openRegion, pickRegion, regionNote, screenRead, startDictation, typerStart, typerStop, type ScreenRegion } from "@/lib/platform";
 import { listen } from "@/lib/voice/engine";
 import { buildPlan, prepareText } from "./engine";
 import { isBusy, useTyper } from "./controller";
@@ -77,8 +77,19 @@ export async function copyPad(): Promise<boolean> {
   const text = useTyper.getState().text;
   if (!text.trim()) return false;
   const literal = nexus().settings.typer.format === "literal";
+  const plain = literal ? text : prepareText(text, "strip").text;
+  // In the desktop app, straight through Windows: the right-click lands on the region, so this
+  // window does not have focus, and the page's own clipboard can refuse or wait for it.
+  if (native) {
+    try {
+      await clipboardSet(plain);
+      return true;
+    } catch {
+      /* fall back to the page's clipboard */
+    }
+  }
   try {
-    await copyText(literal ? text : prepareText(text, "strip").text);
+    await copyText(plain);
     return true;
   } catch {
     return false;

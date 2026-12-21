@@ -2,6 +2,11 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.55 (21 December 2026)
+
+**Captures always reach the clipboard**
+- After each right-click capture in the reading region, the whole Auto Typer text box is copied straight through the Windows clipboard. Previously it was copied through the NEXUS window first, which doesn't have focus while you're right-clicking the region, so Windows could refuse it. One Ctrl+V now pastes everything captured.
+
 ## v1.1.54 (21 December 2026)
 
 **Important appointments stay until you mark them done**

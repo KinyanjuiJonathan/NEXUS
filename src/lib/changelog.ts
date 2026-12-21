@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.55",
+    date: "2026-12-21",
+    title: "Captures always reach the clipboard",
+    changes: [
+      "After a right-click in the reading region, the whole Auto Typer text box is now copied straight through Windows. Before, the copy went through the NEXUS window, which doesn't have focus at that moment and could be refused. One Ctrl+V pastes everything captured.",
+    ],
+  },
+  {
     version: "1.1.54",
     date: "2026-12-21",
     title: "Important appointments stay until you mark them done",
