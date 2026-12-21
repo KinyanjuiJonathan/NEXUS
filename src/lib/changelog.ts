@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.52",
+    date: "2026-12-21",
+    title: "No more oversized text at start-up",
+    changes: [
+      "Sometimes NEXUS opened with its text far too large until the window was maximized and restored. Windows' web view had kept drawing at the scale of another display after NEXUS put the window back where it was. NEXUS now notices this as it opens, when it comes back into view and when the display's scale changes, and corrects it straight away.",
+    ],
+  },
+  {
     version: "1.1.51",
     date: "2026-12-20",
     title: "Release control: preview, approve, roll back",

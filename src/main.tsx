@@ -1,4 +1,5 @@
 import { StrictMode, lazy, Suspense } from "react";
+import { watchScale } from "./lib/refit";
 import { createRoot } from "react-dom/client";
 import "./styles/index.css";
 import { bootstrapStore } from "./store";
@@ -23,6 +24,8 @@ async function detectWindow(): Promise<"main" | "overlay" | "region" | "frame" |
 
 async function boot() {
   const kind = await detectWindow();
+  // The full-size windows put right a page drawn at the wrong scale (see lib/refit.ts).
+  if (kind === "main" || kind === "lab" || kind === "typequest") watchScale();
   if (kind === "overlay") document.documentElement.classList.add("overlay");
   if (kind === "frame") {
     // The outline around the region being read: see-through, no data, no app shell.

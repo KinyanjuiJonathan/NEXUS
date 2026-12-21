@@ -74,6 +74,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.52": [
+    { id: "opens-right-size", title: "Opens with normal-size text", how: "Quit NEXUS Preview completely (tray icon → Quit), open it again, and repeat a few times. The text should be its normal size every time, with no need to maximize and restore." },
+    { id: "other-display", title: "On another display", how: "If you use a second screen or display scaling (Windows Settings → Display → Scale), move the window there, quit, and open it again: still normal size.", open: "dashboard" },
+    { id: "lab-and-typequest", title: "Typing Lab and TypeQuest open normally", how: "Open the Typing Lab, and TypeQuest from the dashboard: both should show normal-size text.", open: "lab" },
+  ],
   "1.1.51": [
     { id: "preview-data", title: "Your data is here", how: "Your tasks, calendar and settings should look as they do in your normal NEXUS. Changes you make here stay in the preview.", open: "dashboard" },
     { id: "lab", title: "The Typing Lab runs", how: "Open the Typing Lab and press Run all. NEXUS should keep working while it types, the window should close normally, and every result should pass.", open: "lab" },

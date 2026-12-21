@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.52 (21 December 2026)
+
+**No more oversized text at start-up**
+- NEXUS sometimes opened with its text far too large, in a window of the right size, until the window was maximized and restored. The window starts hidden and is put back where it was before it is shown; on Windows the web view inside could miss that it had landed on a display with a different scale (DPI) and keep drawing at the old one.
+- Each full-size window (NEXUS, the Typing Lab, TypeQuest) now compares the scale its page is drawn at with its display's scale as it opens, whenever it comes back into view, and after the display's scale changes. When they differ, it resizes itself by one pixel and back (a maximized window: restores and maximizes again), which is what maximize-and-restore did by hand.
+
 ## v1.1.51 (20 December 2026)
 
 **Release control: preview, approve, roll back**

@@ -3,6 +3,7 @@
 mod activity;
 mod ai;
 mod lab;
+mod refit;
 mod releases;
 mod linkchat;
 mod commands;
@@ -206,6 +207,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             main_ready,
             app_quit,
+            refit::window_refit,
             startup::startup_status,
             startup::startup_retry,
             startup::startup_restore,
