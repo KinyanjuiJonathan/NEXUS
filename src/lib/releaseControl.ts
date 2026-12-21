@@ -74,6 +74,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.54": [
+    { id: "held", title: "An important appointment waits for you", how: "Add a short appointment marked Important (★) that ends in a few minutes. When its time is over, the dashboard should show it under \"Important — not done yet\" and keep it there, even after the next appointment begins.", open: "dashboard" },
+    { id: "mark-done", title: "Mark done lets it go", how: "Press Mark done on it (or open it and press Mark done). It should leave the dashboard. Open it again and press Mark not done: it comes back." },
+    { id: "not-moved", title: "NEXUS never moves it", how: "Give a task a time block, open the block, mark it Important, and let its time pass without finishing the task. It should stay where it was, not be pushed forward, and wait on the dashboard instead.", open: "calendar" },
+  ],
   "1.1.53": [
     { id: "resize-edges", title: "Resize the window by its edges", how: "Open NEXUS Preview without maximizing it, then drag each edge and a corner of the window. It should resize straight away, on both of your monitors, with no need to maximize first." },
     { id: "capture-copies", title: "Each capture copies the whole text box", how: "In the Auto Typer, mark a reading region and right-click inside it two or three times over different text. After each right-click the region bar should say \"all copied\". Then press Ctrl+V in Notepad: everything in the text box should paste." },

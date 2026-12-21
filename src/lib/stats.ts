@@ -97,6 +97,31 @@ export function history(tasks: Task[], focus: FocusSession[], now: number, zone:
   return out;
 }
 
+/**
+ * Important appointments only count from the day this arrived (1.1.54), so the ones that were
+ * already in the past then do not all come back at once.
+ */
+export const IMPORTANT_KEPT_FROM = Date.UTC(2026, 11, 20, 21); // 21 December 2026, 00:00 in Nairobi
+
+/** Whether an appointment has been marked done: its task is done, or it was marked done itself. */
+export function appointmentDone(e: CalendarEvent, tasks: Task[]): boolean {
+  if (e.sched?.doneAt) return true;
+  if (!e.taskId) return false;
+  const t = tasks.find((x) => x.id === e.taskId);
+  return !t || !!t.deletedAt || t.status === "done";
+}
+
+/**
+ * Important appointments whose time is over but that have not been marked done, oldest first.
+ * NEXUS stays on these (the dashboard keeps showing them) until the user marks them done.
+ * A repeating appointment is not held, since each occurrence would pile up.
+ */
+export function importantWaiting(events: CalendarEvent[], tasks: Task[], now: number): CalendarEvent[] {
+  return events
+    .filter((e) => e.important && !e.deletedAt && !e.recurrence && !e.sched?.removed && e.endAt <= now && e.endAt >= IMPORTANT_KEPT_FROM && !appointmentDone(e, tasks))
+    .sort((a, b) => a.startAt - b.startAt);
+}
+
 export function nextAppointment(events: CalendarEvent[], now: number) {
   return expandEvents(events, now - 12 * 3600_000, now + 60 * 86_400_000).find((o) => o.end > now) ?? null;
 }

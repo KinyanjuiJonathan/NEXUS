@@ -142,6 +142,12 @@ export interface SchedMeta {
    * with the task (restore / reopen) if its time has not passed.
    */
   removed?: "task-deleted" | "task-done" | "merged" | null;
+  /**
+   * When the user marked this appointment done (appointments without a task; one with a task is
+   * done when its task is). An important appointment stays at the top of the dashboard after its
+   * time until it is marked done. Added in 1.1.54.
+   */
+  doneAt?: number | null;
   /** Total time the task was given (kept when what is left is moved to a shorter block). */
   targetMs?: number;
   /** Time already clocked on it in earlier blocks, plus time counted by hand. */

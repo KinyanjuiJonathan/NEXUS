@@ -67,7 +67,14 @@ export function compareBy(order: SchedOrder): (a: { task: Task | null; at: numbe
   return fifo;
 }
 
-const isProtected = (e: CalendarEvent, s: RescheduleSettings) => e.fixed && s.protectFixed;
+/**
+ * Stays where it is: a fixed appointment, or one marked important. NEXUS never moves an important
+ * appointment by itself (not when its time passes unfinished, not to make room, not to pull work
+ * forward); only the user does, after confirming. Its time is unavailable to everything else.
+ */
+export const anchored = (e: CalendarEvent) => e.fixed || e.important;
+
+const isProtected = (e: CalendarEvent, s: RescheduleSettings) => e.important || (e.fixed && s.protectFixed);
 
 /** Flexible blocks whose time is over while their task is still open and has no other time reserved. */
 export function unfinishedBlocks(tasks: Task[], events: CalendarEvent[], now: number, s: RescheduleSettings): { event: CalendarEvent; task: Task }[] {
@@ -193,7 +200,7 @@ function place(items: { event: CalendarEvent; task: Task | null }[], events: Cal
 function pushable(tasks: Task[], events: CalendarEvent[], now: number, except: ReadonlySet<string>): CalendarEvent[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return events.filter((e) => {
-    if (e.deletedAt || e.fixed || e.recurrence || !e.taskId || except.has(e.id) || e.startAt <= now) return false;
+    if (e.deletedAt || anchored(e) || e.recurrence || !e.taskId || except.has(e.id) || e.startAt <= now) return false;
     const t = byId.get(e.taskId);
     return openTask(t) && (t.dueAt == null || t.dueAt <= now);
   });
@@ -229,7 +236,7 @@ export type BulkTarget =
 export function planBulk(tasks: Task[], events: CalendarEvent[], now: number, s: RescheduleSettings, target: BulkTarget): Move[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const blocks = events
-    .filter((e) => !e.deletedAt && !e.fixed && !e.recurrence && !!e.taskId && e.endAt > now - LOOKBACK && openTask(byId.get(e.taskId)))
+    .filter((e) => !e.deletedAt && !anchored(e) && !e.recurrence && !!e.taskId && e.endAt > now - LOOKBACK && openTask(byId.get(e.taskId)))
     .sort((a, b) => a.startAt - b.startAt);
   if (!blocks.length) return [];
   const bufferMs = Math.max(0, s.bufferMin) * MIN;
@@ -265,11 +272,11 @@ export function planBulk(tasks: Task[], events: CalendarEvent[], now: number, s:
  * for those blocks. The appointment itself never moves.
  */
 export function planDisplaced(fixed: CalendarEvent, tasks: Task[], events: CalendarEvent[], now: number, s: RescheduleSettings): Move[] {
-  if (!fixed.fixed || fixed.deletedAt) return [];
+  if (!anchored(fixed) || fixed.deletedAt) return [];
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const taken = expandEvents([fixed], now - DAY, now + HORIZON);
   const hit = events.filter(
-    (e) => e.id !== fixed.id && !e.deletedAt && !e.fixed && !e.recurrence && e.endAt > now && taken.some((o) => overlaps(o, { start: e.startAt, end: e.endAt })),
+    (e) => e.id !== fixed.id && !e.deletedAt && !anchored(e) && !e.recurrence && e.endAt > now && taken.some((o) => overlaps(o, { start: e.startAt, end: e.endAt })),
   );
   return place(hit.map((event) => ({ event, task: event.taskId ? byId.get(event.taskId) ?? null : null })), events, now, s, "conflict");
 }
@@ -278,7 +285,7 @@ export function planDisplaced(fixed: CalendarEvent, tasks: Task[], events: Calen
 export function queueOf(tasks: Task[], events: CalendarEvent[], now: number): CalendarEvent[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   return events
-    .filter((e) => !e.deletedAt && !e.fixed && !e.recurrence && !!e.taskId && e.startAt > now && openTask(byId.get(e.taskId)))
+    .filter((e) => !e.deletedAt && !anchored(e) && !e.recurrence && !!e.taskId && e.startAt > now && openTask(byId.get(e.taskId)))
     .sort((a, b) => a.startAt - b.startAt);
 }
 
@@ -452,7 +459,7 @@ export function planRipple(tasks: Task[], events: CalendarEvent[], now: number, 
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const after = events
     // `keep`: blocks that were just placed on purpose and must stay exactly where they are
-    .filter((e) => e.id !== changedId && !opts.keep?.includes(e.id) && !e.deletedAt && !e.fixed && !e.recurrence && !!e.taskId && openTask(byId.get(e.taskId)) && e.endAt > now && e.startAt >= Math.min(fromStart, to.start))
+    .filter((e) => e.id !== changedId && !opts.keep?.includes(e.id) && !e.deletedAt && !anchored(e) && !e.recurrence && !!e.taskId && openTask(byId.get(e.taskId)) && e.endAt > now && e.startAt >= Math.min(fromStart, to.start))
     .sort((a, b) => a.startAt - b.startAt);
   if (!after.length) return [];
   // The user set this time by hand: what follows goes straight after it, with no gap added.
@@ -507,7 +514,7 @@ export function planPullForward(tasks: Task[], events: CalendarEvent[], now: num
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const start = Math.max(from, now);
   const after = events
-    .filter((e) => !e.deletedAt && !e.fixed && !e.recurrence && !!e.taskId && openTask(byId.get(e.taskId)) && e.startAt > start && e.startAt < start + PULL_AHEAD_MS)
+    .filter((e) => !e.deletedAt && !anchored(e) && !e.recurrence && !!e.taskId && openTask(byId.get(e.taskId)) && e.startAt > start && e.startAt < start + PULL_AHEAD_MS)
     .sort((a, b) => a.startAt - b.startAt);
   if (!after.length) return [];
   // What is already over cannot be in the way, and needs no gap after it: the next task starts the moment the time is free.

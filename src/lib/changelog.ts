@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.54",
+    date: "2026-12-21",
+    title: "Important appointments stay until you mark them done",
+    changes: [
+      "NEXUS never moves an important (★) appointment by itself: not when its time passes unfinished, not to make room for another appointment, not to pull work forward and not in the queue. Other blocks are fitted around it. You can still move it yourself, after confirming.",
+      "When an important appointment's time is over and it isn't marked done, it stays at the top of the dashboard under \"Important — not done yet\", even after the next appointment begins. Press Mark done there or in the appointment to let it go. One with a task is done when its task is.",
+    ],
+  },
+  {
     version: "1.1.53",
     date: "2026-12-21",
     title: "Captures copy the whole text box; resizing always works",

@@ -25,7 +25,7 @@ import { nextOccurrence } from "@/lib/recurrence";
 import * as cd from "@/lib/countdown";
 import { reminderForTimer, remindersForEvent, remindersForTask } from "@/lib/reminders";
 import { activeSession, openPause } from "@/lib/work";
-import { freeFrom, nextFree, planPullForward, planBulk, planDisplaced, planMerges, planQueueOrder, planRipple, planUnfinished, queueUnits, sortedQueue, type BulkTarget, type Move, type RescheduleSettings, type UnitPlan } from "@/lib/smart/reschedule";
+import { anchored, freeFrom, nextFree, planPullForward, planBulk, planDisplaced, planMerges, planQueueOrder, planRipple, planUnfinished, queueUnits, sortedQueue, type BulkTarget, type Move, type RescheduleSettings, type UnitPlan } from "@/lib/smart/reschedule";
 import { blockClock, currentBlock, unclockedMs } from "@/lib/taskClock";
 import { dayKey, prunePlans, workHours, type DayPlan } from "@/lib/workPlan";
 import { closeStraySessions } from "@/lib/work";
@@ -163,6 +163,8 @@ export interface NexusState {
   addTask(input: NewTask, opts?: { autoPlace?: boolean }): Promise<Task>;
   updateTask(id: string, patch: Partial<Task>): Promise<Task | null>;
   setTaskDone(id: string, done: boolean): Promise<void>;
+  /** Mark an appointment done (or not): its task is completed if it has one. Releases an important appointment NEXUS was holding. */
+  setAppointmentDone(id: string, done: boolean): Promise<void>;
   /**
    * Move a task to the trash, together with the calendar time reserved for it.
    * For a repeating task, "occurrence" removes only this one and schedules the
@@ -716,7 +718,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       else if (openPause(w)) await get().resumeWork();
     };
 
-    const flexibleBlock = (e: CalendarEvent) => !e.fixed && !e.recurrence && !!e.taskId && !e.deletedAt;
+    const flexibleBlock = (e: CalendarEvent) => !anchored(e) && !e.recurrence && !!e.taskId && !e.deletedAt;
 
     /**
      * The user gave an overdue task a new time that is still ahead: that is its
@@ -837,7 +839,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
     /** A fixed appointment now occupies `fixed`'s time: flexible blocks there are moved away. */
     const makeRoomFor = async (fixed: CalendarEvent) => {
       const s = get().settings;
-      if (!s.smartEnabled || !fixed.fixed) return;
+      if (!s.smartEnabled || !anchored(fixed)) return;
       await applyMoves(planDisplaced(fixed, get().tasks, get().events, now(), get().slotSettings()));
     };
 
@@ -1143,6 +1145,16 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         return e;
       },
 
+      async setAppointmentDone(evId, done) {
+        const e = get().events.find((x) => x.id === evId);
+        if (!e) return;
+        if (e.taskId && get().tasks.some((t) => t.id === e.taskId && !t.deletedAt)) {
+          await get().setTaskDone(e.taskId, done);
+          return;
+        }
+        await get().updateEvent(e.id, { sched: { ...(e.sched ?? {}), doneAt: done ? now() : null } });
+      },
+
       async updateEvent(evId, patch) {
         const cur = get().events.find((e) => e.id === evId);
         if (!cur) return null;
@@ -1168,7 +1180,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           const task = get().tasks.find((t) => t.id === cur.taskId);
           if (task && task.title === cur.title) await saveTask({ ...task, title: next.title, updatedAt: now() });
         }
-        if (retimed || (next.fixed && !cur.fixed)) await makeRoomFor(next);
+        if (retimed || (anchored(next) && !anchored(cur))) await makeRoomFor(next);
         // A task that now takes longer, or starts later, pushes the tasks after it along.
         if (retimed) await ripple(cur, next, before);
         if (retimed) await liftOverdue(cur.taskId);
@@ -1670,7 +1682,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const end = byMs > 0 ? Math.max(e.endAt, ts) + byMs : Math.max(e.startAt + 5 * 60_000, e.endAt + byMs);
         if (end === e.endAt) return false;
         const task = get().tasks.find((t) => t.id === e.taskId);
-        const clash = byMs > 0 ? get().events.find((x) => x.id !== e.id && x.fixed && !x.deletedAt && !x.recurrence && x.startAt < end && x.endAt > Math.max(e.endAt, ts)) : undefined;
+        const clash = byMs > 0 ? get().events.find((x) => x.id !== e.id && anchored(x) && !x.deletedAt && !x.recurrence && x.startAt < end && x.endAt > Math.max(e.endAt, ts)) : undefined;
         const before = get().events;
         const shown = new Set(get().toasts.map((x) => x.id));
         // The planned total grows by the time added. For a block that had run out, what is left to do is exactly the extension.

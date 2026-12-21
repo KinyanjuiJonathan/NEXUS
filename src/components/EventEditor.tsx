@@ -1,5 +1,6 @@
+import { appointmentDone } from "@/lib/stats";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Check, Lock, RotateCcw, Shuffle, Star, Trash2, TriangleAlert } from "lucide-react";
+import { CalendarClock, Check, CheckCircle2, Lock, RotateCcw, Shuffle, Star, Trash2, TriangleAlert } from "lucide-react";
 import type { CalendarEvent } from "@/data/types";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
@@ -129,6 +130,14 @@ export function EventEditor() {
               Delete
             </Button>
           )}
+          {existing && existing.important && !existing.recurrence && (() => {
+            const done = appointmentDone(existing, nexus().tasks);
+            return (
+              <Button variant="soft" icon={<CheckCircle2 size={14} />} onClick={() => { void nexus().setAppointmentDone(existing.id, !done); close(); }} title={done ? "Bring it back: NEXUS holds it on the dashboard again once its time is over" : "NEXUS stops holding it on the dashboard"}>
+                {done ? "Mark not done" : "Mark done"}
+              </Button>
+            );
+          })()}
           <Button variant="ghost" onClick={close}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={!valid} icon={<Check size={15} />}>
             {existing ? "Save" : "Schedule"}
@@ -229,7 +238,7 @@ export function EventEditor() {
         <Field label="Reminders">
           <ReminderPicker value={d.reminders} onChange={(v) => set("reminders", v)} />
         </Field>
-        <Toggle checked={d.important} onChange={(v) => set("important", v)} label={<span className="inline-flex items-center gap-1.5"><Star size={14} className="text-warning" /> Important</span>} description="Important appointments are never moved without your explicit confirmation." />
+        <Toggle checked={d.important} onChange={(v) => set("important", v)} label={<span className="inline-flex items-center gap-1.5"><Star size={14} className="text-warning" /> Important</span>} description="NEXUS never moves it by itself, and asks before you move it. Once its time is over it stays at the top of the dashboard until you mark it done." />
         <Field label="Notes">
           <Textarea rows={2} value={d.notes} onChange={(e) => set("notes", e.target.value)} placeholder="Agenda, links, dial-in…" />
         </Field>

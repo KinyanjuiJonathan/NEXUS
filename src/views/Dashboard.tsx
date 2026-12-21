@@ -5,7 +5,7 @@ import { AlarmClock, CalendarClock, CheckCircle2, Flame, Hourglass, ListTodo, Pa
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
 import { useNow } from "@/lib/ticker";
-import { dayStats, history, nextAppointment } from "@/lib/stats";
+import { dayStats, history, importantWaiting, nextAppointment } from "@/lib/stats";
 import { findMissed } from "@/lib/schedule";
 import { suggestNext, openTasks, scoreTask } from "@/lib/assistant";
 import { eventStatus, formatClock, humanDuration, progress, remainingMs, elapsedMs } from "@/lib/countdown";
@@ -55,6 +55,8 @@ export default function Dashboard() {
   const stats = useMemo(() => dayStats(tasks, focusSessions, now, zone, events), [tasks, focusSessions, events, minute, zone]); // eslint-disable-line react-hooks/exhaustive-deps
   const week = useMemo(() => history(tasks, focusSessions, now, zone, 7), [tasks, focusSessions, minute, zone]); // eslint-disable-line react-hooks/exhaustive-deps
   const next = useMemo(() => nextAppointment(events, now), [events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** Important appointments whose time is over and that are not marked done: NEXUS stays on them. */
+  const waiting = useMemo(() => importantWaiting(events, tasks, now), [events, tasks, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = useMemo(() => currentBlock(tasks, events, now), [tasks, events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const nextTask = next && !next.event.fixed && next.event.taskId ? tasks.find((t) => t.id === next.event.taskId && t.status !== "done" && !t.deletedAt) : undefined;
   const missed = useMemo(() => findMissed(tasks, events, now).slice(0, 4), [tasks, events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,8 +91,24 @@ export default function Dashboard() {
         <div className="contents">
           {/* Next appointment */}
           <Card>
-            <CardHeader title={current ? "Current task" : "Next appointment"} icon={<AlarmClock size={16} />} />
+            <CardHeader title={waiting.length ? "Important — not done yet" : current ? "Current task" : "Next appointment"} icon={waiting.length ? <TriangleAlert size={16} className="text-warning" /> : <AlarmClock size={16} />} />
             <div className="px-5 pb-5">
+              {waiting.length > 0 && (
+                <div className="mb-3 space-y-2">
+                  {waiting.slice(0, 3).map((w) => (
+                    <div key={w.id} className="rounded-lg px-3 py-2" style={{ background: "color-mix(in srgb, var(--warning) 12%, transparent)", border: "1px solid color-mix(in srgb, var(--warning) 40%, transparent)" }}>
+                      <button type="button" className="w-full text-left" onClick={() => ui.openEvent(w.id)} title="Open the appointment">
+                        <p className="font-semibold truncate"><span className="text-warning">★ </span>{w.title}</p>
+                        <p className="text-xs text-muted mt-0.5">{formatTime(w.startAt, KENYA_ZONE, settings.hour12)} · ended {humanDuration(now - w.endAt)} ago · stays here until you mark it done</p>
+                      </button>
+                      <Button size="sm" variant="primary" className="mt-2" icon={<CheckCircle2 size={13} />} onClick={() => void s.setAppointmentDone(w.id, true)}>
+                        Mark done
+                      </Button>
+                    </div>
+                  ))}
+                  {waiting.length > 3 && <p className="text-xs text-muted">+{waiting.length - 3} more important appointment{waiting.length - 3 === 1 ? "" : "s"} waiting</p>}
+                </div>
+              )}
               {current ? (
                 <CurrentTaskStatus event={current.event} task={current.task} now={now} />
               ) : next ? (

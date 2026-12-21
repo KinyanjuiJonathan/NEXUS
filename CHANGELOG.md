@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.54 (21 December 2026)
+
+**Important appointments stay until you mark them done**
+- An appointment marked Important (★) is never moved automatically: not when its time passes unfinished, not to make room for a fixed appointment, not when finished work pulls later blocks forward, and not in the queue. Other blocks are fitted around it, like a fixed appointment. Moving it by hand still asks for confirmation.
+- Once its time is over, an important appointment that is not marked done stays at the top of the dashboard ("Important — not done yet") until you press Mark done, on the dashboard or in the appointment. One linked to a task is done when the task is completed. Repeating appointments are not held, and ones that ended before 21 December 2026 are left alone.
+
 ## v1.1.53 (21 December 2026)
 
 **Captures copy the whole text box; resizing always works**
