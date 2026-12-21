@@ -29,8 +29,10 @@ pub fn installer_name(tag: &str) -> Option<String> {
 }
 
 /// The installer of NEXUS Preview, the side-by-side copy built for test builds (own name, own data folder).
+/// Since 1.1.56 it does not end in "-setup.exe": NEXUS up to 1.1.55 took the first release file ending
+/// in "-setup.exe" as its update, which was this one, and installed the Preview instead of updating.
 pub fn preview_installer_name(tag: &str) -> Option<String> {
-    is_version_tag(tag).then(|| format!("NEXUS-Preview_{}_x64-setup.exe", &tag[1..]))
+    is_version_tag(tag).then(|| format!("NEXUS-Preview_{}_x64-preview.exe", &tag[1..]))
 }
 
 // ---------------------------------------------------------------- release control
@@ -141,7 +143,7 @@ mod tests {
         assert_eq!(withdrawn_name("NEXUS v1.1.51 (withdrawn)"), "NEXUS v1.1.51 (withdrawn)");
         assert_eq!(restored_name("NEXUS v1.1.51 (withdrawn)"), "NEXUS v1.1.51");
         assert_eq!(restored_name("NEXUS v1.1.51"), "NEXUS v1.1.51");
-        assert_eq!(preview_installer_name("v1.1.51").as_deref(), Some("NEXUS-Preview_1.1.51_x64-setup.exe"));
+        assert_eq!(preview_installer_name("v1.1.51").as_deref(), Some("NEXUS-Preview_1.1.51_x64-preview.exe"));
         assert_eq!(preview_installer_name("latest"), None);
     }
 

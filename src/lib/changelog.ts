@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.56",
+    date: "2026-12-22",
+    title: "Updates install NEXUS again, not NEXUS Preview",
+    changes: [
+      "Since test builds started carrying a second installer for NEXUS Preview, updating could install and open NEXUS Preview instead of updating NEXUS, because NEXUS took the first installer it found. NEXUS now picks its own installer by its exact name, and the Preview's installer has a name older versions of NEXUS can't mistake for an update. Your data was never touched: it stays in NEXUS's own folder.",
+    ],
+  },
+  {
     version: "1.1.55",
     date: "2026-12-21",
     title: "Captures always reach the clipboard",

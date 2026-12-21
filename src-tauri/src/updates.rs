@@ -142,7 +142,12 @@ async fn from_list(url: &str) -> Result<Option<Release>, String> {
 /// A release as GitHub's API describes it.
 fn release_from(v: &Value) -> Release {
     let text = |k: &str| v[k].as_str().unwrap_or_default().to_string();
-    let installer = v["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(INSTALLER_SUFFIX))));
+    // This release's own NEXUS installer, by its exact name; never NEXUS Preview's, which sits beside it.
+    let own = installer_name(v["tag_name"].as_str().unwrap_or_default());
+    let assets = v["assets"].as_array();
+    let installer = assets
+        .and_then(|a| a.iter().find(|x| own.is_some() && x["name"].as_str() == own.as_deref()))
+        .or_else(|| assets.and_then(|a| a.iter().find(|x| x["name"].as_str().is_some_and(is_nexus_installer))));
     let asset = |k: &str| installer.and_then(|x| x[k].as_str()).unwrap_or_default().to_string();
     Release {
         version: text("tag_name"),
@@ -220,12 +225,17 @@ async fn from_pages(source: &Source<'_>) -> Result<Option<Release>, String> {
     }))
 }
 
+/// A NEXUS installer, not NEXUS Preview's (from before 1.1.56 its name also ended in "-setup.exe").
+fn is_nexus_installer(name: &str) -> bool {
+    name.ends_with(INSTALLER_SUFFIX) && !name.to_ascii_lowercase().contains("preview")
+}
+
 /// Download this project's installer, check it against its published checksum, run it without
 /// its wizard pages and close NEXUS so it can be replaced. The installer starts NEXUS again.
 #[tauri::command]
 pub async fn update_install(app: tauri::AppHandle, url: String, sha256: String) -> CmdResult<()> {
     let plain = url.chars().all(|c| c.is_ascii_alphanumeric() || "/:._-".contains(c));
-    if !url.starts_with(DOWNLOADS) || !url.ends_with(INSTALLER_SUFFIX) || url.contains("..") || !plain {
+    if !url.starts_with(DOWNLOADS) || !is_nexus_installer(url.rsplit('/').next().unwrap_or_default()) || url.contains("..") || !plain {
         return Err("That is not a NEXUS installer.".into());
     }
     let want = sha256.trim().to_ascii_lowercase();
@@ -352,6 +362,21 @@ mod tests {
             "/releases/download/v9.8.7/NEXUS_9.8.7_x64-setup.exe.sha256" if with_checksum => (200, vec![], format!("{SUM}  NEXUS_9.8.7_x64-setup.exe\n")),
             _ => (404, vec![], "Not Found".into()),
         }
+    }
+
+    #[test]
+    fn the_update_is_never_the_preview_installer() {
+        // As GitHub lists them: "NEXUS-Preview_…" sorts before "NEXUS_…".
+        let v: Value = serde_json::from_str(r#"{"tag_name":"v1.1.55","assets":[
+            {"name":"NEXUS-Preview_1.1.55_x64-setup.exe","size":1,"digest":"sha256:aa","browser_download_url":"https://x/NEXUS-Preview_1.1.55_x64-setup.exe"},
+            {"name":"NEXUS-Preview_1.1.55_x64-setup.exe.sha256","size":1},
+            {"name":"NEXUS_1.1.55_x64-setup.exe","size":2,"digest":"sha256:bb","browser_download_url":"https://x/NEXUS_1.1.55_x64-setup.exe"}]}"#).unwrap();
+        let r = release_from(&v);
+        assert_eq!(r.installer_url, "https://x/NEXUS_1.1.55_x64-setup.exe");
+        assert_eq!(r.installer_sha256, "bb");
+        assert!(!is_nexus_installer("NEXUS-Preview_1.1.55_x64-setup.exe"));
+        assert!(!is_nexus_installer("NEXUS-Preview_1.1.56_x64-preview.exe"));
+        assert!(is_nexus_installer("NEXUS_1.1.56_x64-setup.exe"));
     }
 
     #[test]

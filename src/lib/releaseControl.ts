@@ -74,6 +74,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.56": [
+    { id: "update-is-nexus", title: "Updating gives you NEXUS, not the Preview", how: "In your normal NEXUS, check for updates and install this version. NEXUS itself should restart on the new version (Settings → About shows it), with your own tasks and calendar. NEXUS Preview should not open." },
+  ],
   "1.1.55": [
     { id: "capture-paste", title: "Right-click, then paste everything", how: "In the Auto Typer, mark a reading region and right-click inside it a few times over different text, without clicking on NEXUS in between. Then click into Notepad and press Ctrl+V once: everything in the Auto Typer's text box should paste." },
   ],

@@ -329,7 +329,7 @@ pub async fn preview_open(app: AppHandle, state: State<'_, AppState>, url: Strin
     }
     let file = url.rsplit('/').next().unwrap_or_default().to_string();
     let plain = url.chars().all(|c| c.is_ascii_alphanumeric() || "/:._-".contains(c));
-    if !url.starts_with(DOWNLOADS) || !file.starts_with("NEXUS-Preview_") || !file.ends_with("_x64-setup.exe") || url.contains("..") || !plain {
+    if !url.starts_with(DOWNLOADS) || !file.starts_with("NEXUS-Preview_") || !(file.ends_with("_x64-preview.exe") || file.ends_with("_x64-setup.exe")) || url.contains("..") || !plain {
         return Err("That is not a NEXUS Preview installer.".into());
     }
     let want = sha256.trim().to_ascii_lowercase();
@@ -443,7 +443,7 @@ mod tests {
 
     fn release(id: u64, tag: &str, name: &str, prerelease: bool, body: &str) -> String {
         json!({ "id": id, "tag_name": tag, "name": name, "prerelease": prerelease, "draft": false, "body": body, "html_url": format!("https://example.invalid/{tag}"), "published_at": "", "assets": [
-            { "name": format!("NEXUS-Preview_{}_x64-setup.exe", &tag[1..]), "browser_download_url": format!("{DOWNLOADS}{tag}/NEXUS-Preview_{}_x64-setup.exe", &tag[1..]), "digest": format!("sha256:{}", "AB".repeat(32)) }
+            { "name": format!("NEXUS-Preview_{}_x64-preview.exe", &tag[1..]), "browser_download_url": format!("{DOWNLOADS}{tag}/NEXUS-Preview_{}_x64-preview.exe", &tag[1..]), "digest": format!("sha256:{}", "AB".repeat(32)) }
         ] })
         .to_string()
     }
@@ -462,7 +462,7 @@ mod tests {
         let rows = run(list(&base, Some("k"))).expect("a list");
         assert_eq!(rows.iter().map(|r| (r.tag.as_str(), r.latest, r.prerelease, r.withdrawn)).collect::<Vec<_>>(), vec![("v1.1.51", false, true, false), ("v1.1.49", false, true, true), ("v1.1.47", true, false, false)]);
         assert_eq!(rows[0].schema, Some(6));
-        assert!(rows[0].preview_url.ends_with("/v1.1.51/NEXUS-Preview_1.1.51_x64-setup.exe"));
+        assert!(rows[0].preview_url.ends_with("/v1.1.51/NEXUS-Preview_1.1.51_x64-preview.exe"));
         assert_eq!(rows[0].preview_sha256, "ab".repeat(32));
     }
 

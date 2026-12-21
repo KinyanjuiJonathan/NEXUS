@@ -134,7 +134,8 @@ jobs:
           npx tauri build --config src-tauri/tauri.preview.conf.json --bundles nsis
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
           $built = Get-Item -LiteralPath "src-tauri/target/release/bundle/nsis/NEXUS Preview_${version}_x64-setup.exe"
-          $name = "NEXUS-Preview_${version}_x64-setup.exe"
+          # Not "-setup.exe": NEXUS up to 1.1.55 updates with the first release file ending in that.
+          $name = "NEXUS-Preview_${version}_x64-preview.exe"
           $dest = Join-Path $env:RUNNER_TEMP $name
           Copy-Item -LiteralPath $built.FullName $dest
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $dest).Hash.ToLower()

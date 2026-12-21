@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.56 (22 December 2026)
+
+**Updates install NEXUS again, not NEXUS Preview**
+- Releases from v1.1.51 to v1.1.55 carry two installers: NEXUS's and NEXUS Preview's, and the Preview's comes first in GitHub's list. NEXUS took the first file ending in "-setup.exe" as its update, so updating installed and opened NEXUS Preview instead of updating NEXUS. NEXUS's own data was never touched.
+- NEXUS now takes its own installer by its exact name ("NEXUS_<version>_x64-setup.exe") and never one with "Preview" in it. The Preview's installer is now named "NEXUS-Preview_<version>_x64-preview.exe", so even older copies of NEXUS updating to this version pick the right file.
+
 ## v1.1.55 (21 December 2026)
 
 **Captures always reach the clipboard**
