@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Eye, KeyRound, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, Eye, KeyRound, Package, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
 import { nexus } from "@/store";
-import { native, openExternal, previewOpen, releaseKeyClear, releaseKeySet, releaseKeyStatus, releaseList, releasePublish, releaseRollBack, releaseWithdraw, type ReleaseRow } from "@/lib/platform";
+import { native, openExternal, previewOpen, releaseKeyClear, releaseKeySet, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseRollBack, releaseWithdraw, type ReleaseRow } from "@/lib/platform";
 import { isNewer } from "@/lib/updates";
+import { bundleOf } from "@/lib/releaseControl";
 import { confirm } from "./Confirm";
 import { Button, Input, cx } from "./ui";
 
@@ -109,8 +110,9 @@ export function ReleaseControl() {
   if (!native || connected === null) return null;
   if (!connected) return <Connect onDone={() => { setConnected(true); void load(); }} />;
 
-  const latest = rows?.find((r) => r.latest) ?? null;
-  const waiting = (rows ?? []).filter((r) => r.prerelease && !r.withdrawn && (!latest || isNewer(r.tag, latest.tag)));
+  const bundle = bundleOf(rows ?? []);
+  const latest = bundle.latest;
+  const waiting = [...bundle.builds].reverse();
   const earlier = (rows ?? []).filter((r) => !r.prerelease && !r.withdrawn && !r.latest && latest && isNewer(latest.tag, r.tag)).slice(0, 6);
   const withdrawn = (rows ?? []).filter((r) => r.withdrawn).slice(0, 4);
 
@@ -142,13 +144,25 @@ export function ReleaseControl() {
     }
   };
 
-  const approve = async (r: ReleaseRow) => {
+  const approve = (r: ReleaseRow, on: boolean) =>
+    act(`approve-${r.tag}`, () => releaseApprove(r.tag, on), on ? `${version(r.tag)} is approved for the next update` : `Approval of ${version(r.tag)} taken back`);
+
+  /** Release the bundle: publish the newest test build, which holds every change before it. */
+  const release = async (force = false) => {
+    const n = bundle.newest;
+    if (!n) return;
+    const list = bundle.builds.map((b) => version(b.tag)).join(", ");
+    const missing = bundle.builds.filter((b) => !b.approved).map((b) => version(b.tag));
     const ok = await confirm({
-      title: `Publish ${version(r.tag)} to everyone?`,
-      body: "It becomes the version every copy of NEXUS runs: each one installs it by itself the next time it checks (at start-up and once a day). You can roll back afterwards.",
-      confirmLabel: "Publish",
+      title: `Release ${version(n.tag)} to everyone?`,
+      body:
+        (bundle.builds.length > 1 ? `One update with every change in ${list}. ` : "") +
+        (force && missing.length ? `Not approved yet: ${missing.join(", ")}. ` : "") +
+        "Every copy of NEXUS installs it by itself the next time it checks (at start-up and once a day), with the full list of changes. You can roll back afterwards.",
+      confirmLabel: "Release",
+      danger: force && missing.length > 0,
     });
-    if (ok) await act(`approve-${r.tag}`, () => releasePublish(r.tag), `${version(r.tag)} is published: every copy will update to it`);
+    if (ok) await act(`release-${n.tag}`, () => releasePublish(n.tag), `${version(n.tag)} is released: every copy will update to it`);
   };
 
   const withdraw = async (r: ReleaseRow) => {
@@ -197,26 +211,57 @@ export function ReleaseControl() {
       {rows && (
         <>
           <section className="flex flex-col gap-2">
-            <p className="text-[10px] uppercase tracking-widest text-muted">Waiting for your approval</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Package size={14} className="text-accent" />
+              <p className="text-[10px] uppercase tracking-widest text-muted">Next update</p>
+              {bundle.builds.length > 0 && <span className="text-[11px] text-muted">{bundle.approved} of {bundle.builds.length} approved</span>}
+            </div>
             {waiting.length === 0 && <p className="text-xs text-muted">No test builds. When I publish one, it appears here.</p>}
+            {waiting.length > 0 && (
+              <div className="rounded-lg border border-line p-3 flex flex-col gap-2">
+                <p className="text-xs text-muted leading-relaxed">
+                  Test builds collect here until you release them. Each one holds every change before it, so trying the newest one in the preview tries them all. Approve each change as you're happy with it, then release them together as one update.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="primary" icon={<Rocket size={13} />} disabled={!!busy || !bundle.ready} onClick={() => void release()} title={bundle.ready ? "" : "Approve every test build first"}>
+                    {busy?.startsWith("release-") ? "Releasing…" : bundle.builds.length > 1 ? `Release all ${bundle.builds.length} as ${version(bundle.newest!.tag)}` : `Release ${version(bundle.newest!.tag)}`}
+                  </Button>
+                  {bundle.newest && (
+                    <Button size="sm" variant="outline" icon={<Eye size={13} />} disabled={!!busy || !bundle.newest.previewUrl || bundle.newest.previewSha256.length !== 64} onClick={() => void preview(bundle.newest!)} title="Install NEXUS Preview with a copy of your data and try every change in this update for real">
+                      {busy === `preview-${bundle.newest.tag}` ? "Preparing…" : "Preview the whole update"}
+                    </Button>
+                  )}
+                  {!bundle.ready && (
+                    <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void release(true)}>Release without every approval…</Button>
+                  )}
+                </div>
+              </div>
+            )}
             {waiting.map((r) => (
-              <div key={r.tag} className="rounded-lg border border-[color-mix(in_oklab,var(--accent)_45%,transparent)] bg-[color-mix(in_oklab,var(--accent)_6%,transparent)] p-3 flex flex-col gap-2">
+              <div key={r.tag} className={cx("rounded-lg border p-3 flex flex-col gap-2", r.approved ? "border-[color-mix(in_oklab,var(--success)_45%,transparent)]" : "border-[color-mix(in_oklab,var(--accent)_45%,transparent)] bg-[color-mix(in_oklab,var(--accent)_6%,transparent)]")}>
                 <div className="flex flex-wrap items-center gap-2">
+                  {r.approved ? <CheckCircle2 size={15} className="text-success" /> : <Circle size={15} className="text-muted" />}
                   <b className="text-sm">{version(r.tag)}</b>
-                  <span className="text-[10.5px] px-2 h-5 inline-flex items-center rounded-full bg-[color-mix(in_oklab,var(--accent)_16%,transparent)] text-accent font-semibold">test build</span>
+                  <span className={cx("text-[10.5px] px-2 h-5 inline-flex items-center rounded-full font-semibold", r.approved ? "bg-[color-mix(in_oklab,var(--success)_16%,transparent)] text-success" : "bg-[color-mix(in_oklab,var(--accent)_16%,transparent)] text-accent")}>{r.approved ? "approved" : "waiting"}</span>
                   <span className="text-[11px] text-muted">{day(r.publishedAt)}</span>
                 </div>
                 <Notes row={r} />
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="primary" icon={<Eye size={13} />} disabled={!!busy || !r.previewUrl || r.previewSha256.length !== 64} onClick={() => void preview(r)} title={r.previewUrl ? "Install NEXUS Preview with a copy of your data and try this version for real" : "This test build was published before previews existed"}>
-                    {busy === `preview-${r.tag}` ? "Preparing…" : "Preview this update"}
+                  <Button size="sm" variant={r.approved ? "ghost" : "outline"} icon={r.approved ? <Undo2 size={13} /> : <CheckCircle2 size={13} />} disabled={!!busy} onClick={() => void approve(r, !r.approved)}>
+                    {r.approved ? "Take back approval" : "Approve"}
                   </Button>
-                  <Button size="sm" variant="outline" icon={<Rocket size={13} />} disabled={!!busy} onClick={() => void approve(r)}>Approve and publish</Button>
+                  {r !== bundle.newest && (
+                    <Button size="sm" variant="ghost" icon={<Eye size={13} />} disabled={!!busy || !r.previewUrl || r.previewSha256.length !== 64} onClick={() => void preview(r)}>
+                      {busy === `preview-${r.tag}` ? "Preparing…" : "Preview this one"}
+                    </Button>
+                  )}
                   <Button size="sm" variant="ghost" icon={<Undo2 size={13} />} disabled={!!busy} onClick={() => void withdraw(r)}>Withdraw</Button>
                 </div>
-                {!r.previewUrl && <p className="text-[11px] text-muted">No preview copy for this one (it was published before previews). Install it by hand from its page, or approve it as it is.</p>}
               </div>
             ))}
+            {waiting.length > 1 && (
+              <p className="text-[11px] text-muted leading-relaxed">Withdrawing a test build hides it, but its change is still inside the builds after it. To leave a change out of the update, ask for it to be taken out; a new test build then replaces it.</p>
+            )}
           </section>
 
           <section className="flex flex-col gap-1.5">

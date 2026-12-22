@@ -4,6 +4,7 @@
  * Pure, so the rules are tested without GitHub.
  */
 import { isNewer } from "./updates";
+import type { ReleaseRow } from "./platform";
 
 // ---------------------------------------------------------------- data formats
 
@@ -74,6 +75,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.57": [
+    { id: "bundle-list", title: "The whole update in one checklist", how: "This checklist should show the checks of every test build since the last release (1.1.56 and 1.1.57), each under its version." },
+    { id: "approve-collects", title: "Approve collects, without releasing", how: "In your normal NEXUS, open Settings → About → Release control. Under Next update, press Approve on one test build: it turns green and says approved, and nothing is released (Everyone runs stays the same). Take back approval works too.", open: "settings" },
+    { id: "release-bundle", title: "Release them together", how: "Approve every test build, then press Release all. Everyone runs shows the newest version, and its What changed lists every version in the update." },
+  ],
   "1.1.56": [
     { id: "update-is-nexus", title: "Updating gives you NEXUS, not the Preview", how: "In your normal NEXUS, check for updates and install this version. NEXUS itself should restart on the new version (Settings → About shows it), with your own tasks and calendar. NEXUS Preview should not open." },
   ],
@@ -126,4 +132,38 @@ export function problemReport(checks: ReleaseCheck[], marks: Record<string, Chec
   const passed = checks.filter((c) => marks[c.id]?.mark === "works").map((c) => c.title);
   const body = [lines.join("\n"), extra.trim(), passed.length ? `Working: ${passed.join(", ")}.` : ""].filter(Boolean).join("\n\n");
   return { title, body };
+}
+
+// ---------------------------------------------------------------- bundles
+
+/**
+ * The next update: the test builds after the latest full release, oldest first. Each build holds
+ * every change before it, so releasing the newest releases them all, with all their notes.
+ * Withdrawn builds are left out (their notes are not shown), and the bundle is ready when every
+ * build in it is approved.
+ */
+export interface Bundle {
+  latest: ReleaseRow | null;
+  builds: ReleaseRow[];
+  newest: ReleaseRow | null;
+  approved: number;
+  ready: boolean;
+}
+
+export function bundleOf(rows: ReleaseRow[]): Bundle {
+  const latest = rows.find((r) => r.latest) ?? null;
+  const builds = rows
+    .filter((r) => r.prerelease && !r.withdrawn && (!latest || isNewer(r.tag, latest.tag)))
+    .sort((a, b) => (isNewer(a.tag, b.tag) ? 1 : isNewer(b.tag, a.tag) ? -1 : 0));
+  const approved = builds.filter((r) => r.approved).length;
+  return { latest, builds, newest: builds.at(-1) ?? null, approved, ready: builds.length > 0 && approved === builds.length };
+}
+
+/** The checks NEXUS Preview at `current` shows: every version after the latest full release up to its own, oldest first. */
+export function bundleChecks(current: string, latestTag: string | null): { version: string; checks: ReleaseCheck[] }[] {
+  const cur = current.replace(/^v/i, "");
+  return Object.keys(RELEASE_CHECKS)
+    .filter((v) => v === cur || (isNewer(cur, v) && (!latestTag || isNewer(v, latestTag))))
+    .sort((a, b) => (isNewer(a, b) ? 1 : isNewer(b, a) ? -1 : 0))
+    .map((version) => ({ version, checks: RELEASE_CHECKS[version] }));
 }

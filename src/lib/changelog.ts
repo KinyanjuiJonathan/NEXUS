@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.57",
+    date: "2026-12-22",
+    title: "Bundle test builds into one update",
+    changes: [
+      "Release control collects the test builds since the last release under \"Next update\". Approve each change when you're happy with it, without releasing it, then press Release all to send them to everyone as one update. Every copy sees one update listing all the changes.",
+      "NEXUS Preview's checklist now covers every change in the next update, grouped by version, so one preview tries them all. Approve collects them, and Approve and release now sends the whole update straight away.",
+    ],
+  },
+  {
     version: "1.1.56",
     date: "2026-12-22",
     title: "Updates install NEXUS again, not NEXUS Preview",

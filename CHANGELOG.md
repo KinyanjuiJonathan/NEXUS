@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.57 (22 December 2026)
+
+**Bundle test builds into one update**
+- Release control (Settings → About) now gathers every test build since the latest full release under "Next update". Each build can be approved, or have its approval taken back, without being released. The approval is kept in the release's name on GitHub ("(approved)"), so the preview and the normal NEXUS see the same approvals.
+- "Release all" publishes the newest test build, which holds every change before it, once all of them are approved. "Release without every approval…" is there for when you want to override that. The release notes every copy sees list every version in the update, newest first.
+- NEXUS Preview's checklist covers the whole next update, grouped by version. "Approve" approves this build and those before it. "Approve and release now" (on the newest build) releases the whole update.
+
 ## v1.1.56 (22 December 2026)
 
 **Updates install NEXUS again, not NEXUS Preview**

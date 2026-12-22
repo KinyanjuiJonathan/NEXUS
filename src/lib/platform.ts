@@ -368,6 +368,8 @@ export interface ReleaseRow {
   url: string;
   prerelease: boolean;
   withdrawn: boolean;
+  /** A test build approved for the next bundled release. */
+  approved: boolean;
   /** The latest full release: what every copy runs. */
   latest: boolean;
   schema: number | null;
@@ -401,6 +403,7 @@ export const releaseKeyClear = () => invokeSafe<void>("release_key_clear");
 export const releaseList = () => invokeSafe<ReleaseRow[]>("release_list");
 export const releasePublish = (tag: string) => invokeSafe<void>("release_publish", { tag });
 export const releaseRollBack = (to: string) => invokeSafe<string>("release_roll_back", { to });
+export const releaseApprove = (tag: string, approved: boolean) => invokeSafe<void>("release_approve", { tag, approved });
 export const releaseWithdraw = (tag: string) => invokeSafe<void>("release_withdraw", { tag });
 export const releaseReport = (tag: string, title: string, body: string) => invokeSafe<string>("release_report", { tag, title, body });
 export const releaseStatus = (tag: string) => invokeSafe<VersionStatus>("release_status", { tag });

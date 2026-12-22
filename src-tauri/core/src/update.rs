@@ -46,13 +46,58 @@ pub fn is_withdrawn(name: &str) -> bool {
 }
 
 pub fn withdrawn_name(name: &str) -> String {
-    if is_withdrawn(name) { name.trim_end().to_string() } else { format!("{}{WITHDRAWN}", name.trim_end()) }
+    format!("{}{WITHDRAWN}", restored_name(name))
 }
 
-/// The name a release had before it was withdrawn (for publishing it again).
+/// Marks a test build approved for the next bundled release (1.1.57 on): kept in its name on GitHub,
+/// so every PC with release control (and NEXUS Preview) sees the same approvals.
+pub const APPROVED: &str = " (approved)";
+
+pub fn is_approved(name: &str) -> bool {
+    name.trim_end().ends_with(APPROVED.trim_start())
+}
+
+pub fn approved_name(name: &str) -> String {
+    format!("{}{APPROVED}", restored_name(name))
+}
+
+/// A release's plain name, without "(withdrawn)" or "(approved)" (for publishing it).
 pub fn restored_name(name: &str) -> String {
-    let t = name.trim_end();
-    t.strip_suffix(WITHDRAWN.trim_start()).map(str::trim_end).unwrap_or(t).to_string()
+    let mut t = name.trim_end();
+    for mark in [WITHDRAWN, APPROVED] {
+        t = t.strip_suffix(mark.trim_start()).map(str::trim_end).unwrap_or(t);
+    }
+    t.to_string()
+}
+
+/// Release notes for a bundle: the notes of each version in it (newest first, each under its own
+/// heading, hidden markers removed), then the data-format marker of the newest. `parts` is
+/// (version tag, notes), oldest first, the last being the release that is published.
+pub fn bundle_notes(parts: &[(String, String)]) -> String {
+    let clean = |n: &str| {
+        let mut out = String::new();
+        let mut rest = n;
+        while let Some(i) = rest.find("<!--") {
+            out.push_str(&rest[..i]);
+            rest = rest[i..].find("-->").map_or("", |j| &rest[i + j + 3..]);
+        }
+        out.push_str(rest);
+        out.trim().to_string()
+    };
+    let Some((_, newest)) = parts.last() else { return String::new() };
+    if parts.len() == 1 {
+        return newest.clone();
+    }
+    let mut out = format!("This update brings together {} test builds.\n\n", parts.len());
+    for (tag, notes) in parts.iter().rev() {
+        out.push_str(&format!("### {tag}\n\n{}\n\n", clean(notes)));
+    }
+    let marker = newest.find("<!-- nexus-schema:").and_then(|i| newest[i..].find("-->").map(|j| newest[i..i + j + 3].to_string()));
+    match marker {
+        Some(m) => out.push_str(&m),
+        None => out = out.trim_end().to_string(),
+    }
+    out
 }
 
 /// The marker each release's notes carry from 1.1.51 on: the data format (schema version) of its database.
@@ -232,4 +277,26 @@ mod tests {
         assert!(refusal(403, true).contains("limiting"));
         assert_eq!(refusal(502, false), "The update server answered with an error (502).");
     }
+
+    #[test]
+    fn approvals_live_in_the_name() {
+        assert_eq!(approved_name("NEXUS v1.1.54"), "NEXUS v1.1.54 (approved)");
+        assert_eq!(approved_name("NEXUS v1.1.54 (approved)"), "NEXUS v1.1.54 (approved)");
+        assert!(is_approved("NEXUS v1.1.54 (approved)") && !is_approved("NEXUS v1.1.54"));
+        assert_eq!(withdrawn_name("NEXUS v1.1.54 (approved)"), "NEXUS v1.1.54 (withdrawn)");
+        assert_eq!(restored_name("NEXUS v1.1.54 (approved)"), "NEXUS v1.1.54");
+        assert_eq!(restored_name("NEXUS v1.1.54 (withdrawn)"), "NEXUS v1.1.54");
+    }
+
+    #[test]
+    fn a_bundle_lists_every_version_newest_first_with_one_marker() {
+        let parts = vec![("v1.1.53".to_string(), "Copy captures\n\n<!-- nexus-schema: 6 -->".to_string()), ("v1.1.54".to_string(), "Important stays\n<!-- nexus-schema: 6 -->".to_string())];
+        let n = bundle_notes(&parts);
+        assert!(n.starts_with("This update brings together 2 test builds."));
+        assert!(n.find("### v1.1.54").unwrap() < n.find("### v1.1.53").unwrap());
+        assert_eq!(n.matches("nexus-schema").count(), 1);
+        assert!(n.ends_with("<!-- nexus-schema: 6 -->"));
+        assert_eq!(bundle_notes(&parts[..1]), parts[0].1);
+    }
+
 }

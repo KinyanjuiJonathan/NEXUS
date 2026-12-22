@@ -14,7 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
-use nexus_core::update::{can_roll_back, is_version_tag, is_withdrawn, parse_sha256, preview_installer_name, restored_name, schema_of, withdrawn_name};
+use nexus_core::update::{approved_name, bundle_notes, can_roll_back, is_approved, is_version_tag, is_withdrawn, parse_sha256, preview_installer_name, restored_name, schema_of, version_key, withdrawn_name};
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -126,6 +126,8 @@ pub struct ReleaseRow {
     pub url: String,
     pub prerelease: bool,
     pub withdrawn: bool,
+    /// A test build approved for the next bundled release.
+    pub approved: bool,
     /// The latest full release: what every copy runs.
     pub latest: bool,
     /// Data format (database schema version), when it is known.
@@ -142,6 +144,7 @@ fn row(v: &Value, latest: &str) -> ReleaseRow {
     let asset = |k: &str| preview.as_ref().and_then(|a| a[k].as_str()).unwrap_or_default().to_string();
     ReleaseRow {
         withdrawn: is_withdrawn(&text("name")),
+        approved: is_approved(&text("name")),
         latest: !latest.is_empty() && tag == latest,
         schema: schema_of(&tag, &notes),
         prerelease: v["prerelease"].as_bool().unwrap_or(false),
@@ -188,12 +191,59 @@ async fn by_tag(base: &str, tag: &str, key: Option<&str>) -> Result<Value, Strin
     github(base, reqwest::Method::GET, &format!("/releases/tags/{tag}"), key, None).await
 }
 
+/// The test builds a release of `tag` brings to everyone: those after the latest full release, up to
+/// and including `tag`, not withdrawn, oldest first, as (tag, notes). Each build contains every
+/// change before it, so publishing the newest releases them all.
+async fn bundle(base: &str, key: &str, tag: &str) -> Vec<(String, String)> {
+    let Some(top) = version_key(tag) else { return vec![] };
+    let latest = github(base, reqwest::Method::GET, "/releases/latest", Some(key), None).await.ok();
+    let floor = latest.as_ref().and_then(|v| version_key(v["tag_name"].as_str().unwrap_or_default()));
+    let Ok(all) = github(base, reqwest::Method::GET, "/releases?per_page=30", Some(key), None).await else { return vec![] };
+    let mut parts: Vec<([u64; 4], String, String)> = all
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["prerelease"].as_bool() == Some(true) && !r["draft"].as_bool().unwrap_or(true) && !is_withdrawn(r["name"].as_str().unwrap_or_default()))
+        .filter_map(|r| {
+            let t = r["tag_name"].as_str()?;
+            let k = version_key(t)?;
+            (k <= top && floor.is_none_or(|f| k > f)).then(|| (k, t.to_string(), r["body"].as_str().unwrap_or_default().to_string()))
+        })
+        .collect();
+    parts.sort_by_key(|p| p.0);
+    parts.into_iter().map(|(_, t, n)| (t, n)).collect()
+}
+
 async fn publish(base: &str, key: &str, tag: &str) -> Result<(), String> {
     let rel = by_tag(base, tag, Some(key)).await?;
     let id = rel["id"].as_u64().ok_or("That release has no id on GitHub.")?;
     let name = restored_name(rel["name"].as_str().unwrap_or(tag));
-    github(base, reqwest::Method::PATCH, &format!("/releases/{id}"), Some(key), Some(json!({ "prerelease": false, "make_latest": "true", "name": name }))).await?;
+    let mut patch = json!({ "prerelease": false, "make_latest": "true", "name": name });
+    // Several test builds released together: the notes every copy sees list them all.
+    let parts = bundle(base, key, tag).await;
+    if parts.len() > 1 && parts.last().is_some_and(|p| p.0 == tag) {
+        patch["body"] = json!(bundle_notes(&parts));
+    }
+    github(base, reqwest::Method::PATCH, &format!("/releases/{id}"), Some(key), Some(patch)).await?;
     Ok(())
+}
+
+async fn approve(base: &str, key: &str, tag: &str, approved: bool) -> Result<(), String> {
+    let rel = by_tag(base, tag, Some(key)).await?;
+    let name = rel["name"].as_str().unwrap_or(tag);
+    if rel["prerelease"].as_bool() != Some(true) || is_withdrawn(name) {
+        return Err("Only a test build that is waiting for approval can be approved.".into());
+    }
+    let id = rel["id"].as_u64().ok_or("That release has no id on GitHub.")?;
+    let name = if approved { approved_name(name) } else { restored_name(name) };
+    github(base, reqwest::Method::PATCH, &format!("/releases/{id}"), Some(key), Some(json!({ "name": name }))).await?;
+    Ok(())
+}
+
+/// Approve a test build for the next bundled release (or take the approval back). Nothing is published.
+#[tauri::command]
+pub async fn release_approve(tag: String, approved: bool) -> CmdResult<()> {
+    approve(API, &token()?, &tag, approved).await
 }
 
 /// Approve a test build: it becomes the latest full release, and every copy installs it.
@@ -477,6 +527,47 @@ mod tests {
         let seen = seen.lock().expect("log");
         let patch: Value = serde_json::from_str(&seen.iter().find(|(m, _, _)| m == "PATCH").expect("a PATCH").2).expect("json");
         assert_eq!(patch, json!({ "prerelease": false, "make_latest": "true", "name": "NEXUS v1.1.51" }));
+    }
+
+    #[test]
+    fn publishing_the_newest_test_build_releases_the_whole_bundle() {
+        let (base, seen) = serve(|method, path| match (method, path) {
+            ("GET", "/releases/tags/v1.1.56") => (200, release(6, "v1.1.56", "NEXUS v1.1.56 (approved)", true, &format!("Fourth\n{}", schema_marker(6)))),
+            ("GET", "/releases/latest") => (200, release(2, "v1.1.53", "NEXUS v1.1.53", false, "")),
+            ("GET", "/releases?per_page=30") => (200, format!("[{},{},{},{},{}]",
+                release(6, "v1.1.56", "NEXUS v1.1.56 (approved)", true, &format!("Fourth\n{}", schema_marker(6))),
+                release(5, "v1.1.55", "NEXUS v1.1.55 (approved)", true, "Third"),
+                release(4, "v1.1.54", "NEXUS v1.1.54 (withdrawn)", true, "Dropped"),
+                release(2, "v1.1.53", "NEXUS v1.1.53", false, "Already out"),
+                release(1, "v1.1.52", "NEXUS v1.1.52", true, "Older"))),
+            ("PATCH", "/releases/6") => (200, "{}".into()),
+            _ => (404, "{}".into()),
+        });
+        run(publish(&base, "k", "v1.1.56")).expect("published");
+        let seen = seen.lock().expect("log");
+        let patch: Value = serde_json::from_str(&seen.iter().find(|(m, _, _)| m == "PATCH").expect("a PATCH").2).expect("json");
+        assert_eq!(patch["name"], "NEXUS v1.1.56");
+        assert_eq!(patch["make_latest"], "true");
+        let body = patch["body"].as_str().expect("combined notes");
+        assert!(body.contains("### v1.1.56") && body.contains("### v1.1.55"));
+        assert!(!body.contains("Dropped") && !body.contains("Already out") && !body.contains("Older"));
+        assert!(body.ends_with(&schema_marker(6)));
+    }
+
+    #[test]
+    fn approving_marks_the_name_and_only_test_builds() {
+        let (base, seen) = serve(|method, path| match (method, path) {
+            ("GET", "/releases/tags/v1.1.55") => (200, release(5, "v1.1.55", "NEXUS v1.1.55", true, "")),
+            ("GET", "/releases/tags/v1.1.47") => (200, release(1, "v1.1.47", "NEXUS v1.1.47", false, "")),
+            ("PATCH", _) => (200, "{}".into()),
+            _ => (404, "{}".into()),
+        });
+        run(approve(&base, "k", "v1.1.55", true)).expect("approved");
+        assert!(run(approve(&base, "k", "v1.1.47", true)).is_err());
+        let seen = seen.lock().expect("log");
+        let patches: Vec<_> = seen.iter().filter(|(m, _, _)| m == "PATCH").collect();
+        assert_eq!(patches.len(), 1);
+        assert_eq!(serde_json::from_str::<Value>(&patches[0].2).expect("json"), json!({ "name": "NEXUS v1.1.55 (approved)" }));
     }
 
     #[test]

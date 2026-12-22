@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RELEASE_CHECKS, checksFor, decideUpdate, problemReport, readyToPublish, schemaOf } from "./releaseControl";
+import { bundleChecks, bundleOf } from "./releaseControl";
 
 const latest = (version: string, notes = "") => ({ version, notes });
 const base = { preview: false, schema: 6, status: null };
@@ -71,5 +72,23 @@ describe("the checklist of a test build", () => {
     expect(r?.title).toBe(`Problem with ${checks[1].title.toLowerCase()}`);
     expect(r?.body).toContain(`**${checks[1].title}**: Run all stopped at Python`);
     expect(r?.body).toContain(`Working: ${checks[0].title}.`);
+  });
+});
+
+describe("bundles", () => {
+  const r = (tag: string, p: Partial<import("./platform").ReleaseRow> = {}) =>
+    ({ tag, name: `NEXUS ${tag}`, notes: "", publishedAt: "", url: "", prerelease: true, withdrawn: false, approved: false, latest: false, schema: 6, previewUrl: "", previewSha256: "", ...p }) as import("./platform").ReleaseRow;
+  it("collects the test builds after the latest full release, oldest first", () => {
+    const b = bundleOf([r("v1.1.56", { approved: true }), r("v1.1.55", { prerelease: false, latest: true }), r("v1.1.54"), r("v1.1.57"), r("v1.1.58", { withdrawn: true })]);
+    expect(b.latest?.tag).toBe("v1.1.55");
+    expect(b.builds.map((x) => x.tag)).toEqual(["v1.1.56", "v1.1.57"]);
+    expect(b.newest?.tag).toBe("v1.1.57");
+    expect([b.approved, b.ready]).toEqual([1, false]);
+    expect(bundleOf([r("v1.1.56", { approved: true }), r("v1.1.57", { approved: true }), r("v1.1.55", { prerelease: false, latest: true })]).ready).toBe(true);
+    expect(bundleOf([r("v1.1.55", { prerelease: false, latest: true })]).ready).toBe(false);
+  });
+  it("the preview's checklist covers every version after the latest release, up to its own", () => {
+    expect(bundleChecks("1.1.55", "v1.1.52").map((g) => g.version)).toEqual(["1.1.53", "1.1.54", "1.1.55"]);
+    expect(bundleChecks("1.1.55", "v1.1.55").map((g) => g.version)).toEqual(["1.1.55"]);
   });
 });

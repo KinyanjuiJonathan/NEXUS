@@ -296,6 +296,7 @@ pub fn run() {
             releases::release_key_status,
             releases::release_list,
             releases::release_publish,
+            releases::release_approve,
             releases::release_roll_back,
             releases::release_withdraw,
             releases::release_report,
