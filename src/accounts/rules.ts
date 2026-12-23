@@ -67,10 +67,10 @@ export function visibleTo(books: Books, session: Session): Books {
   const me = session.personId;
   const accounts = books.accounts.filter((a) => a.memberIds.includes(me));
   const ids = new Set(accounts.map((a) => a.id));
-  const projects = books.projects.filter((p) => ids.has(p.accountId));
+  const projects = books.projects.filter((p) => ids.has(p.accountId)).map((p) => ({ ...p, file: undefined }));
   const jobs = books.jobs.filter((j) => j.assigneeId === me).map((j) => ({ ...j, revenue: 0 }));
   return {
-    people: books.people.filter((p) => p.id === me).map((p) => ({ ...p, pin: null })),
+    people: books.people.filter((p) => p.id === me).map((p) => ({ ...p, pin: null, file: undefined })), // what the manager wrote about them stays private
     // the split and the tax rate are the owner's and the manager's business
     accounts: accounts.map((a) => ({ ...a, ownerSharePct: 0, taxPct: 0, notes: "", memberIds: a.memberIds.filter((m) => m === me), referrerId: null, referrerPct: 0, log: [], followUpOn: undefined, ownerId: null })),
     projects,

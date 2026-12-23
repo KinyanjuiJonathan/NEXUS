@@ -5,6 +5,7 @@ import { accountSummary, money, parseMoney } from "../finance";
 import { PLATFORMS, PLATFORM_CATEGORIES, WORK_TYPE_LABEL, platformById, type PlatformCategory } from "../platforms";
 import { ACCOUNT_STATUSES, type Account, type EntryKind, type KnownStatus, type Person, type WorkType } from "../types";
 import { accounts, useAccounts } from "../useAccounts";
+import { FileButton, PrivateFileDialog } from "./PrivateFile";
 import { Figure, Pill, Table, num, td } from "./parts";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
@@ -261,6 +262,7 @@ export function ClientsTab({ onEditAccount }: { onEditAccount: (a: Account) => v
   const [q, setQ] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [picker, setPicker] = useState<Person | null>(null);
+  const [fileOf, setFileOf] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const day = today();
@@ -303,7 +305,7 @@ export function ClientsTab({ onEditAccount }: { onEditAccount: (a: Account) => v
             title={client ? client.name : "Accounts without a client"}
             icon={<UserRound size={16} />}
             subtitle={client ? [client.clientNo ? `Client no. ${client.clientNo}` : "No client number", client.contact, `${list.length} account${list.length === 1 ? "" : "s"}`].filter(Boolean).join(" · ") : "Give each of these an owner under Accounts"}
-            right={client ? <Button size="sm" variant="soft" icon={<ListPlus size={14} />} onClick={() => setPicker(client)}>Add accounts</Button> : undefined}
+            right={client ? <span className="flex gap-1"><FileButton file={client.file} name={client.name} onClick={() => setFileOf(client.id)} /><Button size="sm" variant="soft" icon={<ListPlus size={14} />} onClick={() => setPicker(client)}>Add accounts</Button></span> : undefined}
           />
           {list.length === 0 ? <p className="px-5 pb-4 text-sm text-muted">No accounts yet. Use “Add accounts” to tick the platforms this client is on.</p> : (
             <Table head={["Account", "Status", "Work", "Taskers helping", "Revenue", "Tax held", ""]} className="px-2 pb-3">
@@ -346,6 +348,7 @@ export function ClientsTab({ onEditAccount }: { onEditAccount: (a: Account) => v
           )}
         </Card>
       ))}
+      <PrivateFileDialog target={fileOf ? { kind: "person", id: fileOf } : null} onClose={() => setFileOf(null)} />
       <PlatformPicker client={picker} onClose={() => setPicker(null)} />
       {detail && <AccountDetail id={detail} onClose={() => setDetail(null)} onEdit={(a) => { setDetail(null); onEditAccount(a); }} />}
     </div>

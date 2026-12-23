@@ -9,6 +9,7 @@ import { accounts, useAccounts } from "../useAccounts";
 import { JOB_STATUS } from "./Tasker";
 import { Figure, FormDialog, Pill, Table, num, td } from "./parts";
 import { AccountFields, ClientsTab, PlatformsTab, TypePill, statusOf } from "./Clients";
+import { FileButton, PrivateFileDialog } from "./PrivateFile";
 import { WITHHOLDING_PCT } from "../platforms";
 
 type Tab = "overview" | "clients" | "accounts" | "people" | "work" | "ledger" | "platforms";
@@ -113,11 +114,13 @@ function People() {
   const people = useAccounts((s) => s.books.people);
   const [edit, setEdit] = useState<Partial<Person> | null>(null);
   const [pin, setPin] = useState("");
+  const [fileOf, setFileOf] = useState<string | null>(null);
   const open = (p: Partial<Person> | null) => {
     setPin("");
     setEdit(p);
   };
   return (
+    <>
     <Card>
       <CardHeader title="People" icon={<Users size={16} />} subtitle="Clients (account owners), taskers and referrers" right={<Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => open({ name: "", owner: false, tasker: true, contact: "", active: true })}>Add person</Button>} />
       {people.length === 0 ? <EmptyState icon={<Users size={22} />} title="Nobody yet" body="Add the owners of the accounts you manage, and the taskers who work on them." /> : (
@@ -128,11 +131,14 @@ function People() {
               <td className={td}><span className="flex gap-1">{p.owner && <Pill tone="var(--accent-2)">Owner</Pill>}{p.tasker && <Pill tone="var(--accent)">Tasker</Pill>}{p.referrer && <Pill tone="var(--warning)">Referrer</Pill>}{!p.active && <Pill>Inactive</Pill>}</span></td>
               <td className={`${td} text-fg-2`}>{p.contact || "—"}</td>
               <td className={td}>{p.tasker ? (p.pin ? <Pill tone="var(--success)">PIN set</Pill> : <Pill tone="var(--warning)">No PIN</Pill>) : <span className="text-muted">—</span>}</td>
-              <td className={`${td} text-right`}><Button size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => open(p)}>Edit</Button></td>
+              <td className={`${td} text-right whitespace-nowrap`}><FileButton file={p.file} name={p.name} onClick={() => setFileOf(p.id)} /><Button size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => open(p)}>Edit</Button></td>
             </tr>
           ))}
         </Table>
       )}
+    </Card>
+    {/* outside the card: its blur would otherwise make the dialogs position themselves inside it */}
+      <PrivateFileDialog target={fileOf ? { kind: "person", id: fileOf } : null} onClose={() => setFileOf(null)} />
       <FormDialog
         open={!!edit}
         title={edit?.id ? "Edit person" : "Add person"}
@@ -149,7 +155,7 @@ function People() {
         {edit?.tasker && <Field label={edit?.pin ? "New PIN (leave empty to keep the current one)" : "PIN for signing in to the taskers' side"} hint="At least 4 characters. Only a scrambled form is stored."><Input type="password" value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="new-password" /></Field>}
         <Toggle checked={edit?.active !== false} onChange={(v) => setEdit({ ...edit, active: v })} label="Active" description="Inactive people keep their history but cannot sign in or be given new tasks." />
       </FormDialog>
-    </Card>
+    </>
   );
 }
 
@@ -232,6 +238,7 @@ function Work() {
   const books = useAccounts((s) => s.books);
   const [accountId, setAccountId] = useState<string>("all");
   const [project, setProject] = useState<Partial<Project> | null>(null);
+  const [fileOf, setFileOf] = useState<string | null>(null);
   const [place, setPlace] = useState<{ project: Project; mode: "move" | "copy"; to: string } | null>(null);
   const [job, setJob] = useState<(Partial<Job> & { rateText?: string; revenueText?: string }) | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -267,6 +274,7 @@ function Work() {
                       <span className="font-medium text-sm">{p.name}</span>
                       {p.status !== "active" && <Pill>{p.status}</Pill>}
                       <span className="ml-auto flex gap-1">
+                        <FileButton file={p.file} name={p.name} onClick={() => setFileOf(p.id)} />
                         <Button size="sm" variant="ghost" icon={<Plus size={13} />} onClick={() => openJob({ title: "", projectId: p.id, assigneeId: null, rateType: "fixed", rate: 0, hours: 0, revenue: 0, notes: "" })}>Task</Button>
                         <Button size="sm" variant="ghost" icon={<ArrowRightLeft size={13} />} disabled={books.accounts.length < 2} onClick={() => setPlace({ project: p, mode: "move", to: books.accounts.find((x) => x.id !== a.id)?.id ?? "" })} title="Move this project to another account">Move</Button>
                         <Button size="sm" variant="ghost" icon={<Copy size={13} />} disabled={books.accounts.length < 2} onClick={() => setPlace({ project: p, mode: "copy", to: books.accounts.find((x) => x.id !== a.id)?.id ?? "" })} title="Give another account the same project">Copy</Button>
@@ -301,6 +309,7 @@ function Work() {
         );
       })}
 
+      <PrivateFileDialog target={fileOf ? { kind: "project", id: fileOf } : null} onClose={() => setFileOf(null)} />
       <FormDialog open={!!project} title={project?.id ? "Edit project" : "Add project"} onClose={() => setProject(null)} onSave={() => accounts().saveProject({ ...(project as Project), name: project?.name ?? "", accountId: project?.accountId ?? "" })} onRemove={project?.id ? () => accounts().remove("project", project.id!) : undefined}>
         <Field label="Project name"><Input autoFocus value={project?.name ?? ""} onChange={(e) => setProject({ ...project, name: e.target.value })} /></Field>
         <Field label="Status"><Select value={project?.status ?? "active"} onChange={(e) => setProject({ ...project, status: e.target.value as Project["status"] })}><option value="active">Active</option><option value="paused">Paused</option><option value="done">Done</option></Select></Field>

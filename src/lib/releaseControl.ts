@@ -75,6 +75,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.59": [
+    { id: "private-file", title: "A private file on each person", how: "Open Accounts as the manager, go to People and press File on a tasker or client. Set some stars, add a review, a note and a link, press Done, then open it again: everything is still there, and the average shows next to File." },
+    { id: "project-file", title: "And on each project", how: "Under Projects & tasks, press File on a project and rate it. Under Clients, the same File button is next to each client's name." },
+    { id: "file-hidden", title: "Taskers cannot see it", how: "Sign out and sign in as a tasker you wrote about. Nothing from the file should appear anywhere on their side." },
+  ],
   "1.1.58": [
     { id: "clients", title: "Clients and their accounts", how: "Open Accounts and sign in as the manager. Under People, add a client (Owns accounts) with a client number. Under Clients, press Add accounts, tick a few platforms and add them: each appears as Not yet activated with 15% withholding." },
     { id: "status-work", title: "Status, work and taskers", how: "Under Clients, change an account's status from the list and switch it to Has work. With nobody helping it shows \"Nobody yet\"; put a tasker on it under Accounts and the name appears. The filter \"Has work, no tasker helping\" finds the rest." },

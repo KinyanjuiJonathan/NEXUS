@@ -2,6 +2,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { checkSecret, makeSecret, pinProblem } from "./auth";
 import type { RecordStore } from "./backend";
 import { WITHHOLDING_PCT, platformById } from "./platforms";
+import { EMPTY_FILE, checkFile, type FileKind, type PrivateFile } from "./privateFile";
 import { blockers, checkAccount, checkJob, checkProject, nextStatuses } from "./rules";
 import { EMPTY_BOOKS, type Account, type Books, type Entry, type Id, type Job, type JobStatus, type Person, type Project, type RecordKind, type Secret, type Session } from "./types";
 
@@ -35,6 +36,8 @@ export interface AccountsState {
   addPlatformAccounts(ownerId: Id, platformIds: string[]): Promise<string | number>;
   /** Add a dated note to an account's history. */
   addLog(accountId: Id, text: string): Promise<string | null>;
+  /** Change the manager's private file on a person or project; `change` gets the file as it is stored now. */
+  updateFile(kind: FileKind, id: Id, change: (f: PrivateFile) => PrivateFile): Promise<string | null>;
   saveProject(p: Partial<Project> & { name: string; accountId: Id }): Promise<string | null>;
   /** Move a project to another account (it is in one account at a time). */
   moveProject(projectId: Id, accountId: Id): Promise<string | null>;
@@ -160,6 +163,20 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         return null;
       },
 
+      async updateFile(kind, rid, change) {
+        if (!admin()) return NOT_MANAGER;
+        const person = kind === "person" ? get().books.people.find((x) => x.id === rid) : undefined;
+        const project = kind === "project" ? get().books.projects.find((x) => x.id === rid) : undefined;
+        const record = person ?? project;
+        if (!record) return `That ${kind} no longer exists.`;
+        const file = change(record.file ?? EMPTY_FILE);
+        const bad = checkFile(kind, file);
+        if (bad) return bad;
+        if (person) await put("person", { ...person, file });
+        else if (project) await put("project", { ...project, file });
+        return null;
+      },
+
       async setMember(accountId, personId, member) {
         if (!admin()) return NOT_MANAGER;
         const a = get().books.accounts.find((x) => x.id === accountId);
@@ -207,7 +224,7 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         if (!admin()) return NOT_MANAGER;
         const p = get().books.projects.find((x) => x.id === projectId);
         if (!p) return "That project no longer exists.";
-        const next: Project = { ...p, id: id(), accountId, status: "active", createdAt: now() };
+        const next: Project = { ...p, id: id(), accountId, status: "active", createdAt: now(), file: undefined };
         const bad = checkProject(get().books, next);
         if (bad) return bad;
         await put("project", next);

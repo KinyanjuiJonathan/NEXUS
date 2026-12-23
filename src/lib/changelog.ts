@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.59",
+    date: "2026-12-23",
+    title: "Accounts: a private file on each person and project",
+    changes: [
+      "Every client, tasker, referrer and project now has a private file: star ratings, dated reviews, notes and links. Press File under People, Clients or Projects & tasks. Only the manager sees it, and the average rating shows on the button.",
+      "The Add and Edit person window opens in the middle of the screen again instead of low down and cut off.",
+    ],
+  },
+  {
     version: "1.1.58",
     date: "2026-12-23",
     title: "Accounts: clients, platforms, statuses, tax held and referrers",

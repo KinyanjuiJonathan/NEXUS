@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.59 (23 December 2026)
+
+**Accounts: a private file on each person and project**
+- People, clients and projects each have a private file with star ratings, dated reviews, notes and links. People are rated on quality, reliability, communication and knowledge; projects on pay, supply of tasks, clarity and whether you would take them again.
+- Only the manager sees the file. It is taken out of everything a signed-in tasker's side receives, and a copied project starts without one.
+- Notes are stored with the rest of the Accounts data and are not encrypted; the box says so.
+- Fixed: the Add and Edit person window was positioned inside the People card, so it opened low and could be cut off.
+- No change to the data format.
+
 ## v1.1.58 (23 December 2026)
 
 **Accounts: clients, platforms, statuses, tax held and referrers**

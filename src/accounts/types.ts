@@ -9,6 +9,8 @@
  * Money is kept in minor units (cents), so sums are exact.
  */
 
+import type { PrivateFile } from "./privateFile";
+
 export type Id = string;
 
 /** Someone in the system: an account owner, a tasker, or both. */
@@ -26,6 +28,8 @@ export interface Person {
   referrer?: boolean;
   /** Sign-in secret for the taskers' side (salted hash, never the PIN itself). */
   pin: Secret | null;
+  /** The manager's ratings, reviews and notes on this person; never shown to a tasker (1.1.59). */
+  file?: PrivateFile;
   active: boolean;
   createdAt: number;
 }
@@ -107,6 +111,8 @@ export interface Project {
   name: string;
   status: "active" | "paused" | "done";
   notes: string;
+  /** The manager's ratings, reviews and notes on this project; never shown to a tasker (1.1.59). */
+  file?: PrivateFile;
   createdAt: number;
 }
 
