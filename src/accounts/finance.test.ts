@@ -25,6 +25,8 @@ const BOOKS: Books = {
     job("j4", "logo", { assigneeId: "tess", rate: 5_000, revenue: 20_000, status: "approved", approvedAt: 7 }),
     job("j5", "site-kes", { assigneeId: "omar", rate: 300_000, revenue: 1_000_000, status: "approved", approvedAt: 8 }),
   ],
+  documents: [],
+  platforms: [],
   entries: [
     entry("e1", "upwork-amina", "tasker_pay", 15_000, { personId: "omar", jobId: "j2" }),
     entry("e2", "upwork-amina", "tax", 10_000),

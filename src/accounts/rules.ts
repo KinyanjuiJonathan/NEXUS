@@ -76,11 +76,14 @@ export function visibleTo(books: Books, session: Session): Books {
     projects,
     jobs,
     entries: books.entries.filter((e) => e.kind === "tasker_pay" && e.personId === me),
+    documents: [],
+    platforms: [],
   };
 }
 
 /** Whether removing something would leave other records pointing at nothing. */
 export function blockers(books: Books, kind: "person" | "account" | "project", id: Id): string | null {
+  if (kind !== "account" && books.documents.some((d) => d.ownerId === id)) return `This ${kind} has documents. Remove them from the file first.`;
   if (kind === "person") {
     if (books.accounts.some((a) => a.ownerId === id)) return "This person owns an account. Give the account another owner first.";
     if (books.accounts.some((a) => a.referrerId === id)) return "This person is the referrer of an account. Take them off that account first.";

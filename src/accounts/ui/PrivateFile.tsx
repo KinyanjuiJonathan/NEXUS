@@ -6,6 +6,7 @@ import { copyText, native, openExternal } from "@/lib/platform";
 import { CRITERIA, EMPTY_FILE, overall, type FileKind, type PrivateFile } from "../privateFile";
 import type { Id } from "../types";
 import { accounts, useAccounts } from "../useAccounts";
+import { Documents } from "./Documents";
 
 const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -33,7 +34,7 @@ export function Stars({ value, onChange, label, size = 16 }: { value: number; on
 export function FileButton({ file, name, onClick }: { file?: PrivateFile; name: string; onClick: () => void }) {
   const avg = overall(file);
   return (
-    <Button size="sm" variant="ghost" icon={<Lock size={13} />} onClick={onClick} aria-label={`Private file of ${name}`} title="Your ratings, reviews and notes. Only the manager sees them.">
+    <Button size="sm" variant="ghost" icon={<Lock size={13} />} onClick={onClick} aria-label={`Private file of ${name}`} title="Documents, notes, links and your own ratings. Only the manager sees them.">
       File{avg != null && <span className="ml-1 inline-flex items-center gap-0.5 text-warning tabular">{avg.toFixed(1)}<Star size={11} fill="currentColor" /></span>}
     </Button>
   );
@@ -77,34 +78,8 @@ function FileBody({ kind, id, onClose }: { kind: FileKind; id: Id; onClose: () =
   return (
     <Modal open onClose={() => void close()} title={`Private file · ${record.name}`} icon={<Lock size={16} />} width={680} footer={<><span className="mr-auto text-xs text-muted">Only the manager sees this. Changes are saved as you make them.</span><Button variant="primary" onClick={() => void close()}>Done</Button></>}>
       <div className="flex flex-col gap-5">
-        <section>
-          <Heading icon={<Star size={12} />}>My rating{avg != null && <span className="text-warning tabular normal-case tracking-normal text-xs">{avg.toFixed(1)} of 5</span>}</Heading>
-          <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5">
-            {CRITERIA[kind].map((c) => (
-              <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="text-fg-2">{c.label}</span>
-                <Stars label={c.label} value={file.ratings[c.id] ?? 0} onChange={(n) => void change((f) => { const ratings = { ...f.ratings }; if (n) ratings[c.id] = n; else delete ratings[c.id]; return { ...f, ratings }; })} />
-              </div>
-            ))}
-          </div>
-        </section>
+        <Documents kind={kind} id={id} />
         {error && <p role="alert" className="text-xs text-danger">{error}</p>}
-
-        <section>
-          <Heading icon={<MessageSquareText size={12} />}>Reviews</Heading>
-          <form className="flex flex-col gap-2" onSubmit={async (e) => { e.preventDefault(); if (await change((f) => ({ ...f, reviews: [...f.reviews, { ...entry(), stars: review.stars, text: review.text.trim() }] }))) setReview({ stars: 0, text: "" }); }}>
-            <Textarea rows={2} placeholder="How did it go this time?" value={review.text} onChange={(e) => setReview({ ...review, text: e.target.value })} aria-label="Review" />
-            <div className="flex items-center justify-between"><Stars label="Review" value={review.stars} onChange={(stars) => setReview({ ...review, stars })} /><Button type="submit" size="sm" variant="soft">Add review</Button></div>
-          </form>
-          <ul className="mt-2 flex flex-col gap-2">
-            {[...file.reviews].reverse().map((r) => (
-              <li key={r.id} className="rounded-lg border border-line px-3 py-2 text-sm">
-                <div className="flex items-center gap-2 text-[11px] text-muted"><Stars label="Review" value={r.stars} size={12} />{day(r.at)}<span className="ml-auto"><IconButton label="Delete review" size={24} onClick={() => void drop("reviews", r.id, "review")}><Trash2 size={12} /></IconButton></span></div>
-                <p className="whitespace-pre-wrap break-words">{r.text}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
 
         <section>
           <Heading icon={<StickyNote size={12} />}>Notes</Heading>
@@ -136,6 +111,34 @@ function FileBody({ kind, id, onClose }: { kind: FileKind; id: Id; onClose: () =
                 {!native && <IconButton label="Open link" size={26} onClick={() => void openExternal(l.url)}><ExternalLink size={13} /></IconButton>}
                 <IconButton label="Copy link" size={26} onClick={() => void copyText(l.url).catch(() => setError("The link could not be copied."))}><Copy size={13} /></IconButton>
                 <IconButton label="Delete link" size={26} onClick={() => void drop("links", l.id, "link")}><Trash2 size={13} /></IconButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section>
+          <Heading icon={<Star size={12} />}>My rating{avg != null && <span className="text-warning tabular normal-case tracking-normal text-xs">{avg.toFixed(1)} of 5</span>}</Heading>
+          <div className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5">
+            {CRITERIA[kind].map((c) => (
+              <div key={c.id} className="flex items-center justify-between gap-2 text-sm">
+                <span className="text-fg-2">{c.label}</span>
+                <Stars label={c.label} value={file.ratings[c.id] ?? 0} onChange={(n) => void change((f) => { const ratings = { ...f.ratings }; if (n) ratings[c.id] = n; else delete ratings[c.id]; return { ...f, ratings }; })} />
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <Heading icon={<MessageSquareText size={12} />}>Reviews</Heading>
+          <form className="flex flex-col gap-2" onSubmit={async (e) => { e.preventDefault(); if (await change((f) => ({ ...f, reviews: [...f.reviews, { ...entry(), stars: review.stars, text: review.text.trim() }] }))) setReview({ stars: 0, text: "" }); }}>
+            <Textarea rows={2} placeholder="How did it go this time?" value={review.text} onChange={(e) => setReview({ ...review, text: e.target.value })} aria-label="Review" />
+            <div className="flex items-center justify-between"><Stars label="Review" value={review.stars} onChange={(stars) => setReview({ ...review, stars })} /><Button type="submit" size="sm" variant="soft">Add review</Button></div>
+          </form>
+          <ul className="mt-2 flex flex-col gap-2">
+            {[...file.reviews].reverse().map((r) => (
+              <li key={r.id} className="rounded-lg border border-line px-3 py-2 text-sm">
+                <div className="flex items-center gap-2 text-[11px] text-muted"><Stars label="Review" value={r.stars} size={12} />{day(r.at)}<span className="ml-auto"><IconButton label="Delete review" size={24} onClick={() => void drop("reviews", r.id, "review")}><Trash2 size={12} /></IconButton></span></div>
+                <p className="whitespace-pre-wrap break-words">{r.text}</p>
               </li>
             ))}
           </ul>

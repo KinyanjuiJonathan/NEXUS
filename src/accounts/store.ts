@@ -1,10 +1,10 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { checkSecret, makeSecret, pinProblem } from "./auth";
-import type { RecordStore } from "./backend";
-import { WITHHOLDING_PCT, platformById } from "./platforms";
+import { nativeFiles, type FileStore, type RecordStore } from "./backend";
+import { PLATFORM_CATEGORIES, WITHHOLDING_PCT, allPlatforms, findPlatform, platformById } from "./platforms";
 import { EMPTY_FILE, checkFile, type FileKind, type PrivateFile } from "./privateFile";
 import { blockers, checkAccount, checkJob, checkProject, nextStatuses } from "./rules";
-import { EMPTY_BOOKS, type Account, type Books, type Entry, type Id, type Job, type JobStatus, type Person, type Project, type RecordKind, type Secret, type Session } from "./types";
+import { EMPTY_BOOKS, type Account, type Books, type Doc, type DocCategory, type Entry, type Id, type Job, type JobStatus, type Person, type PlatformRecord, type Project, type RecordKind, type Secret, type Session } from "./types";
 
 /**
  * The module's state: the books, who is signed in, and every change that can
@@ -34,6 +34,16 @@ export interface AccountsState {
   setMember(accountId: Id, personId: Id, member: boolean): Promise<string | null>;
   /** Open one account per chosen platform for a client, each "not yet activated" with the usual 15% withholding. Returns how many were added. */
   addPlatformAccounts(ownerId: Id, platformIds: string[]): Promise<string | number>;
+  /** Store copies of files for a person or project. */
+  addDocuments(kind: FileKind, ownerId: Id, paths: string[], category: DocCategory): Promise<string | null>;
+  /** Remember where a folder is, without copying it. */
+  linkFolder(kind: FileKind, ownerId: Id, path: string, category: DocCategory): Promise<string | null>;
+  removeDocument(id: Id): Promise<string | null>;
+  /** Add or change one of the manager's own platforms. */
+  saveOwnPlatform(p: { id?: Id } & NonNullable<PlatformRecord["own"]>): Promise<string | null>;
+  removeOwnPlatform(id: Id): Promise<string | null>;
+  /** The manager's own scores for any platform. */
+  ratePlatform(id: Id, mine: NonNullable<PlatformRecord["mine"]>): Promise<string | null>;
   /** Add a dated note to an account's history. */
   addLog(accountId: Id, text: string): Promise<string | null>;
   /** Change the manager's private file on a person or project; `change` gets the file as it is stored now. */
@@ -52,10 +62,10 @@ export interface AccountsState {
   logHours(jobId: Id, hours: number): Promise<string | null>;
 }
 
-const LISTS: Record<Exclude<RecordKind, "auth">, keyof Books> = { person: "people", account: "accounts", project: "projects", job: "jobs", entry: "entries" };
+const LISTS: Record<Exclude<RecordKind, "auth">, keyof Books> = { person: "people", account: "accounts", project: "projects", job: "jobs", entry: "entries", document: "documents", platform: "platforms" };
 const NOT_MANAGER = "Only the manager can do that.";
 
-export function createAccountsStore(records: RecordStore, now: () => number = () => Date.now(), id: () => string = () => crypto.randomUUID()): StoreApi<AccountsState> {
+export function createAccountsStore(records: RecordStore, now: () => number = () => Date.now(), id: () => string = () => crypto.randomUUID(), files: FileStore = nativeFiles): StoreApi<AccountsState> {
   return createStore<AccountsState>()((set, get) => {
     const admin = () => get().session?.role === "admin";
     /** Save one record and put it in the books. */
@@ -73,15 +83,17 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
       adminSecret: null,
 
       async load() {
-        const [people, accounts, projects, jobs, entries, auth] = await Promise.all([
+        const [people, accounts, projects, jobs, entries, documents, platforms, auth] = await Promise.all([
           records.list<Person>("person"),
           records.list<Account>("account"),
           records.list<Project>("project"),
           records.list<Job>("job"),
           records.list<Entry>("entry"),
+          records.list<Doc>("document"),
+          records.list<PlatformRecord>("platform"),
           records.list<{ id: string; secret: Secret }>("auth"),
         ]);
-        set({ ready: true, books: { people, accounts, projects, jobs, entries }, adminSecret: auth.find((a) => a.id === "admin")?.secret ?? null });
+        set({ ready: true, books: { people, accounts, projects, jobs, entries, documents, platforms }, adminSecret: auth.find((a) => a.id === "admin")?.secret ?? null });
       },
 
       async setAdminPasscode(pin) {
@@ -143,7 +155,7 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         if (!owner) return "Choose a client marked as an owner.";
         let added = 0;
         for (const pid of platformIds) {
-          const pf = platformById(pid);
+          const pf = findPlatform(get().books, pid);
           if (!pf) continue;
           const name = `${pf.name} · ${owner.name}`;
           if (get().books.accounts.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) continue;
@@ -160,6 +172,75 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         if (!a) return "That account no longer exists.";
         if (!text.trim()) return "Write the note first.";
         await put("account", { ...a, log: [...(a.log ?? []), { at: now(), text: text.trim() }] });
+        return null;
+      },
+
+      async addDocuments(kind, ownerId, paths, category) {
+        if (!admin()) return NOT_MANAGER;
+        if (!get().books[kind === "person" ? "people" : "projects"].some((x) => x.id === ownerId)) return `That ${kind} no longer exists.`;
+        const failed: string[] = [];
+        for (const path of paths) {
+          const did = id();
+          try {
+            const { name, size } = await files.add(did, path);
+            try {
+              await put("document", { id: did, ownerKind: kind, ownerId, category, name, size, at: now() });
+            } catch (e) {
+              await files.remove(did).catch(() => {}); // no file without its record
+              throw e;
+            }
+          } catch (e) {
+            failed.push(`${path.split(/[\\/]/).pop()}: ${e instanceof Error ? e.message : String(e)}`);
+          }
+        }
+        return failed.length ? failed.join(" ") : null;
+      },
+
+      async linkFolder(kind, ownerId, path, category) {
+        if (!admin()) return NOT_MANAGER;
+        if (!get().books[kind === "person" ? "people" : "projects"].some((x) => x.id === ownerId)) return `That ${kind} no longer exists.`;
+        if (get().books.documents.some((d) => d.ownerId === ownerId && d.folder === path)) return "That folder is already linked here.";
+        await put("document", { id: id(), ownerKind: kind, ownerId, category, name: path.split(/[\\/]/).filter(Boolean).pop() ?? path, size: 0, folder: path, at: now() });
+        return null;
+      },
+
+      async removeDocument(did) {
+        if (!admin()) return NOT_MANAGER;
+        const d = get().books.documents.find((x) => x.id === did);
+        if (!d) return "That document no longer exists.";
+        if (!d.folder) await files.remove(did); // first, so a file that is open keeps its record
+        await records.remove("document", did);
+        set({ books: { ...get().books, documents: get().books.documents.filter((x) => x.id !== did) } });
+        return null;
+      },
+
+      async saveOwnPlatform({ id: pid, ...own }) {
+        if (!admin()) return NOT_MANAGER;
+        const name = own.name.trim();
+        if (!name) return "Give the platform a name.";
+        if (!(own.category in PLATFORM_CATEGORIES)) return "Choose what kind of platform it is.";
+        if (allPlatforms(get().books.platforms).some((p) => p.id !== pid && p.name.toLowerCase() === name.toLowerCase())) return "That platform is already in the list.";
+        const cur = get().books.platforms.find((p) => p.id === pid);
+        if (pid && !cur?.own) return "Only platforms you added can be changed.";
+        await put("platform", { ...cur, id: cur?.id ?? `own-${id()}`, own: { ...own, name, note: own.note.trim() } });
+        return null;
+      },
+
+      async removeOwnPlatform(pid) {
+        if (!admin()) return NOT_MANAGER;
+        if (!get().books.platforms.some((p) => p.id === pid && p.own)) return "Only platforms you added can be removed.";
+        if (get().books.accounts.some((a) => a.platformId === pid)) return "An account is on this platform. Change that account first.";
+        await records.remove("platform", pid);
+        set({ books: { ...get().books, platforms: get().books.platforms.filter((p) => p.id !== pid) } });
+        return null;
+      },
+
+      async ratePlatform(pid, mine) {
+        if (!admin()) return NOT_MANAGER;
+        const cur = get().books.platforms.find((p) => p.id === pid);
+        if (!cur && !platformById(pid)) return "That platform no longer exists.";
+        if ([mine.payment, mine.tasks, mine.reputation].some((n) => n != null && !(Number.isInteger(n) && n >= 1 && n <= 5))) return "A rating is from 1 to 5 stars.";
+        await put("platform", { ...cur, id: pid, mine });
         return null;
       },
 

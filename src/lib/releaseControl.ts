@@ -75,6 +75,12 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.60": [
+    { id: "documents", title: "Documents for a client", how: "Under Accounts, Clients, press File on a client. Choose CV and add a PDF, then press its name: it opens. Delete it, and check your original file is still where it was." },
+    { id: "linked-folder", title: "Link a folder", how: "In the same place press Link a folder and choose a project's source code folder. Press its name: the folder opens. Unlink it, and check the folder is untouched." },
+    { id: "platform-list", title: "Platforms with payment, work and reviews", how: "Under Platforms, sort by Best reviews and by Most open listings, and open Outlier. It should show what public sources say, and let you add your own stars and a note." },
+    { id: "own-platform", title: "Add your own platform", how: "Press Add platform, give it a name and save. It should appear under Added by me and in Add accounts on a client." },
+  ],
   "1.1.59": [
     { id: "private-file", title: "A private file on each person", how: "Open Accounts as the manager, go to People and press File on a tasker or client. Set some stars, add a review, a note and a link, press Done, then open it again: everything is still there, and the average shows next to File." },
     { id: "project-file", title: "And on each project", how: "Under Projects & tasks, press File on a project and rate it. Under Clients, the same File button is next to each client's name." },

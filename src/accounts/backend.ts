@@ -1,4 +1,4 @@
-import { invokeSafe, native } from "@/lib/platform";
+import { documentAdd, documentRemove, invokeSafe, native } from "@/lib/platform";
 import type { RecordKind } from "./types";
 
 /**
@@ -12,6 +12,13 @@ export interface RecordStore {
   put<T extends { id: string }>(kind: RecordKind, record: T): Promise<void>;
   remove(kind: RecordKind, id: string): Promise<void>;
 }
+
+/** Where the files behind documents are kept (the NEXUS data folder; nowhere in a browser preview). */
+export interface FileStore {
+  add(id: string, path: string): Promise<{ name: string; size: number }>;
+  remove(id: string): Promise<void>;
+}
+export const nativeFiles: FileStore = { add: documentAdd, remove: documentRemove };
 
 const nativeStore: RecordStore = {
   list: (kind) => invokeSafe("records_list", { kind }),

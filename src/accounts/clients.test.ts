@@ -16,13 +16,13 @@ async function setup() {
 }
 
 describe("the platform catalogue", () => {
-  it("has at least 60 platforms, each once, in a known category with a type", () => {
-    expect(PLATFORMS.length).toBeGreaterThanOrEqual(60);
+  it("has at least 200 platforms, each once, in a known category with a type", () => {
+    expect(PLATFORMS.length).toBeGreaterThanOrEqual(200);
     expect(new Set(PLATFORMS.map((p) => p.id)).size).toBe(PLATFORMS.length);
     expect(new Set(PLATFORMS.map((p) => p.name.toLowerCase())).size).toBe(PLATFORMS.length);
     for (const p of PLATFORMS) {
       expect(p.category in PLATFORM_CATEGORIES).toBe(true);
-      expect(["1099", "W2", "either"]).toContain(p.type);
+      expect(["1099", "W2", "either", ""]).toContain(p.type);
       expect(p.note.length).toBeGreaterThan(10);
     }
     expect(PLATFORMS.some((p) => p.type === "W2")).toBe(true);

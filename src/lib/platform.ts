@@ -294,6 +294,18 @@ export async function pickOpenPath(ext: string, label: string): Promise<string |
   return typeof r === "string" ? r : null;
 }
 
+/** Choose any files (several at once), or one folder. Desktop app only. */
+export async function pickPaths(folder: boolean): Promise<string[]> {
+  if (!native) return [];
+  const { open } = await import("@tauri-apps/plugin-dialog");
+  const r = await open(folder ? { directory: true } : { multiple: true });
+  return r == null ? [] : Array.isArray(r) ? r : [r];
+}
+export const documentAdd = (id: string, path: string) => invokeSafe<{ name: string; size: number }>("document_add", { id, path });
+export const documentRemove = (id: string) => invokeSafe<void>("document_remove", { id });
+export const documentOpen = (id: string, reveal = false) => invokeSafe<void>("document_open", { id, reveal });
+export const folderOpen = (path: string) => invokeSafe<void>("folder_open", { path });
+
 export async function relaunch() {
   if (!native) return location.reload();
   const { relaunch } = await import("@tauri-apps/plugin-process");

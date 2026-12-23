@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.60",
+    date: "2026-12-23",
+    title: "Accounts: documents, and 286 platforms with payment and review information",
+    changes: [
+      "Each client, tasker and project can keep documents: CVs, project details, documentation, images and source code. Add files, or link a folder that stays where it is. Press File to find them, above your notes and ratings. Only the manager sees them. Files are not encrypted by NEXUS.",
+      "The platform list grew from 104 to 286, most of them AI training, voice and video work.",
+      "90 platforms show what public sources say, checked on 23 December 2026: whether they pay and the main complaint, how many listings are open, and their Trustpilot score with a warning when it needs care. The rest say so when there is no information.",
+      "Add your own platforms, and give any platform your own stars for payment, amount of work and experience, with a note.",
+    ],
+  },
+  {
     version: "1.1.59",
     date: "2026-12-23",
     title: "Accounts: a private file on each person and project",

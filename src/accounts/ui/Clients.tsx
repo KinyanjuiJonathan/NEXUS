@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { BellRing, Briefcase, Building2, ListPlus, Pencil, Plus, Search, StickyNote, UserRound } from "lucide-react";
+import { BellRing, Briefcase, ListPlus, Pencil, Plus, Search, StickyNote, UserRound } from "lucide-react";
 import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, Select, Toggle, cx } from "@/components/ui";
 import { accountSummary, money, parseMoney } from "../finance";
-import { PLATFORMS, PLATFORM_CATEGORIES, WORK_TYPE_LABEL, platformById, type PlatformCategory } from "../platforms";
+import { EVIDENCE } from "../evidence";
+import { PLATFORM_CATEGORIES, WORK_TYPE_LABEL, allPlatforms, findPlatform, type PlatformCategory } from "../platforms";
 import { ACCOUNT_STATUSES, type Account, type EntryKind, type KnownStatus, type Person, type WorkType } from "../types";
 import { accounts, useAccounts } from "../useAccounts";
 import { FileButton, PrivateFileDialog } from "./PrivateFile";
@@ -22,6 +23,8 @@ export const followUpDue = (a: Account, day = today()) => !!a.followUpOn && a.fo
 
 /** Platform, status, work, referrer and dates: the part of the account form added in 1.1.58. */
 export function AccountFields({ edit, setEdit, people }: { edit: Partial<Account>; setEdit: (a: Partial<Account>) => void; people: Person[] }) {
+  const records = useAccounts((s) => s.books.platforms);
+  const platforms = allPlatforms(records);
   const custom = !!edit.status && !(edit.status in ACCOUNT_STATUSES);
   const [own, setOwn] = useState(custom);
   const referrers = people.filter((p) => p.referrer && p.active && p.id !== edit.ownerId);
@@ -32,14 +35,14 @@ export function AccountFields({ edit, setEdit, people }: { edit: Partial<Account
           <Select
             value={edit.platformId ?? ""}
             onChange={(e) => {
-              const pf = platformById(e.target.value);
+              const pf = platforms.find((p) => p.id === e.target.value);
               setEdit({ ...edit, platformId: e.target.value || undefined, workType: pf ? pf.type : edit.workType });
             }}
           >
             <option value="">Other / not listed</option>
             {(Object.keys(PLATFORM_CATEGORIES) as PlatformCategory[]).map((c) => (
               <optgroup key={c} label={PLATFORM_CATEGORIES[c]}>
-                {PLATFORMS.filter((p) => p.category === c).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                {platforms.filter((p) => p.category === c).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </optgroup>
             ))}
           </Select>
@@ -94,12 +97,12 @@ export function AccountFields({ edit, setEdit, people }: { edit: Partial<Account
 // ------------------------------------------------------------------ choosing platforms for a client
 
 function PlatformPicker({ client, onClose }: { client: Person | null; onClose: () => void }) {
-  const list = useAccounts((s) => s.books.accounts);
+  const { list, records } = useAccounts((s) => ({ list: s.books.accounts, records: s.books.platforms }));
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const held = new Set(list.filter((a) => a.ownerId === client?.id && a.platformId).map((a) => a.platformId!));
-  const shown = PLATFORMS.filter((p) => !q.trim() || `${p.name} ${p.note} ${PLATFORM_CATEGORIES[p.category]} ${p.type}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const shown = allPlatforms(records).filter((p) => !q.trim() || `${p.name} ${p.note} ${PLATFORM_CATEGORIES[p.category]} ${p.type}`.toLowerCase().includes(q.trim().toLowerCase()));
   const close = () => {
     setPicked(new Set());
     setQ("");
@@ -131,6 +134,7 @@ function PlatformPicker({ client, onClose }: { client: Person | null; onClose: (
                       <label key={p.id} title={p.note} className={cx("flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm cursor-pointer", on ? "border-accent bg-[color-mix(in_oklab,var(--accent)_8%,transparent)]" : "border-line", has && "opacity-50 cursor-default")}>
                         <input type="checkbox" disabled={has} checked={on || has} onChange={() => { const n = new Set(picked); if (on) n.delete(p.id); else n.add(p.id); setPicked(n); }} />
                         <span className="truncate flex-1">{p.name}</span>
+                        {!has && EVIDENCE[p.id]?.payment?.level === "risk" && <span className="text-[10px] text-warning" title={EVIDENCE[p.id]!.payment!.note}>payment risk</span>}
                         {has ? <span className="text-[10px] text-muted">has it</span> : <TypePill type={p.type} />}
                       </label>
                     );
@@ -139,7 +143,7 @@ function PlatformPicker({ client, onClose }: { client: Person | null; onClose: (
               </div>
             );
           })}
-          {shown.length === 0 && <p className="text-sm text-muted">No platform matches. Add the account by hand under Accounts, with the platform left as Other.</p>}
+          {shown.length === 0 && <p className="text-sm text-muted">No platform matches. Add it to the list under Platforms first.</p>}
         </div>
         {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       </div>
@@ -275,7 +279,7 @@ export function ClientsTab({ onEditAccount }: { onEditAccount: (a: Account) => v
     ...clients.map((c) => ({ client: c as Person | null, list: books.accounts.filter((a) => a.ownerId === c.id) })),
     { client: null, list: books.accounts.filter((a) => !a.ownerId || !clients.some((c) => c.id === a.ownerId)) },
   ]
-    .map((g) => ({ client: g.client, list: g.list.filter((a) => match(a) && (!text || `${a.name} ${g.client?.name ?? ""} ${g.client?.clientNo ?? ""} ${platformById(a.platformId)?.name ?? ""} ${a.workNote ?? ""}`.toLowerCase().includes(text))) }))
+    .map((g) => ({ client: g.client, list: g.list.filter((a) => match(a) && (!text || `${a.name} ${g.client?.name ?? ""} ${g.client?.clientNo ?? ""} ${findPlatform(books, a.platformId)?.name ?? ""} ${a.workNote ?? ""}`.toLowerCase().includes(text))) }))
     .filter((g) => (g.client ? g.list.length > 0 || (filter === "all" && (!text || `${g.client.name} ${g.client.clientNo ?? ""}`.toLowerCase().includes(text))) : g.list.length > 0));
   const count = (f: Filter) => books.accounts.filter((a) => (f === "has_work" ? !!a.hasWork : f === "needs_tasker" ? !!a.hasWork && a.memberIds.length === 0 : followUpDue(a, day))).length;
   const save = async (a: Account, patch: Partial<Account>) => setError(await accounts().saveAccount({ ...a, ...patch }));
@@ -317,7 +321,7 @@ export function ClientsTab({ onEditAccount }: { onEditAccount: (a: Account) => v
                 return (
                   <tr key={a.id} className={cx(!a.active && "opacity-50")}>
                     <td className={td}>
-                      <button type="button" className="text-left font-medium hover:text-accent" onClick={() => setDetail(a.id)}>{platformById(a.platformId)?.name ?? a.name}</button>
+                      <button type="button" className="text-left font-medium hover:text-accent" onClick={() => setDetail(a.id)}>{findPlatform(books, a.platformId)?.name ?? a.name}</button>
                       <span className="ml-1.5"><TypePill type={a.workType} /></span>
                       {followUpDue(a, day) && <span className="ml-1.5" title={`Check in was due ${a.followUpOn}`}><Pill tone="var(--warning)"><BellRing size={9} className="inline -mt-0.5" /> check in</Pill></span>}
                     </td>
@@ -352,41 +356,5 @@ export function ClientsTab({ onEditAccount }: { onEditAccount: (a: Account) => v
       <PlatformPicker client={picker} onClose={() => setPicker(null)} />
       {detail && <AccountDetail id={detail} onClose={() => setDetail(null)} onEdit={(a) => { setDetail(null); onEditAccount(a); }} />}
     </div>
-  );
-}
-
-// ------------------------------------------------------------------ the catalogue
-
-export function PlatformsTab() {
-  const list = useAccounts((s) => s.books.accounts);
-  const [q, setQ] = useState("");
-  const [type, setType] = useState<"all" | WorkType>("all");
-  const used = new Map<string, number>();
-  for (const a of list) if (a.platformId) used.set(a.platformId, (used.get(a.platformId) ?? 0) + 1);
-  const shown = PLATFORMS.filter((p) => (type === "all" || p.type === type) && (!q.trim() || `${p.name} ${p.note} ${PLATFORM_CATEGORIES[p.category]}`.toLowerCase().includes(q.trim().toLowerCase())));
-  return (
-    <Card>
-      <CardHeader title="Platforms" icon={<Building2 size={16} />} subtitle={`${PLATFORMS.length} platforms, checked in December 2026. “Paid as” is the usual arrangement in the US; each account's contract decides.`} />
-      <div className="px-5 pb-3 flex flex-wrap gap-2">
-        <Input className="!w-64" placeholder="Search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search platforms" />
-        <Select className="!w-48" value={type} onChange={(e) => setType(e.target.value as "all" | WorkType)} aria-label="Paid as">
-          <option value="all">1099 and W-2</option>
-          <option value="1099">1099 contractor</option>
-          <option value="W2">W-2 employee</option>
-          <option value="either">Depends on the role</option>
-        </Select>
-      </div>
-      <Table head={["Platform", "Kind", "Paid as", "About", "Your accounts"]} className="px-2 pb-3">
-        {shown.map((p) => (
-          <tr key={p.id}>
-            <td className={`${td} font-medium whitespace-nowrap`}>{p.name}</td>
-            <td className={`${td} text-xs text-fg-2 whitespace-nowrap`}>{PLATFORM_CATEGORIES[p.category]}</td>
-            <td className={td}><TypePill type={p.type} /></td>
-            <td className={`${td} text-xs text-fg-2`}>{p.note}</td>
-            <td className={`${td} tabular text-center`}>{used.get(p.id) ?? "—"}</td>
-          </tr>
-        ))}
-      </Table>
-    </Card>
   );
 }

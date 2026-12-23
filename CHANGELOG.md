@@ -2,6 +2,16 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.60 (23 December 2026)
+
+**Accounts: documents, and 286 platforms with payment and review information**
+- Documents for each person and project, by kind (CV, project details, documentation, source code, image, other). Files up to 500 MB are copied into the NEXUS data folder; a linked folder is only remembered. Common document types open in their usual app; anything else, programs and scripts included, is only shown in its folder.
+- Documents are manager only and are not encrypted by NEXUS. The files are not part of the database backups, and NEXUS Preview shows the list without the files.
+- Platform catalogue: 286 platforms in thirteen groups. Where the sources did not say how a platform pays, it reads "Not stated".
+- Public information on 90 platforms: payment verdict and main complaint, open listings, and Trustpilot score with its number of reviews. The sources and dates are in `src/accounts/evidence.ts`.
+- The manager's own platforms and own ratings.
+- No change to the data format: these are new kinds of record in the existing table.
+
 ## v1.1.59 (23 December 2026)
 
 **Accounts: a private file on each person and project**

@@ -157,17 +157,46 @@ export interface Entry {
   at: number;
 }
 
+/** What a stored document is, for finding it again. */
+export const DOC_CATEGORIES = { cv: "CV", details: "Project details", docs: "Documentation", code: "Source code", image: "Image", other: "Other" } as const;
+export type DocCategory = keyof typeof DOC_CATEGORIES;
+
+/** A file kept for a person or project, or a link to a folder that stays where it is (1.1.60). Manager only. */
+export interface Doc {
+  id: Id;
+  ownerKind: "person" | "project";
+  ownerId: Id;
+  category: DocCategory;
+  name: string;
+  /** Bytes; 0 for a folder. */
+  size: number;
+  /** Where the folder is, for a linked folder. */
+  folder?: string;
+  at: number;
+}
+
+/** What the manager adds to the platform catalogue: their own platform, their own scores, or both (1.1.60). */
+export interface PlatformRecord {
+  /** The catalogue's id, or "own-…" for the manager's own platform. */
+  id: Id;
+  own?: { name: string; category: string; type: WorkType; note: string };
+  /** 1 to 5 stars; missing means not rated. */
+  mine?: { payment?: number; tasks?: number; reputation?: number; note?: string };
+}
+
 export interface Books {
   people: Person[];
   accounts: Account[];
   projects: Project[];
   jobs: Job[];
   entries: Entry[];
+  documents: Doc[];
+  platforms: PlatformRecord[];
 }
 
-export const EMPTY_BOOKS: Books = { people: [], accounts: [], projects: [], jobs: [], entries: [] };
+export const EMPTY_BOOKS: Books = { people: [], accounts: [], projects: [], jobs: [], entries: [], documents: [], platforms: [] };
 
 /** Who is signed in to the Accounts area. */
 export type Session = { role: "admin" } | { role: "tasker"; personId: Id };
 
-export type RecordKind = "person" | "account" | "project" | "job" | "entry" | "auth";
+export type RecordKind = "person" | "account" | "project" | "job" | "entry" | "document" | "platform" | "auth";

@@ -8,7 +8,8 @@ import type { Account, EntryKind, Job, JobStatus, Person, Project } from "../typ
 import { accounts, useAccounts } from "../useAccounts";
 import { JOB_STATUS } from "./Tasker";
 import { Figure, FormDialog, Pill, Table, num, td } from "./parts";
-import { AccountFields, ClientsTab, PlatformsTab, TypePill, statusOf } from "./Clients";
+import { AccountFields, ClientsTab, TypePill, statusOf } from "./Clients";
+import { PlatformsTab } from "./Platforms";
 import { FileButton, PrivateFileDialog } from "./PrivateFile";
 import { WITHHOLDING_PCT } from "../platforms";
 

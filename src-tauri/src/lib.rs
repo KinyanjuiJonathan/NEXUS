@@ -7,6 +7,7 @@ mod refit;
 mod releases;
 mod linkchat;
 mod commands;
+mod documents;
 mod overlay;
 mod perf;
 mod scheduler;
@@ -276,6 +277,10 @@ pub fn run() {
             commands::records_list,
             commands::record_put,
             commands::record_delete,
+            documents::document_add,
+            documents::document_remove,
+            documents::document_open,
+            documents::folder_open,
             hello::hello_available,
             hello::hello_verify,
             commands::idle_seconds,
