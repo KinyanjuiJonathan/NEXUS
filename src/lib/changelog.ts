@@ -11,6 +11,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.58",
+    date: "2026-12-23",
+    title: "Accounts: clients, platforms, statuses, tax held and referrers",
+    changes: [
+      "A new Clients tab (manager only) shows every client with their accounts: status, whether there is work, which taskers are helping, revenue and tax held. Search, or filter by status, by work, or by check-ins that are due.",
+      "A list of 104 platforms to choose from (AI training, freelance marketplaces, tutoring, remote employers and more), each marked 1099 or W-2. Tick the ones a client is on and their accounts are added in one go.",
+      "Each account now has a status (working, work in progress, waiting for work, onboarding, not yet activated, under review, suspended, closed, or your own wording), a has-work switch, the dates it was opened, activated and got its first project, a check-in date and a history of notes.",
+      "Money per account: record earnings, working expenses and tax paid from the account itself. New accounts start with 15% withholding, and \"Tax held\" shows what is not yet paid. A referrer can be set per account with their own percentage of the revenue after tax, and payments to them go in the ledger.",
+      "People can have a client number and be marked as referrers.",
+    ],
+  },
+  {
     version: "1.1.57",
     date: "2026-12-22",
     title: "Bundle test builds into one update",

@@ -7,8 +7,10 @@ import type { Account, Books, Entry, Id, Job } from "./types";
  * For one account:
  *   revenue  = what approved jobs earned + other income
  *   tax      = revenue × the account's tax rate
- *   costs    = what the taskers earned on approved jobs + other expenses
+ *   referrer = (revenue − tax) × the referrer's percentage, when the account has a referrer
+ *   costs    = what the taskers earned on approved jobs + other expenses + the referrer
  *   profit   = revenue − tax − costs
+ * "Tax held" is the tax worked out on the revenue that the ledger does not yet show as paid.
  *   owner    = profit × the owner's share (nothing when there is a loss)
  *   manager  = profit − owner
  * A job counts once it is approved. Balances are what is owed minus what the
@@ -35,6 +37,10 @@ export interface AccountSummary {
   tax: number;
   taskerCost: number;
   expenses: number;
+  /** The referrer's percentage of revenue after tax (1.1.58). */
+  referrerShare: number;
+  referrerPaid: number;
+  referrerDue: number;
   profit: number;
   ownerShare: number;
   managerShare: number;
@@ -62,7 +68,9 @@ export function accountSummary(books: Books, account: Account, period: Period = 
   const tax = pct(revenue, account.taxPct);
   const taskerCost = earned.reduce((a, j) => a + jobPay(j), 0);
   const expenses = sum(entries, "expense");
-  const profit = revenue - tax - taskerCost - expenses;
+  const referrerShare = account.referrerId ? pct(Math.max(0, revenue - tax), account.referrerPct ?? 0) : 0;
+  const referrerPaid = sum(entries, "referrer_pay");
+  const profit = revenue - tax - taskerCost - expenses - referrerShare;
   const ownerShare = profit > 0 ? pct(profit, account.ownerSharePct) : 0;
   const taxPaid = sum(entries, "tax");
   const ownerPaid = sum(entries, "owner_payout");
@@ -74,6 +82,9 @@ export function accountSummary(books: Books, account: Account, period: Period = 
     tax,
     taskerCost,
     expenses,
+    referrerShare,
+    referrerPaid,
+    referrerDue: referrerShare - referrerPaid,
     profit,
     ownerShare,
     managerShare: profit - ownerShare,

@@ -75,6 +75,12 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.58": [
+    { id: "clients", title: "Clients and their accounts", how: "Open Accounts and sign in as the manager. Under People, add a client (Owns accounts) with a client number. Under Clients, press Add accounts, tick a few platforms and add them: each appears as Not yet activated with 15% withholding." },
+    { id: "status-work", title: "Status, work and taskers", how: "Under Clients, change an account's status from the list and switch it to Has work. With nobody helping it shows \"Nobody yet\"; put a tasker on it under Accounts and the name appears. The filter \"Has work, no tasker helping\" finds the rest." },
+    { id: "money", title: "Earnings, expenses and tax held", how: "Open an account and record earnings of 1,000, a working expense and some tax paid. Tax at 15% should be 150, and Tax held should be 150 minus what you recorded as paid. Set a referrer with a percentage on the account and check the Referrer figure." },
+    { id: "old-data", title: "Your existing accounts are intact", how: "Accounts, people, tasks and ledger entries you already had should all still be there, with the same figures (accounts with no referrer are unchanged)." },
+  ],
   "1.1.57": [
     { id: "bundle-list", title: "The whole update in one checklist", how: "This checklist should show the checks of every test build since the last release (1.1.56 and 1.1.57), each under its version." },
     { id: "approve-collects", title: "Approve collects, without releasing", how: "In your normal NEXUS, open Settings → About → Release control. Under Next update, press Approve on one test build: it turns green and says approved, and nothing is released (Everyone runs stays the same). Take back approval works too.", open: "settings" },

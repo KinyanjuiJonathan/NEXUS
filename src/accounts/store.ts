@@ -1,6 +1,7 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { checkSecret, makeSecret, pinProblem } from "./auth";
 import type { RecordStore } from "./backend";
+import { WITHHOLDING_PCT, platformById } from "./platforms";
 import { blockers, checkAccount, checkJob, checkProject, nextStatuses } from "./rules";
 import { EMPTY_BOOKS, type Account, type Books, type Entry, type Id, type Job, type JobStatus, type Person, type Project, type RecordKind, type Secret, type Session } from "./types";
 
@@ -30,6 +31,10 @@ export interface AccountsState {
   savePerson(p: Partial<Person> & { name: string }, pin?: string): Promise<string | null>;
   saveAccount(a: Partial<Account> & { name: string }): Promise<string | null>;
   setMember(accountId: Id, personId: Id, member: boolean): Promise<string | null>;
+  /** Open one account per chosen platform for a client, each "not yet activated" with the usual 15% withholding. Returns how many were added. */
+  addPlatformAccounts(ownerId: Id, platformIds: string[]): Promise<string | number>;
+  /** Add a dated note to an account's history. */
+  addLog(accountId: Id, text: string): Promise<string | null>;
   saveProject(p: Partial<Project> & { name: string; accountId: Id }): Promise<string | null>;
   /** Move a project to another account (it is in one account at a time). */
   moveProject(projectId: Id, accountId: Id): Promise<string | null>;
@@ -112,7 +117,9 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
           secret = await makeSecret(pin);
         }
         const next: Person = { id: cur?.id ?? id(), owner: false, tasker: true, contact: "", active: true, createdAt: cur?.createdAt ?? now(), ...cur, ...p, name: p.name.trim(), pin: secret };
-        if (!next.owner && !next.tasker) return "Mark the person as an owner, a tasker, or both.";
+        if (!next.owner && !next.tasker && !next.referrer) return "Mark the person as an owner, a tasker or a referrer.";
+        const no = next.clientNo?.trim();
+        if (no && get().books.people.some((x) => x.id !== next.id && x.clientNo?.trim().toLowerCase() === no.toLowerCase())) return "Another person already has that client number.";
         await put("person", next);
         return null;
       },
@@ -124,6 +131,32 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         const bad = checkAccount(get().books, next);
         if (bad) return bad;
         await put("account", next);
+        return null;
+      },
+
+      async addPlatformAccounts(ownerId, platformIds) {
+        if (!admin()) return NOT_MANAGER;
+        const owner = get().books.people.find((p) => p.id === ownerId && p.owner);
+        if (!owner) return "Choose a client marked as an owner.";
+        let added = 0;
+        for (const pid of platformIds) {
+          const pf = platformById(pid);
+          if (!pf) continue;
+          const name = `${pf.name} · ${owner.name}`;
+          if (get().books.accounts.some((a) => a.name.trim().toLowerCase() === name.toLowerCase())) continue;
+          const next: Account = { id: id(), name, ownerId, ownerSharePct: 50, taxPct: WITHHOLDING_PCT, currency: "USD", memberIds: [], notes: "", active: true, createdAt: now(), platformId: pf.id, workType: pf.type, status: "not_activated", hasWork: false };
+          await put("account", next);
+          added++;
+        }
+        return added;
+      },
+
+      async addLog(accountId, text) {
+        if (!admin()) return NOT_MANAGER;
+        const a = get().books.accounts.find((x) => x.id === accountId);
+        if (!a) return "That account no longer exists.";
+        if (!text.trim()) return "Write the note first.";
+        await put("account", { ...a, log: [...(a.log ?? []), { at: now(), text: text.trim() }] });
         return null;
       },
 
@@ -216,7 +249,7 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         if (!admin()) return NOT_MANAGER;
         if (!(e.amount > 0)) return "Enter an amount greater than zero.";
         if (!get().books.accounts.some((a) => a.id === e.accountId)) return "Choose the account.";
-        if ((e.kind === "tasker_pay" || e.kind === "owner_payout") && !e.personId) return "Choose who was paid.";
+        if ((e.kind === "tasker_pay" || e.kind === "owner_payout" || e.kind === "referrer_pay") && !e.personId) return "Choose who was paid.";
         await put("entry", { ...e, id: id(), at: e.at ?? now() });
         return null;
       },

@@ -15,6 +15,11 @@ export function checkAccount(books: Books, a: Pick<Account, "id" | "name" | "own
   if (!(a.ownerSharePct >= 0 && a.ownerSharePct <= 100)) return "The owner's share is a percentage from 0 to 100.";
   if (!(a.taxPct >= 0 && a.taxPct <= 100)) return "The tax rate is a percentage from 0 to 100.";
   if (a.ownerId && !books.people.some((p) => p.id === a.ownerId && p.owner)) return "Choose an owner from the people marked as owners.";
+  const r = a as Partial<Account>;
+  if (r.referrerPct != null && !(r.referrerPct >= 0 && r.referrerPct <= 100)) return "The referrer's percentage is from 0 to 100.";
+  if (r.referrerId && !books.people.some((p) => p.id === r.referrerId && p.referrer)) return "Choose a referrer from the people marked as referrers.";
+  if (r.referrerId && r.referrerId === a.ownerId) return "The referrer and the owner are the same person.";
+  for (const d of [r.openedOn, r.activatedOn, r.firstProjectOn, r.followUpOn]) if (d && !/^\d{4}-\d{2}-\d{2}$/.test(d)) return "Enter dates as year-month-day.";
   return null;
 }
 
@@ -67,7 +72,7 @@ export function visibleTo(books: Books, session: Session): Books {
   return {
     people: books.people.filter((p) => p.id === me).map((p) => ({ ...p, pin: null })),
     // the split and the tax rate are the owner's and the manager's business
-    accounts: accounts.map((a) => ({ ...a, ownerSharePct: 0, taxPct: 0, notes: "", memberIds: a.memberIds.filter((m) => m === me) })),
+    accounts: accounts.map((a) => ({ ...a, ownerSharePct: 0, taxPct: 0, notes: "", memberIds: a.memberIds.filter((m) => m === me), referrerId: null, referrerPct: 0, log: [], followUpOn: undefined, ownerId: null })),
     projects,
     jobs,
     entries: books.entries.filter((e) => e.kind === "tasker_pay" && e.personId === me),
@@ -78,6 +83,7 @@ export function visibleTo(books: Books, session: Session): Books {
 export function blockers(books: Books, kind: "person" | "account" | "project", id: Id): string | null {
   if (kind === "person") {
     if (books.accounts.some((a) => a.ownerId === id)) return "This person owns an account. Give the account another owner first.";
+    if (books.accounts.some((a) => a.referrerId === id)) return "This person is the referrer of an account. Take them off that account first.";
     if (books.jobs.some((j) => j.assigneeId === id)) return "This person has tasks. Mark them inactive instead, so the history stays intact.";
     if (books.entries.some((e) => e.personId === id)) return "This person appears in the ledger. Mark them inactive instead.";
   }

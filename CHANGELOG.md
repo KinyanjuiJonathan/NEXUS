@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.58 (23 December 2026)
+
+**Accounts: clients, platforms, statuses, tax held and referrers**
+- Clients tab (manager only): each client with their client number and all their accounts in one table, with status, has-work, the taskers helping, revenue and tax held. Search and filters, including "Has work, no tasker helping" and "Check-in due".
+- Platform catalogue of 104 platforms, researched in December 2026, in ten groups, each marked as usually 1099, W-2 or either. "Add accounts" on a client adds one account per ticked platform. A Platforms tab lists them all.
+- Accounts gained: platform, paid-as (1099 / W-2), status (eight built in, or your own wording), has work and what the work is, referrer and percentage, dates (opened, activated, first project), a check-in date and dated history notes.
+- Money: new accounts default to 15% withholding. An account's own page records earnings, working expenses and tax paid, and shows revenue, tax, tax paid, tax held, expenses, referrer, profit and the owner's share. The referrer's share is their percentage of revenue after tax and counts as a cost; "Paid the referrer" is a new ledger entry.
+- People: a client number (unique) for owners, and a Referrer role.
+- Taskers signed in on their side see none of this: no referrer, owner, history, tax or money of the accounts.
+- No change to the data format: the new details are stored inside the existing records.
+
 ## v1.1.57 (22 December 2026)
 
 **Bundle test builds into one update**

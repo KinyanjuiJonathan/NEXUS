@@ -20,6 +20,10 @@ export interface Person {
   /** Can be assigned to accounts and given jobs. */
   tasker: boolean;
   contact: string;
+  /** The client number the manager uses for this person (1.1.58). */
+  clientNo?: string;
+  /** Introduces account owners and earns a percentage on the accounts they brought (1.1.58). */
+  referrer?: boolean;
   /** Sign-in secret for the taskers' side (salted hash, never the PIN itself). */
   pin: Secret | null;
   active: boolean;
@@ -30,6 +34,31 @@ export interface Person {
 export interface Secret {
   salt: string;
   hash: string;
+}
+
+/**
+ * Where an account stands. The built-in statuses below, or any text the manager types.
+ * Added in 1.1.58; an account without one counts as "working".
+ */
+export const ACCOUNT_STATUSES = {
+  working: { label: "Working", tone: "var(--success)" },
+  in_progress: { label: "Work in progress", tone: "var(--accent)" },
+  waiting_work: { label: "Waiting for work", tone: "var(--warning)" },
+  onboarding: { label: "Onboarding / assessment", tone: "var(--accent-2)" },
+  not_activated: { label: "Not yet activated", tone: "var(--muted)" },
+  under_review: { label: "Under review", tone: "var(--warning)" },
+  suspended: { label: "Suspended", tone: "var(--danger)" },
+  closed: { label: "Closed", tone: "var(--muted)" },
+} as const;
+export type KnownStatus = keyof typeof ACCOUNT_STATUSES;
+
+/** How the platform pays the account's owner. */
+export type WorkType = "1099" | "W2" | "either" | "";
+
+/** A dated note in an account's history. */
+export interface LogNote {
+  at: number;
+  text: string;
 }
 
 /** A managed account: it belongs to an owner and has its own profit split and tax rate. */
@@ -48,6 +77,27 @@ export interface Account {
   notes: string;
   active: boolean;
   createdAt: number;
+  // ---- added in 1.1.58; all optional, so older records stay valid
+  /** The platform from the catalogue (see platforms.ts), when it is one of them. */
+  platformId?: string;
+  workType?: WorkType;
+  /** A key of ACCOUNT_STATUSES, or the manager's own wording. */
+  status?: string;
+  /** There is work on the account now. */
+  hasWork?: boolean;
+  /** What the work is (the project on the platform). */
+  workNote?: string;
+  /** Who introduced the owner, and their percentage of the revenue left after tax. */
+  referrerId?: Id | null;
+  referrerPct?: number;
+  /** Dates as YYYY-MM-DD: when the account was opened, activated, and got its first project. */
+  openedOn?: string;
+  activatedOn?: string;
+  firstProjectOn?: string;
+  /** When to check in on this account next (YYYY-MM-DD). */
+  followUpOn?: string;
+  /** Its history, as dated notes. */
+  log?: LogNote[];
 }
 
 /** A project lives in exactly one account at a time. Another account may have a project of the same name: that is a separate project. */
@@ -85,7 +135,7 @@ export interface Job {
   approvedAt: number | null;
 }
 
-export type EntryKind = "income" | "expense" | "tasker_pay" | "owner_payout" | "tax";
+export type EntryKind = "income" | "expense" | "tasker_pay" | "owner_payout" | "tax" | "referrer_pay";
 
 /** Money that actually moved: a payment to a tasker, a payout to an owner, tax paid, other income or costs. */
 export interface Entry {

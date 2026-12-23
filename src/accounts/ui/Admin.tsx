@@ -8,8 +8,10 @@ import type { Account, EntryKind, Job, JobStatus, Person, Project } from "../typ
 import { accounts, useAccounts } from "../useAccounts";
 import { JOB_STATUS } from "./Tasker";
 import { Figure, FormDialog, Pill, Table, num, td } from "./parts";
+import { AccountFields, ClientsTab, PlatformsTab, TypePill, statusOf } from "./Clients";
+import { WITHHOLDING_PCT } from "../platforms";
 
-type Tab = "overview" | "accounts" | "people" | "work" | "ledger";
+type Tab = "overview" | "clients" | "accounts" | "people" | "work" | "ledger" | "platforms";
 const CURRENCIES = ["USD", "KES", "EUR", "GBP", "AUD", "CAD", "UGX", "TZS", "NGN", "ZAR", "INR"];
 const cents = (v: number) => (v / 100).toString();
 const NEXT_LABEL: Record<JobStatus, string> = { assigned: "Reset", in_progress: "Send back", submitted: "Unapprove", approved: "Approve", paid: "Mark paid" };
@@ -42,7 +44,7 @@ function Overview() {
             <Figure label="My share" value={money(t.managerShare, t.currency)} tone="var(--success)" />
           </div>
           <div className="px-5 pb-4 grid grid-cols-3 gap-2">
-            <Figure label="Tax still to pay" value={money(t.taxDue, t.currency)} tone={t.taxDue > 0 ? "var(--warning)" : undefined} />
+            <Figure label="Tax held (not yet paid)" value={money(t.taxDue, t.currency)} tone={t.taxDue > 0 ? "var(--warning)" : undefined} />
             <Figure label="Owed to owners" value={money(t.ownerDue, t.currency)} tone={t.ownerDue > 0 ? "var(--warning)" : undefined} />
             <Figure label="Owed to taskers" value={money(t.taskerDue, t.currency)} tone={t.taskerDue > 0 ? "var(--warning)" : undefined} />
           </div>
@@ -117,13 +119,13 @@ function People() {
   };
   return (
     <Card>
-      <CardHeader title="People" icon={<Users size={16} />} subtitle="Account owners and taskers" right={<Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => open({ name: "", owner: false, tasker: true, contact: "", active: true })}>Add person</Button>} />
+      <CardHeader title="People" icon={<Users size={16} />} subtitle="Clients (account owners), taskers and referrers" right={<Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => open({ name: "", owner: false, tasker: true, contact: "", active: true })}>Add person</Button>} />
       {people.length === 0 ? <EmptyState icon={<Users size={22} />} title="Nobody yet" body="Add the owners of the accounts you manage, and the taskers who work on them." /> : (
         <Table head={["Name", "Role", "Contact", "Sign-in", ""]} className="px-2 pb-3">
           {people.map((p) => (
             <tr key={p.id} className={cx(!p.active && "opacity-50")}>
-              <td className={`${td} font-medium`}>{p.name}</td>
-              <td className={td}><span className="flex gap-1">{p.owner && <Pill tone="var(--accent-2)">Owner</Pill>}{p.tasker && <Pill tone="var(--accent)">Tasker</Pill>}{!p.active && <Pill>Inactive</Pill>}</span></td>
+              <td className={`${td} font-medium`}>{p.name}{p.clientNo && <span className="ml-2 text-[11px] text-muted font-normal tabular">no. {p.clientNo}</span>}</td>
+              <td className={td}><span className="flex gap-1">{p.owner && <Pill tone="var(--accent-2)">Owner</Pill>}{p.tasker && <Pill tone="var(--accent)">Tasker</Pill>}{p.referrer && <Pill tone="var(--warning)">Referrer</Pill>}{!p.active && <Pill>Inactive</Pill>}</span></td>
               <td className={`${td} text-fg-2`}>{p.contact || "—"}</td>
               <td className={td}>{p.tasker ? (p.pin ? <Pill tone="var(--success)">PIN set</Pill> : <Pill tone="var(--warning)">No PIN</Pill>) : <span className="text-muted">—</span>}</td>
               <td className={`${td} text-right`}><Button size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => open(p)}>Edit</Button></td>
@@ -141,7 +143,9 @@ function People() {
         <Field label="Name"><Input autoFocus value={edit?.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
         <Field label="Contact (phone or email)"><Input value={edit?.contact ?? ""} onChange={(e) => setEdit({ ...edit, contact: e.target.value })} /></Field>
         <Toggle checked={!!edit?.owner} onChange={(v) => setEdit({ ...edit, owner: v })} label="Owns accounts" description="Can be chosen as the owner of a managed account and receives the owner's share." />
-        <Toggle checked={!!edit?.tasker} onChange={(v) => setEdit({ ...edit, tasker: v })} label="Tasker" description="Can be assigned to accounts and given tasks at a rate." />
+        {edit?.owner && <Field label="Client number" hint="Your own number for this client. Shown next to their name."><Input value={edit?.clientNo ?? ""} maxLength={24} onChange={(e) => setEdit({ ...edit, clientNo: e.target.value })} /></Field>}
+        <Toggle checked={!!edit?.tasker} onChange={(v) => setEdit({ ...edit, tasker: v })} label="Tasker" description="Has experience on projects and helps clients with theirs. Can be put on accounts and given tasks at a rate." />
+        <Toggle checked={!!edit?.referrer} onChange={(v) => setEdit({ ...edit, referrer: v })} label="Referrer" description="Introduced one or more clients. Can be chosen on an account, with a percentage of its revenue after tax." />
         {edit?.tasker && <Field label={edit?.pin ? "New PIN (leave empty to keep the current one)" : "PIN for signing in to the taskers' side"} hint="At least 4 characters. Only a scrambled form is stored."><Input type="password" value={pin} onChange={(e) => setPin(e.target.value)} autoComplete="new-password" /></Field>}
         <Toggle checked={edit?.active !== false} onChange={(v) => setEdit({ ...edit, active: v })} label="Active" description="Inactive people keep their history but cannot sign in or be given new tasks." />
       </FormDialog>
@@ -151,9 +155,32 @@ function People() {
 
 // ------------------------------------------------------------------ accounts
 
-function AccountsTab() {
+function AccountDialog({ edit, setEdit }: { edit: Partial<Account> | null; setEdit: (a: Partial<Account> | null) => void }) {
+  const people = useAccounts((s) => s.books.people);
+  const owners = people.filter((p) => p.owner && p.active);
+  return (
+      <FormDialog open={!!edit} title={edit?.id ? "Edit account" : "Add account"} onClose={() => setEdit(null)} onSave={() => accounts().saveAccount({ ...(edit as Account), name: edit?.name ?? "" })} onRemove={edit?.id ? () => accounts().remove("account", edit.id!) : undefined}>
+        <Field label="Account name" hint="For example “Upwork · Amina”. Each account needs its own name."><Input autoFocus value={edit?.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
+        <Field label="Owner (the client)">
+          <Select value={edit?.ownerId ?? ""} onChange={(e) => setEdit({ ...edit, ownerId: e.target.value || null })}>
+            <option value="">Not set</option>
+            {owners.map((p) => <option key={p.id} value={p.id}>{p.name}{p.clientNo ? ` · no. ${p.clientNo}` : ""}</option>)}
+          </Select>
+        </Field>
+        {edit && <AccountFields edit={edit} setEdit={setEdit} people={people} />}
+        <div className="grid grid-cols-3 gap-3">
+          <Field label="Owner's share %" hint={`You keep ${100 - (edit?.ownerSharePct ?? 0)}%`}><Input type="number" min={0} max={100} step={0.5} value={edit?.ownerSharePct ?? 0} onChange={(e) => setEdit({ ...edit, ownerSharePct: Number(e.target.value) })} /></Field>
+          <Field label="Withholding tax %" hint="Held back from revenue"><Input type="number" min={0} max={100} step={0.5} value={edit?.taxPct ?? 0} onChange={(e) => setEdit({ ...edit, taxPct: Number(e.target.value) })} /></Field>
+          <Field label="Currency"><Select value={edit?.currency ?? "USD"} onChange={(e) => setEdit({ ...edit, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
+        </div>
+        <Field label="Notes"><Input value={edit?.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
+        <Toggle checked={edit?.active !== false} onChange={(v) => setEdit({ ...edit, active: v })} label="Active" />
+      </FormDialog>
+  );
+}
+
+function AccountsTab({ setEdit }: { setEdit: (a: Partial<Account> | null) => void }) {
   const { list, people } = useAccounts((s) => ({ list: s.books.accounts, people: s.books.people }));
-  const [edit, setEdit] = useState<Partial<Account> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const owners = people.filter((p) => p.owner && p.active);
   const taskers = people.filter((p) => p.tasker && p.active);
@@ -162,7 +189,7 @@ function AccountsTab() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-muted">Each account has its own owner, profit split and tax rate. One person can own several accounts.</p>
-        <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => setEdit({ name: "", ownerId: owners[0]?.id ?? null, ownerSharePct: 50, taxPct: 0, currency: "USD", active: true, notes: "" })}>Add account</Button>
+        <Button size="sm" variant="primary" icon={<Plus size={14} />} onClick={() => setEdit({ name: "", ownerId: owners[0]?.id ?? null, ownerSharePct: 50, taxPct: WITHHOLDING_PCT, currency: "USD", active: true, notes: "", status: "not_activated" })}>Add account</Button>
       </div>
       {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       {list.length === 0 && <Card><EmptyState icon={<Building2 size={22} />} title="No accounts yet" body="Add an account, choose its owner, and set the owner's share of the profit and the tax rate." /></Card>}
@@ -173,16 +200,17 @@ function AccountsTab() {
               <div className="min-w-0">
                 <div className="font-semibold truncate">{a.name}</div>
                 <div className="text-xs text-muted">Owner: {people.find((p) => p.id === a.ownerId)?.name ?? "not set"} · {a.currency}</div>
+                <div className="mt-1 flex flex-wrap gap-1"><Pill tone={statusOf(a).tone}>{statusOf(a).label}</Pill><TypePill type={a.workType} />{a.hasWork && <Pill tone="var(--success)">Has work</Pill>}</div>
               </div>
               <Button size="sm" variant="ghost" icon={<Pencil size={13} />} onClick={() => setEdit(a)}>Edit</Button>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <Figure label="Owner's share" value={`${a.ownerSharePct}%`} />
               <Figure label="My share" value={`${100 - a.ownerSharePct}%`} tone="var(--success)" />
-              <Figure label="Tax" value={`${a.taxPct}%`} />
+              <Figure label="Withholding" value={`${a.taxPct}%`} />
             </div>
             <div>
-              <div className="text-[10px] uppercase tracking-[0.12em] font-semibold text-muted mb-1.5">Taskers on this account</div>
+              <div className="text-[10px] uppercase tracking-[0.12em] font-semibold text-muted mb-1.5">Taskers helping on this account</div>
               <div className="flex flex-wrap gap-1.5">
                 {taskers.length === 0 && <span className="text-xs text-muted">Add taskers under People first.</span>}
                 {taskers.map((p) => {
@@ -194,22 +222,6 @@ function AccountsTab() {
           </Card>
         ))}
       </div>
-      <FormDialog open={!!edit} title={edit?.id ? "Edit account" : "Add account"} onClose={() => setEdit(null)} onSave={() => accounts().saveAccount({ ...(edit as Account), name: edit?.name ?? "" })} onRemove={edit?.id ? () => accounts().remove("account", edit.id!) : undefined}>
-        <Field label="Account name" hint="For example “Upwork · Amina”. Each account needs its own name."><Input autoFocus value={edit?.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-        <Field label="Owner">
-          <Select value={edit?.ownerId ?? ""} onChange={(e) => setEdit({ ...edit, ownerId: e.target.value || null })}>
-            <option value="">Not set</option>
-            {owners.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </Select>
-        </Field>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label="Owner's share %" hint={`You keep ${100 - (edit?.ownerSharePct ?? 0)}%`}><Input type="number" min={0} max={100} step={0.5} value={edit?.ownerSharePct ?? 0} onChange={(e) => setEdit({ ...edit, ownerSharePct: Number(e.target.value) })} /></Field>
-          <Field label="Tax %" hint="Taken off revenue"><Input type="number" min={0} max={100} step={0.5} value={edit?.taxPct ?? 0} onChange={(e) => setEdit({ ...edit, taxPct: Number(e.target.value) })} /></Field>
-          <Field label="Currency"><Select value={edit?.currency ?? "USD"} onChange={(e) => setEdit({ ...edit, currency: e.target.value })}>{CURRENCIES.map((c) => <option key={c}>{c}</option>)}</Select></Field>
-        </div>
-        <Field label="Notes"><Input value={edit?.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></Field>
-        <Toggle checked={edit?.active !== false} onChange={(v) => setEdit({ ...edit, active: v })} label="Active" />
-      </FormDialog>
     </div>
   );
 }
@@ -335,7 +347,8 @@ function Work() {
 
 // ------------------------------------------------------------------ ledger
 
-const KIND: Record<EntryKind, { label: string; tone: string; who?: "tasker" | "owner" }> = {
+const KIND: Record<EntryKind, { label: string; tone: string; who?: "tasker" | "owner" | "referrer" }> = {
+  referrer_pay: { label: "Paid the referrer", tone: "var(--accent-2)", who: "referrer" },
   tasker_pay: { label: "Paid a tasker", tone: "var(--accent)", who: "tasker" },
   owner_payout: { label: "Paid out to the owner", tone: "var(--accent-2)", who: "owner" },
   tax: { label: "Tax paid", tone: "var(--warning)" },
@@ -353,7 +366,7 @@ function Ledger() {
   const [error, setError] = useState<string | null>(null);
   const account = books.accounts.find((a) => a.id === accountId);
   const who = KIND[kind].who;
-  const choices = who === "tasker" ? books.people.filter((p) => account?.memberIds.includes(p.id)) : who === "owner" ? books.people.filter((p) => p.id === account?.ownerId) : [];
+  const choices = who === "tasker" ? books.people.filter((p) => account?.memberIds.includes(p.id)) : who === "owner" ? books.people.filter((p) => p.id === account?.ownerId) : who === "referrer" ? books.people.filter((p) => p.id === account?.referrerId) : [];
   const add = async () => {
     const value = parseMoney(amount);
     if (value == null) return setError("Enter the amount as a number.");
@@ -372,7 +385,7 @@ function Ledger() {
         <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); void add(); }}>
           <Field label="Account"><Select className="!w-52" value={accountId} onChange={(e) => { setAccountId(e.target.value); setPersonId(""); }}>{books.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
           <Field label="What"><Select className="!w-52" value={kind} onChange={(e) => { setKind(e.target.value as EntryKind); setPersonId(""); }}>{(Object.keys(KIND) as EntryKind[]).map((k) => <option key={k} value={k}>{KIND[k].label}</option>)}</Select></Field>
-          {who && <Field label={who === "tasker" ? "Tasker" : "Owner"}><Select className="!w-44" value={personId || choices[0]?.id || ""} onChange={(e) => setPersonId(e.target.value)}>{choices.length === 0 && <option value="">Nobody to choose</option>}{choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>}
+          {who && <Field label={who === "tasker" ? "Tasker" : who === "owner" ? "Owner" : "Referrer"}><Select className="!w-44" value={personId || choices[0]?.id || ""} onChange={(e) => setPersonId(e.target.value)}>{choices.length === 0 && <option value="">Nobody to choose</option>}{choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>}
           <Field label={`Amount (${account?.currency ?? ""})`}><Input className="!w-32" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           <Field label="Note" className="flex-1 min-w-[140px]"><Input value={note} onChange={(e) => setNote(e.target.value)} /></Field>
           <Button type="submit" variant="primary" icon={<Plus size={14} />}>Record</Button>
@@ -404,9 +417,10 @@ function Ledger() {
   );
 }
 
-/** The manager's side: everything, in five tabs. */
+/** The manager's side: everything, in tabs. */
 export function AdminHome() {
   const [tab, setTab] = useState<Tab>("overview");
+  const [edit, setEdit] = useState<Partial<Account> | null>(null);
   return (
     <div className="flex flex-col gap-4">
       <Segmented
@@ -414,13 +428,16 @@ export function AdminHome() {
         onChange={setTab}
         options={[
           { value: "overview", label: "Overview", title: "Balances and analysis" },
+          { value: "clients", label: "Clients", title: "Every client with their accounts: status, work, taskers, tax held" },
           { value: "accounts", label: "Accounts", title: "Accounts, their owners, split, tax and taskers" },
-          { value: "people", label: "People", title: "Owners and taskers" },
+          { value: "people", label: "People", title: "Clients, taskers and referrers" },
           { value: "work", label: "Projects & tasks", title: "Projects per account and the tasks given out" },
           { value: "ledger", label: "Ledger", title: "Payments made" },
+          { value: "platforms", label: "Platforms", title: "The list of platforms accounts can be on" },
         ]}
       />
-      {tab === "overview" ? <Overview /> : tab === "accounts" ? <AccountsTab /> : tab === "people" ? <People /> : tab === "work" ? <Work /> : <Ledger />}
+      {tab === "overview" ? <Overview /> : tab === "clients" ? <ClientsTab onEditAccount={setEdit} /> : tab === "accounts" ? <AccountsTab setEdit={setEdit} /> : tab === "people" ? <People /> : tab === "work" ? <Work /> : tab === "ledger" ? <Ledger /> : <PlatformsTab />}
+      <AccountDialog edit={edit} setEdit={setEdit} />
     </div>
   );
 }
