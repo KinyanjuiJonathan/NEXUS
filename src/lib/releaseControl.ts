@@ -75,6 +75,10 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.61": [
+    { id: "texas-live", title: "Texas time is live everywhere", how: "Open Time zone & working hours and leave it open for a minute or two. The Texas time in it should keep up with the TX clock at the top, and with a Texas clock online." },
+    { id: "texas-hours", title: "Texas hours stay at Texas time", how: "Set today's working hours as 8 AM Texas time. It should show 5 PM in Kenya (winter time in Texas). Days without hours of their own should follow it at 8 AM Texas time too." },
+  ],
   "1.1.60": [
     { id: "documents", title: "Documents for a client", how: "Under Accounts, Clients, press File on a client. Choose CV and add a PDF, then press its name: it opens. Delete it, and check your original file is still where it was." },
     { id: "linked-folder", title: "Link a folder", how: "In the same place press Link a folder and choose a project's source code folder. Press its name: the folder opens. Unlink it, and check the folder is untouched." },

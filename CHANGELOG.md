@@ -2,6 +2,14 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.61 (24 December 2026)
+
+**Texas time is always current, and Texas hours follow the clock change**
+- "Time zone & working hours" read the time once, when NEXUS started, and showed that until the next start. Its times are now live while it is open, as are those in "When do you intend to work?".
+- Days without hours of their own follow the latest answer at its clock time in the zone it was given in. Hours given as 8 AM Texas time stay 8 AM in Texas, so in Kenya they move from 4 PM to 5 PM in November and back in March. Hours given in Kenya time do not move in Kenya.
+- Weekly hours, the routine's wake-up and the gym were an hour off on the day of a clock change.
+- The clocks in the header, the dashboard and the overlay already followed the change; tests now cover both changes to the minute.
+
 ## v1.1.60 (23 December 2026)
 
 **Accounts: documents, and 286 platforms with payment and review information**

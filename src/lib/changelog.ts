@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.61",
+    date: "2026-12-24",
+    title: "Texas time is always current, and Texas hours follow the clock change",
+    changes: [
+      "The times in Time zone & working hours are live. They used to stay at the time NEXUS was started.",
+      "Working hours given in Texas time stay at that Texas time when the clocks change there (the first Sunday of November and the second Sunday of March). They used to stay at the Kenya time instead, an hour off in Texas.",
+      "Weekly hours, the daily routine and the gym start at the right time on the day of the change itself.",
+    ],
+  },
+  {
     version: "1.1.60",
     date: "2026-12-23",
     title: "Accounts: documents, and 286 platforms with payment and review information",

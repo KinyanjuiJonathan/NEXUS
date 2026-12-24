@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DateTime } from "luxon";
 import { CalendarClock, Clock3, Globe2, Sunrise } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
+import { currentNow, onTick } from "@/lib/ticker";
 import { KENYA_ZONE, formatTime, isValidZone } from "@/lib/time";
 import { dayKey, hoursFor, workHours, type WorkWeek } from "@/lib/workPlan";
 import { Button, Modal, Select, cx } from "./ui";
@@ -45,7 +46,13 @@ export function TimeHoursDialog() {
   const close = () => useUI.getState().openTimeHours(false);
   const settings = useNexus((s) => s.settings);
   const zone = settings.homeZone;
-  const [now] = useState(() => Date.now());
+  // live while the window is open: it is always mounted, so a time read once would be from when NEXUS started
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!open) return;
+    setNow(Date.now());
+    return onTick(() => setNow(currentNow()));
+  }, [open]);
   const others = useMemo(() => allZones().filter((z) => !ZONE_PRESETS.some((p) => p.zone === z)), []);
   const s = nexus();
   const week: WorkWeek = settings.workWeek ?? {};

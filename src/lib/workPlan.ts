@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { atMinutes, normalizeZone } from "@/lib/time";
 import { routineWork, type Routine } from "@/lib/routine";
 
 /**
@@ -40,20 +41,27 @@ interface Interval {
   end: number;
 }
 
-const MIN = 60_000;
 const isOff = (p: DayPlan | undefined): p is { off: true } => !!p && "off" in p;
 
 export const dayKey = (ms: number, zone: string) => DateTime.fromMillis(ms, { zone }).toISODate()!;
 export const isoWeekday = (ms: number, zone: string) => DateTime.fromMillis(ms, { zone }).weekday;
 
-/** The pattern a day without its own plan follows: the latest planned day's start (minutes after midnight) and length. */
-export function usualPattern(plans: WorkPlans | undefined, zone: string): { offsetMin: number; lengthMs: number } | null {
+/**
+ * The hours a day without its own plan follows: those of the latest planned day, at the same clock
+ * time in the zone they were given in. Hours given as 8 AM Texas time stay 8 AM in Texas when the
+ * clocks change there, so in Kenya they move from 4 PM to 5 PM on the first Sunday of November.
+ */
+export function usualHours(key: string, plans: WorkPlans | undefined, zone: string): Interval | null {
   if (!plans) return null;
-  const key = Object.keys(plans).filter((k) => !isOff(plans[k])).sort().pop();
-  if (!key) return null;
-  const p = plans[key] as { start: number; end: number };
-  const midnight = DateTime.fromISO(key, { zone }).startOf("day").toMillis();
-  return { offsetMin: Math.round((p.start - midnight) / MIN), lengthMs: Math.max(0, p.end - p.start) };
+  const from = Object.keys(plans).filter((k) => !isOff(plans[k])).sort().pop();
+  if (!from) return null;
+  const p = plans[from] as { start: number; end: number; zone: string };
+  const wall = DateTime.fromMillis(p.start, { zone: normalizeZone(p.zone, zone) });
+  // the clock time can belong to the day before or after the home-zone day it was planned for
+  const utcDay = (iso: string) => DateTime.fromISO(iso, { zone: "utc" });
+  const shift = Math.round(utcDay(wall.toISODate()!).diff(utcDay(from), "days").days);
+  const start = atMinutes(DateTime.fromISO(key, { zone: wall.zoneName! }).plus({ days: shift }), wall.hour * 60 + wall.minute).toMillis();
+  return { start, end: start + Math.max(0, p.end - p.start) };
 }
 
 /** Working time of the day `key` (ISO date in the home zone), or null for a day off. `planned` says whether the user set it. */
@@ -65,19 +73,16 @@ export function hoursFor(key: string, wh: WorkHours): (Interval & { planned: boo
   const weekly = wh.week?.[day.weekday];
   if (weekly === "off") return null;
   if (weekly) {
-    const start = day.plus({ minutes: weekly[0] }).toMillis();
-    const end = day.plus({ minutes: weekly[1] > weekly[0] ? weekly[1] : weekly[1] + 24 * 60 }).toMillis();
+    const start = atMinutes(day, weekly[0]).toMillis();
+    const end = atMinutes(day, weekly[1] > weekly[0] ? weekly[1] : weekly[1] + 24 * 60).toMillis();
     return { start, end, planned: false };
   }
   if (wh.routine?.enabled) {
     const spans = routineSpans(key, wh);
     return spans.length ? { start: spans[0].start, end: spans[spans.length - 1].end, planned: false } : null;
   }
-  const usual = usualPattern(wh.plans, wh.zone);
-  if (usual) {
-    const start = day.plus({ minutes: usual.offsetMin }).toMillis();
-    return { start, end: start + usual.lengthMs, planned: false };
-  }
+  const usual = usualHours(key, wh.plans, wh.zone);
+  if (usual) return { ...usual, planned: false };
   if (!wh.days.includes(day.weekday)) return null;
   const start = day.set({ hour: Math.min(23, wh.startHour) }).toMillis();
   const end = wh.endHour >= 24 ? day.plus({ days: 1 }).toMillis() : day.set({ hour: wh.endHour }).toMillis();

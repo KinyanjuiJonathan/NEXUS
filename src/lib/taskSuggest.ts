@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { atMinutes } from "@/lib/time";
 import type { CalendarEvent, Priority, Task } from "@/data/types";
 
 /**
@@ -200,6 +201,6 @@ export function clockOf(min: number, hour12: boolean): string {
 
 /** The next moment at the usual start time: later today if it is still ahead, else tomorrow. */
 export function nextAtUsual(min: number, now: number, zone: string): number {
-  const base = DateTime.fromMillis(now, { zone }).startOf("day").plus({ minutes: min });
+  const base = atMinutes(DateTime.fromMillis(now, { zone }), min);
   return (base.toMillis() > now ? base : base.plus({ days: 1 })).toMillis();
 }

@@ -92,6 +92,17 @@ export function formatWithZone(ms: number, zone: string, hour12: boolean): strin
 }
 
 /**
+ * The moment a day's clock shows `minutes` after midnight (1440 and more: the next day). Adding
+ * the minutes to midnight instead is an hour off on the days the clocks change (in Texas, the
+ * first Sunday of November and the second Sunday of March).
+ */
+export function atMinutes(day: DateTime, minutes: number): DateTime {
+  const d = Math.floor(minutes / 1440);
+  const m = minutes - d * 1440;
+  return day.startOf("day").plus({ days: d }).set({ hour: Math.floor(m / 60), minute: m % 60 });
+}
+
+/**
  * Interpret a wall-clock time in a zone. Non-existent local times (spring-forward
  * gap) are shifted forward like most calendars do; ambiguous times (fall-back)
  * resolve to the earlier instant.

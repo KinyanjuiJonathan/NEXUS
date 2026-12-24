@@ -5,14 +5,13 @@ import { createLocalBackend, memoryKV } from "@/data/backend";
 import { createNexusStore } from "@/store/store";
 import { queueOf, type RescheduleSettings } from "@/lib/smart/reschedule";
 import { workingWindows } from "@/lib/smart/slots";
-import { hoursFor, prunePlans, usualPattern, workWindows, type WorkHours } from "./workPlan";
+import { hoursFor, prunePlans, usualHours, workWindows, type WorkHours } from "./workPlan";
 
 const NBO = "Africa/Nairobi";
 const CHI = "America/Chicago";
 const at = (iso: string, zone = NBO) => DateTime.fromISO(iso, { zone }).toMillis();
 const fmt = (ms: number, zone = NBO) => DateTime.fromMillis(ms, { zone }).toFormat("ccc d HH:mm");
 const span = (i: { start: number; end: number }, zone = NBO) => `${fmt(i.start, zone)}–${DateTime.fromMillis(i.end, { zone }).toFormat("HH:mm")}`;
-const MIN = 60_000;
 const BASE: WorkHours = { zone: NBO, startHour: 9, endHour: 17, days: [1, 2, 3, 4, 5] };
 
 describe("when I intend to work", () => {
@@ -39,7 +38,7 @@ describe("when I intend to work", () => {
       "2026-11-22": { off: true as const },
     };
     const wh = { ...BASE, plans };
-    expect(usualPattern(plans, NBO)).toEqual({ offsetMin: 14 * 60, lengthMs: 8 * 60 * MIN });
+    expect(span(usualHours("2026-11-24", plans, NBO)!)).toBe("Tue 24 14:00–22:00");
     expect(span(hoursFor("2026-11-21", wh)!)).toBe("Sat 21 14:00–22:00"); // Saturday, after 17:00
     expect(hoursFor("2026-11-22", wh)).toBeNull(); // Sunday off
     expect(span(hoursFor("2026-11-23", wh)!)).toBe("Mon 23 14:00–22:00");

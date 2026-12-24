@@ -3,7 +3,8 @@ import { DateTime } from "luxon";
 import { BriefcaseBusiness, Moon } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
-import { KENYA_ZONE, formatTime, zoneAbbr } from "@/lib/time";
+import { currentNow, onTick } from "@/lib/ticker";
+import { KENYA_ZONE, atMinutes, formatTime, zoneAbbr } from "@/lib/time";
 import { dayKey, hoursFor, workHours } from "@/lib/workPlan";
 import { hoursMinutes } from "@/lib/countdown";
 import { Button, Modal, cx } from "./ui";
@@ -59,6 +60,8 @@ export function WorkPlanDialog() {
   const [hours, setHours] = useState(8);
   const [now, setNow] = useState(() => Date.now());
 
+  useEffect(() => (open ? onTick(() => setNow(currentNow())) : undefined), [open]);
+
   const key = dayKey(day, home);
   const isToday = key === dayKey(now, home);
 
@@ -83,11 +86,11 @@ export function WorkPlanDialog() {
   const { start, end } = useMemo(() => {
     // the chosen clock time on the chosen day, read in the chosen zone
     const base = DateTime.fromISO(key, { zone: home }).set({ hour: 12 }).setZone(zone).startOf("day");
-    let s = base.plus({ minutes: startMin }).toMillis();
+    let s = atMinutes(base, startMin).toMillis();
     // keep the start inside the home-zone day it was asked for
-    const dayStart = DateTime.fromISO(key, { zone: home }).startOf("day").toMillis();
-    if (s < dayStart) s += 24 * HOUR;
-    else if (s >= dayStart + 24 * HOUR) s -= 24 * HOUR;
+    const homeDay = DateTime.fromISO(key, { zone: home }).startOf("day");
+    if (s < homeDay.toMillis()) s = atMinutes(base.plus({ days: 1 }), startMin).toMillis();
+    else if (s >= homeDay.plus({ days: 1 }).toMillis()) s = atMinutes(base.minus({ days: 1 }), startMin).toMillis();
     return { start: s, end: s + Math.max(0.25, hours) * HOUR };
   }, [key, home, zone, startMin, hours]);
 

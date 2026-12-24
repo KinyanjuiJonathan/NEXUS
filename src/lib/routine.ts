@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import { atMinutes } from "@/lib/time";
 
 /**
  * The daily routine: when the user sleeps, gets ready, works and rests.
@@ -127,7 +128,7 @@ const dayOf = (key: string, r: Routine) => DateTime.fromISO(key, { zone: r.zone 
 
 /** When the day `key` starts: the real wake-up if it is known, otherwise the planned time. */
 export function wakeAt(key: string, r: Routine): number {
-  return r.anchors?.[key]?.wake ?? dayOf(key, r).plus({ minutes: r.wake }).toMillis();
+  return r.anchors?.[key]?.wake ?? atMinutes(dayOf(key, r), r.wake).toMillis();
 }
 
 /** The sleep that ends with the wake-up of day `key`. */
@@ -168,7 +169,7 @@ export function routineDay(key: string, r: Routine): RoutineBlock[] {
     const until = Math.min(sleepOf(next, r).start, t + Math.max(0, MAX_WORK_MIN - workMinutes(r)) * MIN);
     if (until - t >= 15 * MIN) out.push({ day: key, kind: "open", label: LABEL.open, start: t, end: until });
   }
-  if (r.gymDays.includes(day.weekday)) out.push({ day: key, kind: "gym", label: LABEL.gym, start: day.plus({ minutes: r.gymStart }).toMillis(), end: day.plus({ minutes: r.gymStart + r.gymMin }).toMillis() });
+  if (r.gymDays.includes(day.weekday)) out.push({ day: key, kind: "gym", label: LABEL.gym, start: atMinutes(day, r.gymStart).toMillis(), end: atMinutes(day, r.gymStart + r.gymMin).toMillis() });
   return out.sort((a, b) => a.start - b.start);
 }
 
