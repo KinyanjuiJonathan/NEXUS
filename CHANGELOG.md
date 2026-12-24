@@ -2,6 +2,11 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.62 (24 December 2026)
+
+**Fixed: typing in windows**
+- In dialogs such as Add person, the client file, Add accounts and Add platform, the cursor jumped back to the first field after every letter. The dialog moved it there each time it redrew instead of only when it opened, and closing over a redraw could also hand it back to the page behind.
+
 ## v1.1.61 (24 December 2026)
 
 **Texas time is always current, and Texas hours follow the clock change**

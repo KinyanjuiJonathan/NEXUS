@@ -75,6 +75,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.62": [
+    { id: "typing", title: "Typing in windows works", how: "Under Accounts, People, press Add person and type a full name, then a contact. Then press File on someone and type a whole sentence in Notes. Every letter should appear in the box you clicked, and the cursor should stay there." },
+  ],
   "1.1.61": [
     { id: "texas-live", title: "Texas time is live everywhere", how: "Open Time zone & working hours and leave it open for a minute or two. The Texas time in it should keep up with the TX clock at the top, and with a Texas clock online." },
     { id: "texas-hours", title: "Texas hours stay at Texas time", how: "Set today's working hours as 8 AM Texas time. It should show 5 PM in Kenya (winter time in Texas). Days without hours of their own should follow it at 8 AM Texas time too." },

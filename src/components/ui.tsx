@@ -247,23 +247,33 @@ export function ProgressBar({ value, tone = "accent", className }: { value: numb
 
 export function Modal({ open, onClose, title, children, footer, width = 560, icon }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; footer?: ReactNode; width?: number; icon?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Callers pass a new onClose on every render. It must not re-run the effect below, which would
+  // move the cursor to the first field again, in the middle of typing.
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       // An open popup (date picker) inside the dialog takes Esc first.
       if (e.key === "Escape" && !document.querySelector("[data-popover]")) {
         e.stopPropagation();
-        onClose();
+        closeRef.current();
       }
     };
     window.addEventListener("keydown", onKey, true);
     const prev = document.activeElement as HTMLElement | null;
-    setTimeout(() => ref.current?.querySelector<HTMLElement>("[autofocus], input, textarea, select, button")?.focus(), 30);
+    const focus = setTimeout(() => {
+      // a field that already has the cursor keeps it
+      if (!ref.current?.contains(document.activeElement)) ref.current?.querySelector<HTMLElement>("[autofocus], input, textarea, select, button")?.focus();
+    }, 30);
     return () => {
+      clearTimeout(focus);
       window.removeEventListener("keydown", onKey, true);
       prev?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   return (
     <AnimatePresence>
       {open && (

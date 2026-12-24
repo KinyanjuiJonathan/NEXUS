@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.62",
+    date: "2026-12-24",
+    title: "Fixed: typing in windows",
+    changes: [
+      "Typing in windows such as Add person, the client file and Add platform works again. The cursor jumped back to the first box after every letter, so only the first letter arrived.",
+    ],
+  },
+  {
     version: "1.1.61",
     date: "2026-12-24",
     title: "Texas time is always current, and Texas hours follow the clock change",
