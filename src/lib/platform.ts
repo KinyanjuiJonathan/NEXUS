@@ -69,6 +69,10 @@ export async function toggleOverlay() {
 export async function setClickThrough(enabled: boolean) {
   if (native) await invokeSafe("overlay_set_click_through", { enabled });
 }
+/** Where the click-through button is in the overlay window (physical pixels), so it stays clickable while click-through is on. */
+export async function setOverlayButtonArea(area: [number, number, number, number] | null) {
+  if (native) await invokeSafe("overlay_button_area", { area });
+}
 export async function setPinned(pinned: boolean) {
   if (native) await invokeSafe("overlay_set_pinned", { pinned });
 }

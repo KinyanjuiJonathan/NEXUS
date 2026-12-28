@@ -242,6 +242,7 @@ pub fn run() {
             overlay::overlay_show,
             overlay::overlay_toggle,
             overlay::overlay_set_click_through,
+            overlay::overlay_button_area,
             overlay::overlay_set_pinned,
             overlay::overlay_state,
             shortcuts::shortcuts_apply,

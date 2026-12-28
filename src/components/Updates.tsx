@@ -224,6 +224,7 @@ export function useUpdates() {
 export function UpdatesAndFeedback() {
   const { auto, testBuilds, previous } = useNexus((s) => ({ auto: s.settings.updateAuto, testBuilds: s.settings.updateTestBuilds, previous: s.settings.previousVersion }));
   const [checking, setChecking] = useState(false);
+  const [allVersions, setAllVersions] = useState(false);
   const [kind, setKind] = useState<FeedbackKind>("problem");
   const [area, setArea] = useState("");
   const [text, setText] = useState("");
@@ -273,7 +274,7 @@ export function UpdatesAndFeedback() {
       </div>
       <div className="rounded-xl border border-line p-3 flex flex-col gap-3">
         <div className="text-sm font-medium">What changed in each version</div>
-        {CHANGELOG.map((r) => (
+        {(allVersions ? CHANGELOG : CHANGELOG.slice(0, 3)).map((r) => (
           <div key={r.version}>
             <div className="flex items-baseline gap-2 text-sm">
               <b className={cx("font-mono", r.version === __APP_VERSION__ ? "text-accent" : "text-fg-2")}>v{r.version}</b>
@@ -286,6 +287,7 @@ export function UpdatesAndFeedback() {
             </ul>
           </div>
         ))}
+        <Button size="sm" variant="ghost" className="self-start" onClick={() => setAllVersions(!allVersions)}>{allVersions ? "Show only the latest" : `Show all ${CHANGELOG.length} versions`}</Button>
       </div>
       <div className="rounded-xl border border-line p-3 flex flex-col gap-2.5">
         <div className="flex items-center gap-2 text-sm font-medium"><MessageSquarePlus size={15} className="text-accent" /> Send feedback</div>

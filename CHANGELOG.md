@@ -4,7 +4,9 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 
 ## v1.1.63 (28 December 2026)
 
-**Archive what waits too long, updates that follow your approval, and the number of users**
+**Settings in menus, a click-through button that works both ways, automatic archiving, and the number of users**
+- Overlay: while click-through is on, the click-through button (and only it) still takes the mouse, in every size of the overlay, so it can be turned off where it was turned on. The shortcut and the tray option still work.
+- Settings: an overview of seven groups with the current setting of each topic, a side menu with sub-menus, a search, one topic on screen at a time, and long explanations cut to their first sentence with "More".
 - Tasks are archived automatically when they were postponed to a later day twice, are 14 days overdue, or have no due date, no work on them and 30 untouched days. A postponement is counted at most once a day, whether the user or NEXUS moved the task; work planned for a coming day that shifts along does not count. Counting starts with this version. Important and repeating tasks, and the task under way, are never archived automatically. The first clean-up asks. Archived tasks leave the calendar too, show the reason, and start afresh when brought back.
 - Any task can be archived by hand, not only completed ones.
 - Linked chats: Archive, Archived (read, restore, delete).

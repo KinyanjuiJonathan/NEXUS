@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import { forwardRef, useEffect, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, createContext, useContext, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import clsx from "clsx";
 import { ChevronRight, X } from "lucide-react";
@@ -128,13 +128,46 @@ export function Field({ label, hint, children, className }: { label: string; hin
   );
 }
 
+/** Inside Settings: a long explanation shows its first sentence, and the rest behind "More". */
+export const BriefText = createContext(false);
+
+/** The first sentence of a text, and whether anything was left out. Short texts stay whole. */
+export function firstSentence(text: string): { short: string; cut: boolean } {
+  const m = text.length > 110 ? /^(.{20,}?[.!?])\s+\S/.exec(text) : null;
+  return m ? { short: m[1], cut: true } : { short: text, cut: false };
+}
+
+function Description({ children }: { children: ReactNode }) {
+  const brief = useContext(BriefText);
+  const [all, setAll] = useState(false);
+  const { short, cut } = brief && typeof children === "string" ? firstSentence(children) : { short: "", cut: false };
+  return (
+    <span className="block text-xs text-muted">
+      {cut && !all ? short : children}
+      {cut && (
+        // Not a <button>: inside a label the first button is what the label belongs to, and that must stay the switch.
+        <span
+          role="button"
+          tabIndex={0}
+          className="ml-1 text-accent hover:underline cursor-pointer"
+          aria-expanded={all}
+          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAll(!all); }}
+          onKeyDown={(e) => { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); setAll(!all); }}
+        >
+          {all ? "Less" : "More"}
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function Toggle({ checked, onChange, label, description, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: ReactNode; description?: ReactNode; disabled?: boolean }) {
   return (
     <label className={cx("flex items-center justify-between gap-4 py-1.5", disabled ? "opacity-50" : "cursor-pointer")}>
       {(label || description) && (
         <span className="min-w-0">
           {label && <span className="block text-sm text-fg">{label}</span>}
-          {description && <span className="block text-xs text-muted">{description}</span>}
+          {description && <Description>{description}</Description>}
         </span>
       )}
       <button

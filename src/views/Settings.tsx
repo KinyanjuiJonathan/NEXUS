@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode, createContext, useContext } from "react";
 import { CalendarCheck, Clock, Sparkles, Wand2, Bell, Brain, Database, Download, Gamepad2, Globe, Info, Keyboard, Mic, Monitor, Moon, PanelTop, Play, Power, RefreshCw, Shield, Sun, Target, Upload } from "lucide-react";
 import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
 import { DEFAULT_SHORTCUTS, type PerfMetric, type Settings, type Shortcuts } from "@/data/types";
@@ -23,8 +23,15 @@ import { confirm } from "@/components/Confirm";
 import { ApiKeyManager } from "@/components/LinkChat";
 import { linkChat } from "@/lib/linkchat/useLinkChat";
 import { KeyRound } from "lucide-react";
+import { SettingsMenu, SettingsOverview } from "@/components/SettingsMenu";
+import { BriefText } from "@/components/ui";
+import type { SettingsTopic } from "@/lib/settingsTopics";
 
-function Section({ id, title, icon, children }: { id: string; title: string; icon: ReactNode; children: ReactNode }) {
+/** The topic that is open; every other section stays out of the way. */
+const OpenTopic = createContext<string | null>(null);
+
+function Section({ id, title, icon, children }: { id: SettingsTopic; title: string; icon: ReactNode; children: ReactNode }) {
+  if (useContext(OpenTopic) !== id) return null;
   return (
     <Card id={id}>
       <CardHeader title={title} icon={icon} />
@@ -135,13 +142,18 @@ export default function SettingsView() {
     }
   };
 
-  return (
-    <div className="flex flex-col gap-5 max-w-4xl">
-      <div>
-        <h1 className="font-display text-2xl font-semibold">Settings</h1>
-        <p className="text-sm text-muted">Changes save automatically.</p>
-      </div>
+  const topic = useUI((u) => u.settingsTopic);
+  const open = useUI((u) => u.openSettings);
+  // leaving Settings goes back to the overview for next time
+  useEffect(() => () => useUI.getState().openSettings(null), []);
 
+  return (
+    <div className="flex flex-col lg:flex-row gap-5">
+      <SettingsMenu topic={topic} onOpen={open} />
+      <div className="flex-1 min-w-0 flex flex-col gap-5 max-w-4xl">
+      {!topic && <SettingsOverview settings={settings} onOpen={open} />}
+      <OpenTopic.Provider value={topic}>
+      <BriefText.Provider value={true}>
       <Section id="appearance" title="Appearance" icon={<Moon size={16} />}>
         <div className="flex flex-wrap items-center gap-3">
           <Segmented value={settings.theme} onChange={(v) => set("theme", v)} options={[{ value: "dark", label: <><Moon size={13} /> Dark</> }, { value: "light", label: <><Sun size={13} /> Light</> }, { value: "system", label: <><Monitor size={13} /> System</> }]} />
@@ -431,10 +443,10 @@ export default function SettingsView() {
           disabled={!native || !settings.overlayAllowClickThrough}
           onChange={(v) => void setClickThrough(v)}
           label="Click-through is on"
-          description="When on, mouse clicks pass through the overlay to the app underneath."
+          description="When on, mouse clicks pass through the overlay to the app underneath. Only its click-through button still takes clicks, to turn it off again."
         />
         <p className="text-[11px] text-muted">
-          The overlay stays above normal windows and remembers its position, size and monitor. Click-through lets clicks pass to the app underneath — press {settings.shortcuts.toggleClickThrough.replace("CommandOrControl", "Ctrl")} to turn it off again. Like any desktop overlay it can't appear over exclusive-fullscreen games, the lock/UAC screen, or protected content; use borderless/windowed mode in games.
+          The overlay stays above normal windows and remembers its position, size and monitor. Click-through lets clicks pass to the app underneath. To turn it off, press its button in the overlay again, which stays clickable, or {settings.shortcuts.toggleClickThrough.replace("CommandOrControl", "Ctrl")}. Like any desktop overlay it can't appear over exclusive-fullscreen games, the lock/UAC screen, or protected content; use borderless/windowed mode in games.
         </p>
       </Section>
 
@@ -456,7 +468,7 @@ export default function SettingsView() {
         <p className="text-xs text-muted -mt-1">A touch-typing game that runs in its own window while NEXUS carries on. It reads the keyboard only while its own window is in front, and time spent in it counts as a break for the work clock.</p>
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="soft" icon={<Play size={14} />} onClick={() => launchTypeQuest()}>Open TypeQuest</Button>
-          <span className="text-xs text-muted">Shortcut: {settings.shortcuts.toggleTypeQuest.replace("CommandOrControl", "Ctrl")} (change it below)</span>
+          <span className="text-xs text-muted">Shortcut: {settings.shortcuts.toggleTypeQuest.replace("CommandOrControl", "Ctrl")} (change it under Global shortcuts)</span>
         </div>
         {tqSuggest && (
           <Toggle checked={tqSuggest.enabled} onChange={(v) => void setTqSuggest({ enabled: v })} label="Suggest practice when there is free time" description="A quiet note with a Play button when you come back after being away, start a break or finish a task early. Nothing opens by itself and nothing is offered while a focus timer runs. How often, and after how long away, is set in the game's own settings." />
@@ -509,7 +521,7 @@ export default function SettingsView() {
         <Toggle checked={settings.linkChatEnabled} onChange={(v) => set("linkChatEnabled", v)} label="Linked chats through the OpenAI API" description="Off by default. When on, a Linked chat panel appears under the Auto Typer's text box and sends text to GPT with your own OpenAI key, which OpenAI charges for. To use a chat app you already have, without an API, see Auto Typer → Relay." />
         {settings.linkChatEnabled && (
           <>
-            <p className="text-xs text-muted">The OpenAI key (it starts with sk-) that the linked chats use. Changing it here changes it for every linked chat. The Anthropic key further down is a different key.</p>
+            <p className="text-xs text-muted">The OpenAI key (it starts with sk-) that the linked chats use. Changing it here changes it for every linked chat. The Anthropic key under AI assistant is a different key.</p>
             <ApiKeyManager />
           </>
         )}
@@ -560,7 +572,7 @@ export default function SettingsView() {
           <Button variant="outline" disabled={!native} icon={<Upload size={14} />} onClick={() => void restore("db")}>Restore backup…</Button>
           <Button variant="outline" disabled={!native} icon={<Upload size={14} />} onClick={() => void restore("json")}>Import JSON…</Button>
         </div>
-        <p className="text-[11px] text-muted flex items-start gap-1.5"><Shield size={12} className="mt-0.5 shrink-0" /> All data stays on this PC. Nothing is uploaded anywhere unless you switch the AI option on and use it. Backups are never committed to Git.</p>
+        <p className="text-[11px] text-muted flex items-start gap-1.5"><Shield size={12} className="mt-0.5 shrink-0" /> Your tasks, calendar, accounts and notes stay on this PC. They are sent nowhere, except what you yourself send to an AI service. Once a day NEXUS counts this PC with a random number, the NEXUS version and the Windows version; you can turn that off under About & updates. Backups are never committed to Git.</p>
       </Section>
 
       <Section id="keys" title="Keyboard reference" icon={<Keyboard size={16} />}>
@@ -583,6 +595,9 @@ export default function SettingsView() {
         <p className="text-[11px] text-muted text-center">NEXUS {__APP_VERSION__} · An AI Maverix product</p>
         <UpdatesAndFeedback />
       </Section>
+      </BriefText.Provider>
+      </OpenTopic.Provider>
+      </div>
     </div>
   );
 }

@@ -15,7 +15,7 @@ import { dayLabel } from "@/lib/smart/format";
 import { openTasks, scoreTask } from "@/lib/assistant";
 import { parseCommand } from "@/lib/voice/parser";
 import { clampOpacity, ensureVisible, nextMode, sizeForMode } from "@/lib/overlayGeometry";
-import { getOverlayState, listenTo, native, onOverlayState, playChime, setClickThrough, setOverlayVisible, setPinned, type OverlayState } from "@/lib/platform";
+import { getOverlayState, listenTo, native, onOverlayState, playChime, setClickThrough, setOverlayButtonArea, setOverlayVisible, setPinned, type OverlayState } from "@/lib/platform";
 import { CommandPanel } from "@/components/CommandBar";
 import { PerfStrip } from "./PerfStrip";
 import OverlayTyper from "./OverlayTyper";
@@ -82,6 +82,23 @@ export default function OverlayApp() {
   useTheme(settings.theme, true);
   const perfOn = settings.overlayPerf;
   const allowCT = settings.overlayAllowClickThrough;
+  // Tell the window where the click-through button is, whenever it moves (a resize, another face, a label appearing).
+  const ctRef = useRef<HTMLSpanElement>(null);
+  const ctArea = useRef("");
+  useEffect(() => {
+    const report = () => {
+      const r = ctRef.current?.getBoundingClientRect();
+      const k = window.devicePixelRatio;
+      // a little larger than the button, so it is easy to hit
+      const area = r && r.width ? ([(r.x - 3) * k, (r.y - 3) * k, (r.width + 6) * k, (r.height + 6) * k].map(Math.round) as [number, number, number, number]) : null;
+      if (String(area) === ctArea.current) return;
+      ctArea.current = String(area);
+      void setOverlayButtonArea(area).catch(() => {});
+    };
+    report();
+    window.addEventListener("resize", report);
+    return () => window.removeEventListener("resize", report);
+  });
   const perf = usePerf(perfOn && (ov.visible || !native), settings.overlayFps);
   const perfHistory = usePerfHistory();
   const graphOn = perfOn && settings.overlayGraph;
@@ -240,6 +257,15 @@ export default function OverlayApp() {
     setQuick("");
   };
 
+  // Works both ways: while clicks pass through the overlay, this one spot still takes them.
+  const ClickThroughBtn = allowCT && (
+    <span ref={ctRef} className={cx("inline-flex rounded-md", ov.clickThrough && "ring-1 ring-accent bg-[color-mix(in_oklab,var(--accent)_22%,transparent)]")}>
+      <Btn label={ov.clickThrough ? "Click-through is on. Press to turn it off" : "Click-through: let clicks pass to the app underneath"} active={ov.clickThrough} onClick={() => void setClickThrough(!ov.clickThrough)}>
+        <MousePointerClick size={12} />
+      </Btn>
+    </span>
+  );
+
   const Header = (
     <div data-tauri-drag-region className="drag-region flex items-center gap-1 h-7 px-2 shrink-0">
       <span data-tauri-drag-region className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500" />
@@ -258,11 +284,7 @@ export default function OverlayApp() {
         <Btn label={ov.pinned ? "Unpin (stop staying on top)" : "Pin on top"} active={ov.pinned} onClick={() => void setPinned(!ov.pinned)}>
           {ov.pinned ? <Pin size={12} /> : <PinOff size={12} />}
         </Btn>
-        {allowCT && (
-          <Btn label={`Click-through (${settings.shortcuts.toggleClickThrough.replace("CommandOrControl", "Ctrl")} to undo)`} active={ov.clickThrough} onClick={() => void setClickThrough(!ov.clickThrough)}>
-            <MousePointerClick size={12} />
-          </Btn>
-        )}
+        {ClickThroughBtn}
         <Btn label={face === "typer" ? "Back to tasks and clocks" : "Auto Typer in the overlay"} active={face === "typer"} onClick={() => flip()}>
           {face === "typer" ? <LayoutDashboard size={12} /> : <Keyboard size={12} />}
         </Btn>
@@ -326,6 +348,7 @@ export default function OverlayApp() {
           <div data-tauri-drag-region className="flex items-center gap-2">
             <div className="no-drag flex-1 min-w-0">{TimerLine}</div>
             <div className="no-drag flex items-center">
+              {ov.clickThrough && ClickThroughBtn}
               <Btn label="Auto Typer in the overlay" onClick={() => flip("typer")}><Keyboard size={12} /></Btn>
               <Btn label="Expand" onClick={() => switchMode("standard")}><ChevronDown size={13} /></Btn>
               <Btn label="Hide overlay" onClick={() => void setOverlayVisible(false)}><X size={12} /></Btn>

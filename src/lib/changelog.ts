@@ -13,8 +13,10 @@ export const CHANGELOG: Release[] = [
   {
     version: "1.1.63",
     date: "2026-12-28",
-    title: "Archive what waits too long, updates that follow your approval, and the number of users",
+    title: "Settings in menus, a click-through button that works both ways, automatic archiving",
     changes: [
+      "Overlay: the click-through button now works both ways. While clicks pass through the overlay, this button still takes them, so one press turns click-through off again.",
+      "Settings opens on an overview: groups with their topics and how each is set now, a menu at the side, and a search. Long explanations show one sentence, with More for the rest.",
       "Tasks postponed twice, 14 days overdue, or untouched for 30 days with no due date go to the Archive by themselves, with the reason and Undo. The first time NEXUS asks. Important and repeating tasks stay. You can change the limits or turn it off in Settings, under Smart Scheduling.",
       "Linked chats can be archived with their history, read, and brought back.",
       "Updates: NEXUS looks every hour, downloads in the background, and installs when you step away for 5 minutes or close it.",

@@ -179,7 +179,7 @@ export function Sidebar() {
         <span className={cx("lg:hidden absolute h-1.5 w-1.5 rounded-full translate-x-3 -translate-y-3", overlay.visible ? "bg-accent" : "hidden")} />
       </button>
       <button
-        onClick={() => setView("settings")}
+        onClick={() => { useUI.getState().openSettings(null); setView("settings"); }}
         aria-current={view === "settings" ? "page" : undefined}
         className={cx("h-10 rounded-xl flex items-center justify-center lg:justify-start gap-3 lg:px-3 text-sm transition-colors", view === "settings" ? "text-fg bg-hover" : "text-muted hover:text-fg hover:bg-hover")}
         title="Settings (,)"
@@ -190,7 +190,7 @@ export function Sidebar() {
       <div className="mt-2 pt-3 border-t border-line flex flex-col items-center lg:items-start gap-1 lg:px-3" aria-label="AI Maverix. Powered by Digital Nomads, Kenya and United States">
         <AiMaverix className="hidden lg:inline text-[10px]" />
         <div className="hidden lg:block"><PoweredBy className="text-[10px]" flagHeight={9} /></div>
-        <button type="button" onClick={() => { useUI.getState().setView("settings"); setTimeout(() => document.getElementById("about")?.scrollIntoView({ behavior: "smooth" }), 250); }} className="hidden lg:block text-left hover:text-accent" title="See what changed in this version">
+        <button type="button" onClick={() => { useUI.getState().setView("settings"); useUI.getState().openSettings("about"); }} className="hidden lg:block text-left hover:text-accent" title="See what changed in this version">
           <VersionBadge full className="text-[9px] text-muted" />
         </button>
         <Flags height={9} className="lg:hidden flex-col !gap-1" />

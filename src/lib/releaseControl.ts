@@ -76,6 +76,8 @@ export interface ReleaseCheck {
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
   "1.1.63": [
+    { id: "click-through", title: "Click-through on and off", how: "In the overlay press the click-through button: clicks now go to the app underneath. Point at the same button and press it again: it turns off. Try it in the small size and in the Auto Typer face too." },
+    { id: "settings-menu", title: "Settings in menus", how: "Open Settings: you see groups with their topics. Open one, then another from the menu at the side. Type click through in Find a setting. Press More on a long explanation: the switch beside it must not change.", open: "settings" },
     { id: "archive-task", title: "Archive and bring back a task", how: "Under Tasks, point at a task and press Archive. It leaves the list and the calendar and appears under Archive. Unarchive it: it comes back.", open: "tasks" },
     { id: "archive-ask", title: "Old tasks: NEXUS asks first", how: "About a minute after NEXUS Preview opens, if you have tasks that waited too long it asks whether to archive them, and lists them with the reason. Try Archive them, then Undo. The limits are in Settings, under Smart Scheduling.", open: "tasks" },
     { id: "archive-chat", title: "Archive a chat", how: "Under Auto Typer, in Linked chat, press the archive button next to a chat. It leaves the list; Archived shows it with its history. Restore it. (Skip this if you have no linked chats.)", open: "typer" },

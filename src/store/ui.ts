@@ -1,3 +1,4 @@
+import type { SettingsTopic } from "@/lib/settingsTopics";
 import { create } from "zustand";
 import type { MissedItem } from "@/lib/schedule";
 
@@ -35,6 +36,9 @@ interface UIState {
   openRescheduleAll(open: boolean): void;
   openAutoPlan(open: boolean): void;
   setView(v: View): void;
+  /** The Settings topic that is open; null shows the overview. */
+  settingsTopic: SettingsTopic | null;
+  openSettings(topic: SettingsTopic | null): void;
   /** Raised to start ambient mode now (the preview button in Settings). */
   ambientPreview: number;
   previewAmbient(): void;
@@ -85,6 +89,8 @@ export const useUI = create<UIState>((set) => ({
   openWorkPlan: (workPlan) => set({ workPlan }),
   snoozeWorkPlan: (workPlanSnooze) => set({ workPlanSnooze }),
   openRescheduleAll: (rescheduleAll) => set({ rescheduleAll }),
+  settingsTopic: null,
+  openSettings: (settingsTopic) => set({ settingsTopic }),
   setView: (view) => {
     // going to another page leaves "Auto Typer alone"
     set((s) => ({ view, typerOnly: s.typerOnly && view === "typer" }));
