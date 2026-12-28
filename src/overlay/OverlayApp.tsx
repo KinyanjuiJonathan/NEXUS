@@ -275,7 +275,6 @@ export default function OverlayApp() {
       {face === "typer" && <span data-tauri-drag-region className="mr-auto ml-1.5 whitespace-nowrap text-[9px] font-bold tracking-[0.12em] text-accent">AUTO TYPER</span>}
       <div className="no-drag flex items-center gap-0.5">
         {loadError && <span className="text-[9px] font-semibold text-warning mr-1" title={`Saved data could not be loaded (${loadError}). Open the NEXUS window to recover it. Nothing was overwritten.`}>DATA NOT LOADED · OPEN NEXUS</span>}
-        {ov.clickThrough && <span className="text-[9px] text-accent mr-1">CLICK-THROUGH</span>}
         {perfOn && (
           <Btn label={graphOn ? "Hide the live performance graph" : "Show a live performance graph"} active={graphOn} onClick={() => void nexus().setSetting("overlayGraph", !settings.overlayGraph)}>
             <Activity size={12} />
