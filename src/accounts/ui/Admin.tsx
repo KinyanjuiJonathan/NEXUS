@@ -10,10 +10,11 @@ import { JOB_STATUS } from "./Tasker";
 import { Figure, FormDialog, Pill, Table, num, td } from "./parts";
 import { AccountFields, ClientsTab, TypePill, statusOf } from "./Clients";
 import { PlatformsTab } from "./Platforms";
+import { UsersTab } from "./Users";
 import { FileButton, PrivateFileDialog } from "./PrivateFile";
 import { WITHHOLDING_PCT } from "../platforms";
 
-type Tab = "overview" | "clients" | "accounts" | "people" | "work" | "ledger" | "platforms";
+type Tab = "overview" | "clients" | "accounts" | "people" | "work" | "ledger" | "platforms" | "users";
 const CURRENCIES = ["USD", "KES", "EUR", "GBP", "AUD", "CAD", "UGX", "TZS", "NGN", "ZAR", "INR"];
 const cents = (v: number) => (v / 100).toString();
 const NEXT_LABEL: Record<JobStatus, string> = { assigned: "Reset", in_progress: "Send back", submitted: "Unapprove", approved: "Approve", paid: "Mark paid" };
@@ -444,9 +445,10 @@ export function AdminHome() {
           { value: "work", label: "Projects & tasks", title: "Projects per account and the tasks given out" },
           { value: "ledger", label: "Ledger", title: "Payments made" },
           { value: "platforms", label: "Platforms", title: "The list of platforms accounts can be on" },
+          { value: "users", label: "Users", title: "How many PCs use NEXUS" },
         ]}
       />
-      {tab === "overview" ? <Overview /> : tab === "clients" ? <ClientsTab onEditAccount={setEdit} /> : tab === "accounts" ? <AccountsTab setEdit={setEdit} /> : tab === "people" ? <People /> : tab === "work" ? <Work /> : tab === "ledger" ? <Ledger /> : <PlatformsTab />}
+      {tab === "overview" ? <Overview /> : tab === "clients" ? <ClientsTab onEditAccount={setEdit} /> : tab === "accounts" ? <AccountsTab setEdit={setEdit} /> : tab === "people" ? <People /> : tab === "work" ? <Work /> : tab === "ledger" ? <Ledger /> : tab === "platforms" ? <PlatformsTab /> : <UsersTab />}
       <AccountDialog edit={edit} setEdit={setEdit} />
     </div>
   );

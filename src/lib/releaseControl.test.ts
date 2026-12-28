@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { RELEASE_CHECKS, checksFor, decideUpdate, problemReport, readyToPublish, schemaOf } from "./releaseControl";
-import { bundleChecks, bundleOf } from "./releaseControl";
+import { bundleChecks, bundleOf, fallbacks, upTo } from "./releaseControl";
 
 const latest = (version: string, notes = "") => ({ version, notes });
 const base = { preview: false, schema: 6, status: null };
@@ -83,9 +83,14 @@ describe("bundles", () => {
     expect(b.latest?.tag).toBe("v1.1.55");
     expect(b.builds.map((x) => x.tag)).toEqual(["v1.1.56", "v1.1.57"]);
     expect(b.newest?.tag).toBe("v1.1.57");
-    expect([b.approved, b.ready]).toEqual([1, false]);
-    expect(bundleOf([r("v1.1.56", { approved: true }), r("v1.1.57", { approved: true }), r("v1.1.55", { prerelease: false, latest: true })]).ready).toBe(true);
-    expect(bundleOf([r("v1.1.55", { prerelease: false, latest: true })]).ready).toBe(false);
+    expect([b.approved, b.target?.tag, b.included.map((x) => x.tag)]).toEqual([1, "v1.1.56", ["v1.1.56"]]); // 1.1.57 keeps waiting
+    expect(bundleOf([r("v1.1.56", { approved: true }), r("v1.1.57", { approved: true }), r("v1.1.55", { prerelease: false, latest: true })]).target?.tag).toBe("v1.1.57");
+    expect(bundleOf([r("v1.1.55", { prerelease: false, latest: true })]).target).toBeNull();
+  });
+  it("goes back to the newest version that passed and was not withdrawn", () => {
+    const rows = [r("v1.1.62"), r("v1.1.61", { prerelease: false, latest: true }), r("v1.1.60", { approved: true }), r("v1.1.59"), r("v1.1.58", { withdrawn: true }), r("v1.1.57", { prerelease: false })];
+    expect(fallbacks(rows).map((x) => x.tag)).toEqual(["v1.1.60", "v1.1.57"]);
+    expect(upTo(bundleOf(rows).builds, rows[0]).map((x) => x.tag)).toEqual(["v1.1.62"]);
   });
   it("the preview's checklist covers every version after the latest release, up to its own", () => {
     expect(bundleChecks("1.1.55", "v1.1.52").map((g) => g.version)).toEqual(["1.1.53", "1.1.54", "1.1.55"]);

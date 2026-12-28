@@ -1,17 +1,21 @@
 import { useEffect, useState } from "react";
 import { Download, FlaskConical, MessageSquarePlus, RefreshCw } from "lucide-react";
 import { useNexus, nexus } from "@/store";
-import { appFlavor, installUpdate, latestRelease, native, openExternal, openTypingLab, releaseStatus, type ReleaseInfo } from "@/lib/platform";
+import { appFlavor, installUpdate, latestRelease, native, openExternal, openTypingLab, releaseStatus, idleSeconds, runStagedUpdate, stageUpdate, unstageUpdate, type ReleaseInfo, type VersionStatus } from "@/lib/platform";
 import { decideUpdate } from "@/lib/releaseControl";
 import { isBusy, useTyper } from "@/lib/typer/controller";
 import { ReleaseControl } from "./ReleaseControl";
 import { CHANGELOG, versionLabel } from "@/lib/changelog";
 import { REPO_URL, feedbackBody, feedbackTitle, feedbackUrl, isNewer, type FeedbackKind } from "@/lib/updates";
+import { UsageToggle } from "./Usage";
 import { Button, Select, Toggle, cx } from "./ui";
 
 const AREAS = ["", "Dashboard", "Tasks & queue", "Calendar", "Scheduling", "Work clock", "Auto Typer", "Overlay", "Settings", "Installer / update"];
 
 const AUTO_SECONDS = 30;
+/** Soon after start-up nobody is in the middle of anything yet: updates install after the short notice. */
+const STARTUP_MS = 3 * 60_000;
+const CHECK_EVERY_MS = 3600_000;
 
 /** Download, check and install `rel`, with a notice that stays until NEXUS closes for the update. */
 async function install(rel: ReleaseInfo, name: string) {
@@ -26,12 +30,24 @@ async function install(rel: ReleaseInfo, name: string) {
   }
 }
 
-/**
- * Install by itself after a short notice, unless the user says Later (then the next check, at the
- * next start-up or a day later, tries again). Waits while the Auto Typer is typing.
- */
+/** Installing waits this long without a key or the mouse being touched. */
+const AWAY_SECONDS = 5 * 60;
+const LATER_MS = 24 * 3600_000;
+/** The version being got ready, and those the user put off, so an hourly check never asks twice. */
+let pending: string | null = null;
+const later = new Map<string, number>();
+const offered = new Set<string>();
+
+const putOff = (rel: ReleaseInfo) => {
+  later.set(rel.version, Date.now() + LATER_MS);
+  pending = null;
+  void unstageUpdate().catch(() => {});
+};
+
+/** At start-up, and when going back from a withdrawn version: install after a short notice, unless the user says Later. */
 function installSoon(rel: ReleaseInfo, name: string, goingBack: boolean) {
   const s = nexus();
+  pending = rel.version;
   let cancelled = false;
   const id = s.toast({
     kind: goingBack ? "warning" : "info",
@@ -40,7 +56,7 @@ function installSoon(rel: ReleaseInfo, name: string, goingBack: boolean) {
       ? `The version you have (${__APP_VERSION__}) was withdrawn, so NEXUS goes back to ${name}. Your tasks, history and settings are kept.`
       : `NEXUS installs it by itself, closes for a moment and opens again. Your tasks, history and settings are kept.`,
     action: { label: "Install now", run: () => { cancelled = true; void install(rel, name); } },
-    secondary: { label: "Later", run: () => { cancelled = true; } },
+    secondary: { label: "Later", run: () => { cancelled = true; putOff(rel); } },
     keep: true,
     ttl: 0,
   });
@@ -51,6 +67,44 @@ function installSoon(rel: ReleaseInfo, name: string, goingBack: boolean) {
     void install(rel, name);
   };
   setTimeout(go, AUTO_SECONDS * 1000);
+}
+
+/**
+ * While NEXUS is in use: download in the background, then install when the user has been away for
+ * a few minutes, or on the way out when NEXUS is closed. Never while the Auto Typer is typing.
+ */
+async function installWhenAway(rel: ReleaseInfo, name: string) {
+  const s = nexus();
+  pending = rel.version;
+  try {
+    await stageUpdate(rel);
+  } catch {
+    pending = null; // the next check tries again
+    return;
+  }
+  let done = false;
+  const run = () => {
+    if (done) return;
+    done = true;
+    clearInterval(timer);
+    s.dismissToast(id);
+    // the file is checked once more before it runs; if that fails, download it afresh
+    void runStagedUpdate().catch(() => install(rel, name));
+  };
+  const id = s.toast({
+    kind: "info",
+    title: `${name} is ready`,
+    body: "It installs by itself when you step away for 5 minutes, or when you close NEXUS. Your tasks, history and settings are kept.",
+    action: { label: "Install now", run },
+    secondary: { label: "Later", run: () => { done = true; clearInterval(timer); putOff(rel); } },
+    keep: true,
+    ttl: 0,
+  });
+  const timer = setInterval(() => {
+    const typer = useTyper.getState();
+    if (done || isBusy(typer.status) || typer.starting) return;
+    void idleSeconds().then((idle) => { if (idle >= AWAY_SECONDS) run(); }).catch(() => {});
+  }, 30_000);
 }
 
 /**
@@ -66,7 +120,14 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
     return null;
   }
   try {
-    const rel = await latestRelease(s.settings.updateTestBuilds);
+    let rel = await latestRelease(s.settings.updateTestBuilds);
+    let status: VersionStatus | null | undefined;
+    if (rel?.prerelease && !isNewer(rel.version, __APP_VERSION__)) {
+      // This copy is on the newest test build, or ahead of it. If its own version was withdrawn, it
+      // follows the version everyone runs, like every other copy.
+      status = await releaseStatus(`v${__APP_VERSION__}`).catch(() => null);
+      if (status?.withdrawn) rel = await latestRelease(false);
+    }
     const name = rel ? `NEXUS ${rel.version.replace(/^v/i, "")}${rel.prerelease ? " (test build)" : ""}` : "";
     const page = () => void openExternal(rel?.url || `${REPO_URL}/releases/latest`).catch(() => {});
     // One click when the release carries a verifiable installer; otherwise the download page.
@@ -83,16 +144,24 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
     // a test build (only with "Get test builds" on) is offered, never installed by itself
     if (rel?.prerelease) {
       if (isNewer(rel.version, __APP_VERSION__)) {
-        offer(rel);
+        if (report || !offered.has(rel.version)) offer(rel);
+        offered.add(rel.version);
         return rel;
       }
     } else {
       const ahead = !!rel && isNewer(__APP_VERSION__, rel.version);
-      const status = ahead ? await releaseStatus(`v${__APP_VERSION__}`).catch(() => null) : null;
-      const d = decideUpdate({ current: __APP_VERSION__, latest: rel ? { version: rel.version, notes: rel.notes } : null, status, preview: false, schema: flavor.schema });
+      if (ahead && status === undefined) status = await releaseStatus(`v${__APP_VERSION__}`).catch(() => null);
+      const d = decideUpdate({ current: __APP_VERSION__, latest: rel ? { version: rel.version, notes: rel.notes } : null, status: status ?? null, preview: false, schema: flavor.schema });
+      const waiting = !!rel && !report && (pending === rel.version || (later.get(rel.version) ?? 0) > Date.now());
+      if (waiting) return rel;
       if (rel && d.kind === "update") {
-        if (direct && s.settings.updateAuto && !report) installSoon(rel, name, false);
-        else offer(rel);
+        if (direct && s.settings.updateAuto && !report) {
+          if (performance.now() < STARTUP_MS) installSoon(rel, name, false);
+          else await installWhenAway(rel, name);
+        } else if (report || !offered.has(rel.version)) {
+          offered.add(rel.version);
+          offer(rel);
+        }
         return rel;
       }
       if (rel && d.kind === "rollback") {
@@ -122,7 +191,7 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
   return null;
 }
 
-/** Once at start-up and then daily: notice that the app was updated, and look for a newer version. */
+/** Once at start-up and then every hour: notice that the app was updated, and look for a newer version. */
 export function useUpdates() {
   const ready = useNexus((s) => s.ready);
   useEffect(() => {
@@ -143,10 +212,10 @@ export function useUpdates() {
       if (nexus().settings.updateAuto) void checkForUpdate(false);
     };
     const first = setTimeout(run, 20_000);
-    const daily = setInterval(run, 24 * 3600_000);
+    const hourly = setInterval(run, CHECK_EVERY_MS);
     return () => {
       clearTimeout(first);
-      clearInterval(daily);
+      clearInterval(hourly);
     };
   }, [ready]);
 }
@@ -186,7 +255,8 @@ export function UpdatesAndFeedback() {
         <Button size="sm" variant="outline" icon={<RefreshCw size={14} className={cx(checking && "animate-spin")} />} disabled={checking || !native} onClick={async () => { setChecking(true); await checkForUpdate(true); setChecking(false); }}>Check for updates</Button>
         <Button size="sm" variant="ghost" icon={<Download size={14} />} onClick={() => void openExternal(`${REPO_URL}/releases`).catch(() => {})}>All versions</Button>
       </div>
-      <Toggle checked={auto} onChange={(v) => void s.setSetting("updateAuto", v)} label="Install updates automatically" description="At start-up and once a day NEXUS asks whether a newer version has been published. When there is one, it tells you and installs it by itself 30 seconds later (press Later to wait). Your tasks, history and settings are kept. A version that was withdrawn always goes back to the last good one." />
+      <Toggle checked={auto} onChange={(v) => void s.setSetting("updateAuto", v)} label="Install updates automatically" description="At start-up and every hour NEXUS asks whether a newer version has been approved. It downloads it in the background and installs it when you step away for 5 minutes or close NEXUS (at start-up, after 30 seconds). Press Later to wait a day. Your tasks, history and settings are kept. A version that was withdrawn always goes back to the last good one." />
+      <UsageToggle />
       <Toggle
         checked={testBuilds}
         onChange={(v) => {
@@ -194,7 +264,7 @@ export function UpdatesAndFeedback() {
           if (v && native) void checkForUpdate(true);
         }}
         label="Get test builds"
-        description="Also offers versions published for testing before they are released to everyone (pre-releases). Copies of NEXUS with this off never see them. Install one, try it in the Typing Lab, and it is released to everyone once it passes. Turning this off again doesn't go back a version: the next full release takes over."
+        description="Also offers versions published for testing before they are released to everyone (pre-releases). Copies of NEXUS with this off never see them. Install one, try it in the Typing Lab, and it is released to everyone once it passes. Turning this off again doesn't go back a version, unless yours was withdrawn: the next full release takes over."
       />
       <ReleaseControl />
       <div className="flex flex-wrap items-center gap-2">

@@ -21,6 +21,9 @@
 //! them. The newest of the two is offered. Without the setting, pre-releases are never offered,
 //! because GitHub's "latest" release is always a full release.
 
+use std::path::PathBuf;
+use std::sync::Mutex;
+
 use nexus_core::update::{installer_name, is_rate_limit, newest_release, parse_sha256, refusal, tag_from_release_url, version_key};
 use serde::Serialize;
 use serde_json::Value;
@@ -234,6 +237,54 @@ fn is_nexus_installer(name: &str) -> bool {
 /// its wizard pages and close NEXUS so it can be replaced. The installer starts NEXUS again.
 #[tauri::command]
 pub async fn update_install(app: tauri::AppHandle, url: String, sha256: String) -> CmdResult<()> {
+    let path = download(&url, &sha256).await?;
+    run_installer(&path, true).map_err(|e| format!("Could not start the installer ({e})."))?;
+    app.exit(0);
+    Ok(())
+}
+
+/// An update that is downloaded and checked, waiting for a good moment: its file and SHA-256.
+static STAGED: Mutex<Option<(PathBuf, String)>> = Mutex::new(None);
+
+/// Download an update in the background and keep it ready.
+#[tauri::command]
+pub async fn update_stage(url: String, sha256: String) -> CmdResult<()> {
+    let path = download(&url, &sha256).await?;
+    *STAGED.lock().unwrap_or_else(|e| e.into_inner()) = Some((path, sha256.trim().to_ascii_lowercase()));
+    Ok(())
+}
+
+/// Forget the waiting update ("Later").
+#[tauri::command]
+pub fn update_unstage() {
+    STAGED.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
+/// The waiting update, if its file is still exactly what was checked.
+fn take_staged() -> Option<PathBuf> {
+    let (path, want) = STAGED.lock().unwrap_or_else(|e| e.into_inner()).take()?;
+    let bytes = std::fs::read(&path).ok()?;
+    (format!("{:x}", Sha256::digest(&bytes)) == want).then_some(path)
+}
+
+/// Install the waiting update now; NEXUS closes and comes back updated.
+#[tauri::command]
+pub async fn update_run_staged(app: tauri::AppHandle) -> CmdResult<()> {
+    let path = take_staged().ok_or("The downloaded update is no longer there.")?;
+    run_installer(&path, true).map_err(|e| format!("Could not start the installer ({e})."))?;
+    app.exit(0);
+    Ok(())
+}
+
+/// NEXUS is being closed: a waiting update is installed on the way out, without opening NEXUS again.
+pub fn install_on_quit() {
+    if let Some(path) = take_staged() {
+        let _ = run_installer(&path, false);
+    }
+}
+
+/// Download an installer of this project and check it against its published SHA-256.
+async fn download(url: &str, sha256: &str) -> CmdResult<PathBuf> {
     let plain = url.chars().all(|c| c.is_ascii_alphanumeric() || "/:._-".contains(c));
     if !url.starts_with(DOWNLOADS) || !is_nexus_installer(url.rsplit('/').next().unwrap_or_default()) || url.contains("..") || !plain {
         return Err("That is not a NEXUS installer.".into());
@@ -247,7 +298,7 @@ pub async fn update_install(app: tauri::AppHandle, url: String, sha256: String) 
         .build()
         .map_err(|e| e.to_string())?;
     let resp = client
-        .get(&url)
+        .get(url)
         .header("user-agent", "NEXUS-desktop")
         .send()
         .await
@@ -264,19 +315,17 @@ pub async fn update_install(app: tauri::AppHandle, url: String, sha256: String) 
     std::fs::create_dir_all(&dir).map_err(|e| format!("Could not save the update ({e})."))?;
     let path = dir.join(url.rsplit('/').next().unwrap_or("NEXUS-setup.exe"));
     std::fs::write(&path, &bytes).map_err(|e| format!("Could not save the update ({e})."))?;
-    run_installer(&path).map_err(|e| format!("Could not start the installer ({e})."))?;
-    app.exit(0);
-    Ok(())
+    Ok(path)
 }
 
 /// /P: progress bar only, no pages. /R: start NEXUS again afterwards. /UPDATE: replace the installed version in place.
 #[cfg(windows)]
-fn run_installer(path: &std::path::Path) -> std::io::Result<()> {
-    std::process::Command::new(path).args(["/P", "/R", "/UPDATE"]).spawn().map(|_| ())
+fn run_installer(path: &std::path::Path, reopen: bool) -> std::io::Result<()> {
+    std::process::Command::new(path).args(if reopen { &["/P", "/R", "/UPDATE"][..] } else { &["/P", "/UPDATE"][..] }).spawn().map(|_| ())
 }
 
 #[cfg(not(windows))]
-fn run_installer(_path: &std::path::Path) -> std::io::Result<()> {
+fn run_installer(_path: &std::path::Path, _reopen: bool) -> std::io::Result<()> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "updates install themselves on Windows only"))
 }
 
@@ -362,6 +411,24 @@ mod tests {
             "/releases/download/v9.8.7/NEXUS_9.8.7_x64-setup.exe.sha256" if with_checksum => (200, vec![], format!("{SUM}  NEXUS_9.8.7_x64-setup.exe\n")),
             _ => (404, vec![], "Not Found".into()),
         }
+    }
+
+    #[test]
+    fn a_waiting_update_runs_only_if_it_is_still_the_file_that_was_checked() {
+        let file = std::env::temp_dir().join(format!("nexus-staged-{}.exe", std::process::id()));
+        std::fs::write(&file, b"good").expect("write");
+        let sum = format!("{:x}", Sha256::digest(b"good"));
+        let stage = || *STAGED.lock().expect("lock") = Some((file.clone(), sum.clone()));
+        stage();
+        assert_eq!(take_staged(), Some(file.clone()));
+        assert_eq!(take_staged(), None, "used once");
+        stage();
+        std::fs::write(&file, b"swapped").expect("write");
+        assert_eq!(take_staged(), None);
+        stage();
+        update_unstage();
+        assert_eq!(take_staged(), None);
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

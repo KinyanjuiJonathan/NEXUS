@@ -52,6 +52,7 @@ interface Props {
 
 export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12, texasZone, warnMin, active, dragHandle, compact }: Props) {
   const s = nexus();
+  const delay = useNexus((st) => st.settings.taskDelays[t.id]);
   const done = t.status === "done";
   const cat = categoryOf(categories, t.categoryId);
   const dl = deadlineInfo(t.dueAt, now, warnMin);
@@ -114,6 +115,8 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
                 {t.spentMs > 0 ? sve.label : `~${humanDuration(t.estimateMin * 60_000)}`}
               </span>
             )}
+            {t.archivedAt && delay?.reason && <span className="inline-flex items-center gap-1"><Archive size={11} /> {delay.reason}</span>}
+            {!done && !t.archivedAt && !!delay?.days.length && <span className="text-warning" title="Put off to a later day">postponed {delay.days.length}×</span>}
             {t.subtasks.length > 0 && (
               <span className="inline-flex items-center gap-1">
                 <ListChecks size={11} /> {subDone}/{t.subtasks.length}
@@ -137,7 +140,7 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
               </IconButton>
             )}
             <IconButton label={done ? "Repeat: do this task again" : "Repeat: add one more session"} onClick={() => void askRepeat(t.id, t.title, done)}><CopyPlus size={15} /></IconButton>
-            {done && !t.archivedAt && <IconButton label="Archive" onClick={() => void s.archiveTask(t.id, true)}><Archive size={15} /></IconButton>}
+            {!t.archivedAt && <IconButton label="Archive: take it off the lists and the calendar" onClick={() => void s.archiveTask(t.id, true)}><Archive size={15} /></IconButton>}
             {t.archivedAt && <IconButton label="Unarchive" onClick={() => void s.archiveTask(t.id, false)}><ArchiveRestore size={15} /></IconButton>}
             {!done && dl.urgency === "overdue" && (
               <IconButton label="Extend: give it more time, starting now" onClick={() => void askMoreTime(t.id, t.title)}><TimerReset size={15} /></IconButton>

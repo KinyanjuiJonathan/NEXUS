@@ -75,6 +75,13 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.63": [
+    { id: "archive-task", title: "Archive and bring back a task", how: "Under Tasks, point at a task and press Archive. It leaves the list and the calendar and appears under Archive. Unarchive it: it comes back.", open: "tasks" },
+    { id: "archive-ask", title: "Old tasks: NEXUS asks first", how: "About a minute after NEXUS Preview opens, if you have tasks that waited too long it asks whether to archive them, and lists them with the reason. Try Archive them, then Undo. The limits are in Settings, under Smart Scheduling.", open: "tasks" },
+    { id: "archive-chat", title: "Archive a chat", how: "Under Auto Typer, in Linked chat, press the archive button next to a chat. It leaves the list; Archived shows it with its history. Restore it. (Skip this if you have no linked chats.)", open: "typer" },
+    { id: "users-page", title: "The Users page", how: "Run nexus-users.sql in Supabase, then under Accounts, Users, paste the manager code. The page should open with the numbers, all zero at first: NEXUS Preview itself is never counted." },
+    { id: "approve-release", title: "Approve and release", how: "In your normal NEXUS, once it runs this version, Release control has the switch Release to everyone as soon as I approve. In the Preview, look at it under Settings, About.", open: "settings" },
+  ],
   "1.1.62": [
     { id: "typing", title: "Typing in windows works", how: "Under Accounts, People, press Add person and type a full name, then a contact. Then press File on someone and type a whole sentence in Notes. Every letter should appear in the box you clicked, and the cursor should stay there." },
   ],
@@ -163,15 +170,31 @@ export function problemReport(checks: ReleaseCheck[], marks: Record<string, Chec
 /**
  * The next update: the test builds after the latest full release, oldest first. Each build holds
  * every change before it, so releasing the newest releases them all, with all their notes.
- * Withdrawn builds are left out (their notes are not shown), and the bundle is ready when every
- * build in it is approved.
+ * Withdrawn builds are left out (their notes are not shown). What is released is the newest
+ * approved build (`target`), with everything before it; builds after it keep waiting.
  */
 export interface Bundle {
   latest: ReleaseRow | null;
   builds: ReleaseRow[];
   newest: ReleaseRow | null;
   approved: number;
-  ready: boolean;
+  /** The newest approved build: the version everyone moves to. */
+  target: ReleaseRow | null;
+  /** What `target` brings: the builds up to and including it. */
+  included: ReleaseRow[];
+}
+
+/** The builds up to and including `r`: approving `r` approves them, because it contains them. */
+export const upTo = (builds: ReleaseRow[], r: ReleaseRow) => builds.filter((b) => !isNewer(b.tag, r.tag));
+
+/**
+ * Versions everyone can go back to, newest first: full releases, and test builds that were approved,
+ * older than the current one and not withdrawn. The first is where everyone goes when the current one is withdrawn.
+ */
+export function fallbacks(rows: ReleaseRow[]): ReleaseRow[] {
+  const latest = rows.find((r) => r.latest);
+  if (!latest) return [];
+  return rows.filter((r) => !r.withdrawn && !r.latest && (!r.prerelease || r.approved) && isNewer(latest.tag, r.tag)).sort((a, b) => (isNewer(a.tag, b.tag) ? -1 : 1));
 }
 
 export function bundleOf(rows: ReleaseRow[]): Bundle {
@@ -180,7 +203,8 @@ export function bundleOf(rows: ReleaseRow[]): Bundle {
     .filter((r) => r.prerelease && !r.withdrawn && (!latest || isNewer(r.tag, latest.tag)))
     .sort((a, b) => (isNewer(a.tag, b.tag) ? 1 : isNewer(b.tag, a.tag) ? -1 : 0));
   const approved = builds.filter((r) => r.approved).length;
-  return { latest, builds, newest: builds.at(-1) ?? null, approved, ready: builds.length > 0 && approved === builds.length };
+  const target = builds.filter((r) => r.approved).at(-1) ?? null;
+  return { latest, builds, newest: builds.at(-1) ?? null, approved, target, included: target ? upTo(builds, target) : [] };
 }
 
 /** The checks NEXUS Preview at `current` shows: every version after the latest full release up to its own, oldest first. */

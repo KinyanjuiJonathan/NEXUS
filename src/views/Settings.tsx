@@ -286,6 +286,14 @@ export default function SettingsView() {
           label="Auto-Reschedule Incomplete Tasks"
           description="A flexible task only uses up its time while the work clock is running. When its time passes and it is not marked complete, whatever was not clocked is pushed forward to the next free time, and later flexible tasks move along behind it. Fixed appointments never move, and NEXUS never marks a task complete for you."
         />
+        <Toggle checked={settings.archiveRules.enabled} onChange={(v) => set("archiveRules", { ...settings.archiveRules, enabled: v })} label="Archive tasks that wait too long" description="They leave the lists, the calendar and the reminders, and stay in Tasks → Archive, where one click brings them back. Important and repeating tasks are never archived by themselves." />
+        {settings.archiveRules.enabled && (
+          <div className="flex flex-wrap items-end gap-3">
+            {([["postponed", "After being postponed (times)"], ["overdueDays", "After being overdue (days)"], ["idleDays", "No due date and untouched (days)"]] as const).map(([k, label]) => (
+              <Field key={k} label={label}><Input type="number" min={1} max={k === "postponed" ? 20 : 365} value={settings.archiveRules[k]} onChange={(e) => Number(e.target.value) >= 1 && set("archiveRules", { ...settings.archiveRules, [k]: Math.round(Number(e.target.value)) })} /></Field>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm">Scheduling order</span>
           <Select className="!w-56" value={settings.schedOrder} aria-label="Scheduling order" onChange={(e) => set("schedOrder", e.target.value as typeof settings.schedOrder)}>

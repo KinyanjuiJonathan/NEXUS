@@ -458,6 +458,8 @@ Only task/appointment titles, times, priorities and working hours are sent, and 
 
 ## Data, backup & privacy
 
+**Counting PCs (from 1.1.63):** once a day NEXUS sends a random number made on this PC, the NEXUS version and the Windows version (10 or 11) to the project's own database, so the number of users is known. Never names, tasks, accounts, chats or anything typed. NEXUS tells you before the first time, and *Settings → About → Count this PC as a NEXUS user* turns it off. NEXUS Preview is never counted. `docs/nexus-users.sql` is the whole other end.
+
 - **Where:** `%APPDATA%\com.nexus.productivity\nexus.db` (SQLite, WAL mode). Settings show the exact path.
 - **Same place every time:** the folder comes from the app's fixed identifier, not from the version or the install location, so closing NEXUS, restarting Windows and installing an update all find the same data. The installer never touches it.
 - **Automatic backups** in `…\backups\`: one a day (newest 14 kept), one every three hours while NEXUS is running (newest 8 kept), plus a full copy **before every schema migration, restore and import**. Only NEXUS's own rolling files are ever rotated out.

@@ -36,6 +36,7 @@ import type { Interval } from "@/lib/schedule";
 import { planTasks, type PlanBlock, type PlanOptions, type PlanResult } from "@/lib/planner";
 import { humanDuration } from "@/lib/countdown";
 import { formatTime, formatWithZone } from "@/lib/time";
+import { DEFAULT_ARCHIVE_RULES, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
 import type { SchedOrder } from "@/data/types";
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -52,6 +53,13 @@ export const DEFAULT_SETTINGS: Settings = {
   workWeek: {},
   updateAuto: true,
   updateTestBuilds: false,
+  releaseOnApprove: true,
+  shareUsage: true,
+  usageNoticeAt: null,
+  usageDay: null,
+  archiveRules: DEFAULT_ARCHIVE_RULES,
+  taskDelays: {},
+  archiveAsked: false,
   ambient: DEFAULT_AMBIENT,
   lastVersion: null,
   previousVersion: null,
@@ -176,6 +184,8 @@ export interface NexusState {
   emptyTrash(): Promise<void>;
   archiveTask(id: string, archived: boolean): Promise<void>;
   archiveCompleted(): Promise<number>;
+  /** Archive the tasks that were put off too often or waited too long. The first time it asks. Returns how many were archived. */
+  archiveStale(): Promise<number>;
   reorderTasks(ids: string[]): Promise<void>;
   setActiveTask(id: string | null): Promise<void>;
 
@@ -319,6 +329,8 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.homeZone = normalizeZone(s.homeZone, localZone());
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
+  s.archiveRules = normalizeArchiveRules(raw.archiveRules);
+  if (!s.taskDelays || typeof s.taskDelays !== "object" || Array.isArray(s.taskDelays)) s.taskDelays = {};
   if (s.overlayFace !== "tasks" && s.overlayFace !== "typer") s.overlayFace = "tasks";
   if (s.typer.newline !== "enter" && s.typer.newline !== "shift") s.typer = { ...s.typer, newline: "enter" };
   if (s.typer.code !== "auto" && s.typer.code !== "on" && s.typer.code !== "off") s.typer = { ...s.typer, code: "auto" };
@@ -378,7 +390,22 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       await syncTimer(t);
     };
 
+    const setDelay = (taskId: string, d: TaskDelay | null) => {
+      const next = { ...get().settings.taskDelays };
+      if (d && (d.days.length || d.keptAt || d.reason)) next[taskId] = d;
+      else delete next[taskId];
+      return get().setSetting("taskDelays", next);
+    };
+    /** A task's planned time (or due time) changed: remember it when that put the task off to a later day. */
+    const noteDelay = async (taskId: string | null | undefined, from: number, to: number) => {
+      if (!taskId || from === to) return;
+      const d = noteMove(get().settings.taskDelays[taskId], from, to, now(), get().settings.homeZone);
+      if (d) await setDelay(taskId, d);
+    };
+
     const saveEvent = async (e: CalendarEvent) => {
+      const was = get().events.find((x) => x.id === e.id);
+      if (was && !e.deletedAt && !e.recurrence) await noteDelay(e.taskId, was.startAt, e.startAt);
       set({ events: get().events.some((x) => x.id === e.id) ? get().events.map((x) => (x.id === e.id ? e : x)) : [...get().events, e] });
       try {
         await backend.upsertEvent(e);
@@ -576,10 +603,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
 
     // ---- one source of truth: a task's reserved calendar time follows the task
     const blocksOf = (taskId: string) => get().events.filter((e) => e.taskId === taskId);
-    const removeBlock = (e: CalendarEvent, why: "task-deleted" | "task-done") =>
+    const removeBlock = (e: CalendarEvent, why: "task-deleted" | "task-done" | "task-archived") =>
       saveEvent({ ...e, deletedAt: now(), updatedAt: now(), sched: { ...(e.sched ?? {}), removed: why } });
     /** Bring back blocks that left with their task, unless their time has already passed. */
-    const restoreBlocks = async (taskId: string, why: "task-deleted" | "task-done") => {
+    const restoreBlocks = async (taskId: string, why: "task-deleted" | "task-done" | "task-archived") => {
       const ts = now();
       for (const e of blocksOf(taskId)) {
         if (e.deletedAt && e.sched?.removed === why && (e.endAt > ts || !!e.recurrence)) await saveEvent({ ...e, deletedAt: null, updatedAt: ts, sched: { ...e.sched, removed: null } });
@@ -966,6 +993,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         if (!cur) return null;
         const next: Task = { ...cur, ...patch, id: cur.id, updatedAt: now() };
         await saveTask(next);
+        if (cur.dueAt != null && next.dueAt != null && !next.recurrence) await noteDelay(taskId, cur.dueAt, next.dueAt);
         if (patch.dueAt !== undefined && patch.dueAt !== cur.dueAt && next.dueAt != null) {
           get().log("task_rescheduled", next.title, `→ ${formatWithZone(next.dueAt, next.dueTz ?? get().settings.homeZone, get().settings.hour12)}`, next.id);
         }
@@ -1074,7 +1102,57 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
 
       async archiveTask(taskId, archived) {
         const cur = get().tasks.find((t) => t.id === taskId);
-        if (cur) await saveTask({ ...cur, archivedAt: archived ? now() : null, updatedAt: now() });
+        if (!cur) return;
+        const ts = now();
+        await saveTask({ ...cur, archivedAt: archived ? ts : null, updatedAt: ts });
+        if (archived) {
+          // it leaves the calendar too; time already past stays there as a record
+          for (const e of blocksOf(taskId)) if (!e.deletedAt && !e.recurrence && e.endAt > ts) await removeBlock(e, "task-archived");
+          if (get().settings.activeTaskId === taskId) await get().setActiveTask(null);
+        } else {
+          await restoreBlocks(taskId, "task-archived");
+          // brought back on purpose: its delays and its age start over
+          await setDelay(taskId, { days: [], keptAt: ts });
+        }
+      },
+
+      async archiveStale() {
+        const s = get().settings;
+        if (!get().ready) return 0;
+        const ids = new Set(get().tasks.map((t) => t.id));
+        if (Object.keys(s.taskDelays).some((k) => !ids.has(k))) await get().setSetting("taskDelays", Object.fromEntries(Object.entries(s.taskDelays).filter(([k]) => ids.has(k))));
+        const found = get().tasks.flatMap((t) => {
+          const reason = staleReason(t, get().events, s.taskDelays[t.id], s.archiveRules, now(), s.activeTaskId);
+          return reason ? [{ t, reason }] : [];
+        });
+        if (!found.length) return 0;
+        const names = found.slice(0, 5).map((f) => `${f.t.title} (${f.reason.toLowerCase()})`).join("\n") + (found.length > 5 ? `\n+ ${found.length - 5} more` : "");
+        const many = `${found.length} task${found.length === 1 ? "" : "s"}`;
+        const keep = async () => {
+          for (const f of found) await setDelay(f.t.id, { days: [], keptAt: now() });
+        };
+        const archive = async () => {
+          for (const f of found) {
+            await get().archiveTask(f.t.id, true);
+            await setDelay(f.t.id, { ...(get().settings.taskDelays[f.t.id] ?? { days: [] }), reason: f.reason });
+            get().log("task_archived", f.t.title, f.reason, f.t.id);
+          }
+          get().toast({
+            kind: "info",
+            title: `${many} archived`,
+            body: `${names}\nYou can bring them back from Tasks → Archive.`,
+            action: { label: "Undo", run: () => void (async () => { for (const f of found) await get().archiveTask(f.t.id, false); })() },
+            ttl: 20_000,
+          });
+        };
+        if (!s.archiveAsked) {
+          // tasks from before this existed: ask once rather than sweeping them away
+          await get().setSetting("archiveAsked", true);
+          get().toast({ kind: "info", title: `${many} waited too long`, body: `${names}\nArchive them? From now on NEXUS does this by itself and tells you. The limits are in Settings.`, action: { label: "Archive them", run: () => void archive() }, secondary: { label: "Keep them", run: () => void keep() }, keep: true, ttl: 0 });
+          return 0;
+        }
+        await archive();
+        return found.length;
       },
 
       async archiveCompleted() {

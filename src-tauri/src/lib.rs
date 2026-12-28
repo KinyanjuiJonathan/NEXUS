@@ -19,6 +19,7 @@ mod relay;
 mod typequest;
 mod typer;
 mod updates;
+mod usage;
 #[cfg(windows)]
 mod win_cpu;
 #[cfg(windows)]
@@ -71,6 +72,7 @@ fn app_quit(app: AppHandle) {
     activity::beat(&app);
     app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
     app.state::<AppState>().wake_scheduler();
+    updates::install_on_quit();
     app.exit(0);
 }
 
@@ -200,6 +202,7 @@ pub fn run() {
                     _ => {
                         activity::beat(app);
                         app.state::<AppState>().quitting.store(true, Ordering::SeqCst);
+                        updates::install_on_quit();
                         app.exit(0);
                     }
                 }
@@ -264,6 +267,13 @@ pub fn run() {
             screen::region_show_main,
             updates::update_check,
             updates::update_install,
+            updates::update_stage,
+            updates::update_unstage,
+            updates::update_run_staged,
+            usage::usage_ping,
+            usage::usage_connect,
+            usage::usage_disconnect,
+            usage::usage_stats,
             updates::open_external,
             speech::speech_available,
             speech::speech_listen,

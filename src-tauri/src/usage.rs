@@ -1,0 +1,124 @@
+//! How many PCs use NEXUS. Once a day this copy says "I was used today" to the project's own
+//! database (Supabase): a random number made on this PC, the NEXUS version and the Windows version,
+//! and nothing else. The user is told first and can turn it off (Settings → About). The manager
+//! reads totals with a manager code. `docs/nexus-users.sql` sets up the other end.
+
+use std::path::Path;
+
+use serde_json::{json, Value};
+use tauri::{AppHandle, State};
+
+use crate::state::{AppState, CmdResult};
+
+const API: &str = "https://ekkngafwlvmyqwrgwxtn.supabase.co/rest/v1/rpc";
+/// The publishable key: made to be inside apps. It can only call the two functions below.
+const KEY: &str = "sb_publishable_grqrKTRX12GLGz6j-3b_6A_tgy9p-BC";
+const ID_FILE: &str = "install-id";
+
+/// This PC's random number. Kept in a file rather than the database, so that a restored backup
+/// or a preview's copy of the data does not carry it to another copy.
+fn install_id(dir: &Path) -> CmdResult<String> {
+    let file = dir.join(ID_FILE);
+    if let Some(id) = std::fs::read_to_string(&file).ok().and_then(|t| uuid::Uuid::parse_str(t.trim()).ok()) {
+        return Ok(id.to_string());
+    }
+    let id = uuid::Uuid::new_v4().to_string();
+    std::fs::write(&file, &id).map_err(|e| format!("Could not save this PC's number ({e})."))?;
+    Ok(id)
+}
+
+/// What the database's refusal means, in plain words.
+fn explain(status: u16, body: &str) -> String {
+    let message = serde_json::from_str::<Value>(body).ok().and_then(|v| v["message"].as_str().map(str::to_string)).unwrap_or_default();
+    if message.contains("wrong manager code") {
+        "That manager code is not right. Run nexus-users.sql in Supabase again to get a new one.".into()
+    } else if status == 404 {
+        "The database is not set up yet. Run nexus-users.sql in Supabase's SQL Editor first.".into()
+    } else {
+        format!("The users database answered {status}. If the project was paused in Supabase, restore it there.")
+    }
+}
+
+async fn call(base: &str, function: &str, body: Value) -> Result<Value, String> {
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+    let resp = client
+        .post(format!("{base}/{function}"))
+        .header("apikey", KEY)
+        .header("content-type", "application/json")
+        .body(body.to_string())
+        .send()
+        .await
+        .map_err(|_| "The users database could not be reached. Check the internet connection.".to_string())?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !status.is_success() {
+        return Err(explain(status.as_u16(), &text));
+    }
+    Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+/// Say that NEXUS was used today. Never from NEXUS Preview or a development build.
+#[tauri::command]
+pub async fn usage_ping(app: AppHandle, state: State<'_, AppState>, windows: String) -> CmdResult<bool> {
+    if cfg!(debug_assertions) || crate::releases::is_preview(&app) {
+        return Ok(false);
+    }
+    let dir = state.data_dir().ok_or("NEXUS is still starting.")?.to_path_buf();
+    call(API, "nexus_ping", json!({ "p_install": install_id(&dir)?, "p_version": env!("CARGO_PKG_VERSION"), "p_windows": windows })).await?;
+    Ok(true)
+}
+
+fn entry() -> CmdResult<keyring::Entry> {
+    keyring::Entry::new("NEXUS", "usage-manager").map_err(|e| format!("The Windows credential store is not available ({e})."))
+}
+
+/// Check the manager code against the database, and keep it in the Windows Credential Manager when it is right.
+#[tauri::command]
+pub async fn usage_connect(code: String) -> CmdResult<Value> {
+    let code = code.trim().to_string();
+    let stats = call(API, "nexus_stats", json!({ "p_code": code })).await?;
+    entry()?.set_password(&code).map_err(|e| format!("The code could not be saved ({e})."))?;
+    Ok(stats)
+}
+
+#[tauri::command]
+pub fn usage_disconnect() -> CmdResult<()> {
+    match entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("The code could not be removed ({e}).")),
+    }
+}
+
+/// The totals, or None when no manager code is saved on this PC.
+#[tauri::command]
+pub async fn usage_stats() -> CmdResult<Option<Value>> {
+    let code = match entry()?.get_password() {
+        Ok(c) => c,
+        Err(keyring::Error::NoEntry) => return Ok(None),
+        Err(e) => return Err(format!("The manager code could not be read ({e}).")),
+    };
+    call(API, "nexus_stats", json!({ "p_code": code })).await.map(Some)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_number_is_made_once_and_kept() {
+        let dir = std::env::temp_dir().join(format!("nexus-usage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("dir");
+        let a = install_id(&dir).expect("made");
+        assert_eq!(install_id(&dir).expect("kept"), a);
+        std::fs::write(dir.join(ID_FILE), "damaged").expect("write");
+        assert_ne!(install_id(&dir).expect("made again"), "damaged");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn refusals_are_explained() {
+        assert!(explain(400, r#"{"code":"P0001","message":"wrong manager code"}"#).contains("not right"));
+        assert!(explain(404, r#"{"code":"PGRST202","message":"Could not find the function"}"#).contains("not set up"));
+        assert!(explain(540, "").contains("paused"));
+    }
+}

@@ -1,6 +1,7 @@
 import type { TyperOptions } from "@/lib/typer/engine";
 import type { WorkPlans, WorkWeek } from "@/lib/workPlan";
 import type { Routine } from "@/lib/routine";
+import type { ArchiveRules, TaskDelays } from "@/lib/staleTasks";
 import type { AmbientSettings } from "@/lib/ambient";
 
 /** fifo: in the order tasks were added. priority: critical first. shortest: quickest first. deadline: nearest deadline first. */
@@ -141,7 +142,7 @@ export interface SchedMeta {
    * went to the trash, or was completed before the block began. It comes back
    * with the task (restore / reopen) if its time has not passed.
    */
-  removed?: "task-deleted" | "task-done" | "merged" | null;
+  removed?: "task-deleted" | "task-done" | "task-archived" | "merged" | null;
   /**
    * When the user marked this appointment done (appointments without a task; one with a task is
    * done when its task is). An important appointment stays at the top of the dashboard after its
@@ -237,6 +238,7 @@ export type ActivityKind =
   | "task_completed"
   | "task_reopened"
   | "task_deleted"
+  | "task_archived"
   | "task_restored"
   | "task_rescheduled"
   | "event_created"
@@ -304,6 +306,20 @@ export interface Settings {
   updateAuto: boolean;
   /** Also offer test builds (pre-releases) of NEXUS, to try before everyone gets them. Added in 1.1.49. */
   updateTestBuilds: boolean;
+  /** Release control: approving a version sends it to everyone straight away (true) or holds it until Release is pressed. 1.1.63. */
+  releaseOnApprove: boolean;
+  /** Count this PC, once a day, in the number of PCs that use NEXUS. 1.1.63. */
+  shareUsage: boolean;
+  /** When the user was told about it; nothing is sent before that. */
+  usageNoticeAt: number | null;
+  /** The last day (UTC) this PC was counted. */
+  usageDay: string | null;
+  /** When tasks that wait too long are archived. 1.1.63. */
+  archiveRules: ArchiveRules;
+  /** How often each task was put off. */
+  taskDelays: TaskDelays;
+  /** The first clean-up asked before archiving anything. */
+  archiveAsked: boolean;
   /** Ambient mode: drift between overview pages when the app is left alone. */
   ambient: AmbientSettings;
   /** The version that ran last time, to notice an update. */

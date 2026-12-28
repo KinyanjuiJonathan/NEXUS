@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, ClipboardPaste, Copy, History, KeyRound, Keyboard, MessagesSquare, Plus, SendHorizontal, Settings2, Square, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, Check, ClipboardPaste, Copy, History, KeyRound, Keyboard, MessagesSquare, Plus, SendHorizontal, Settings2, Square, Trash2 } from "lucide-react";
 import { nexus } from "@/store";
 import { useUI } from "@/store/ui";
 import { native } from "@/lib/platform";
@@ -139,6 +139,46 @@ function KeyDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   );
 }
 
+/** Chats that were put away: read them, bring them back, or delete them. */
+function ArchivedChats({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { chats, messages } = useLinkChat((s) => ({ chats: s.chats, messages: s.messages }));
+  const [reading, setReading] = useState<string | null>(null);
+  const list = chats.filter((c) => c.archivedAt).sort((a, b) => b.archivedAt! - a.archivedAt!);
+  const remove = async (c: LinkChat) => {
+    if (await confirm({ title: `Delete “${c.name}”?`, body: "The chat and its history in NEXUS are deleted. Nothing in your ChatGPT account is affected.", confirmLabel: "Delete", danger: true })) await linkChat().removeChat(c.id);
+  };
+  return (
+    <Modal open={open} onClose={onClose} title="Archived chats" icon={<Archive size={18} className="text-accent" />} width={620} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+      <div className="flex flex-col gap-2">
+        {list.length === 0 && <p className="text-sm text-muted">No archived chats.</p>}
+        {list.map((c) => {
+          const history = messages.filter((m) => m.chatId === c.id);
+          const on = reading === c.id;
+          return (
+            <div key={c.id} className="rounded-xl border border-line px-3 py-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" className="flex-1 min-w-0 text-left" aria-expanded={on} onClick={() => setReading(on ? null : c.id)}>
+                  <span className="block truncate text-sm font-medium">{c.name}</span>
+                  <span className="text-[11px] text-muted">{history.length} message{history.length === 1 ? "" : "s"} · archived {new Date(c.archivedAt!).toLocaleDateString()}</span>
+                </button>
+                <Button size="sm" variant="ghost" onClick={() => setReading(on ? null : c.id)}>{on ? "Close" : "Read"}</Button>
+                <Button size="sm" variant="soft" icon={<ArchiveRestore size={13} />} onClick={() => void linkChat().archiveChat(c.id, false)}>Restore</Button>
+                <Button size="sm" variant="ghost" icon={<Trash2 size={13} />} aria-label={`Delete ${c.name}`} onClick={() => void remove(c)} />
+              </div>
+              {on && (
+                <div className="mt-2 max-h-[300px] overflow-auto scroll-y flex flex-col gap-2 border-t border-line pt-2">
+                  {history.length === 0 && <p className="text-xs text-muted">This chat has no messages.</p>}
+                  {history.map((m) => <div key={m.id} className="text-sm"><b className="text-[11px] text-muted">{m.role === "user" ? "You" : m.model ?? "Reply"}</b><p className="whitespace-pre-wrap break-words">{m.text}</p></div>)}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </Modal>
+  );
+}
+
 /** Create or change a linked chat. */
 function ChatDialog({ open, chat, onClose }: { open: boolean; chat: LinkChat | null; onClose: () => void }) {
   const { models, suggested, modelsError } = useLinkChat((s) => ({ models: s.models, suggested: s.suggested, modelsError: s.modelsError }));
@@ -236,11 +276,14 @@ export function LinkChatPanel() {
   const [keyOpen, setKeyOpen] = useState(false);
   const keyRejected = useLinkChat((st) => !!st.modelsError && /API key/i.test(st.modelsError));
   const [showHistory, setShowHistory] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!linkChat().ready) void linkChat().load();
   }, []);
-  const chat = s.chats.find((c) => c.id === s.currentId) ?? null;
+  const active = s.chats.filter((c) => !c.archivedAt);
+  const archivedCount = s.chats.length - active.length;
+  const chat = active.find((c) => c.id === s.currentId) ?? null;
   const history = chat ? s.messages.filter((m) => m.chatId === chat.id) : [];
   const last = [...history].reverse().find((m) => m.role === "assistant") ?? null;
   const streaming = s.sending && s.sending.chatId === chat?.id ? s.sending.text : null;
@@ -286,15 +329,18 @@ export function LinkChatPanel() {
         <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.14em] font-semibold" style={{ color: sending ? "var(--accent)" : "var(--muted)" }}>
           <MessagesSquare size={14} /> Linked chat
         </span>
-        {s.hasKey && s.chats.length > 0 && (
+        {s.hasKey && active.length > 0 && (
           <>
             <Select className="!w-48 !h-8 !text-sm" value={s.currentId ?? ""} onChange={(e) => linkChat().select(e.target.value)} disabled={sending} aria-label="Linked chat">
-              {s.chats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              {active.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
             <Button size="sm" variant="ghost" icon={<Settings2 size={14} />} onClick={() => setDialog("edit")} disabled={!chat} aria-label="Chat settings" title="Name, model, instructions, API key" className="!px-2" />
+            <Button size="sm" variant="ghost" icon={<Archive size={14} />} onClick={() => chat && void linkChat().archiveChat(chat.id, true)} disabled={!chat || sending} aria-label="Archive this chat" title="Put this chat away with its history. Bring it back from Archived." className="!px-2" />
           </>
         )}
         {s.hasKey && <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={() => setDialog("new")} disabled={sending}>New chat</Button>}
+        {archivedCount > 0 && <Button size="sm" variant="ghost" icon={<Archive size={14} />} onClick={() => setArchiveOpen(true)}>Archived ({archivedCount})</Button>}
+        <ArchivedChats open={archiveOpen} onClose={() => setArchiveOpen(false)} />
         {s.hasKey && <Button size="sm" variant="ghost" icon={<KeyRound size={14} />} onClick={() => setKeyOpen(true)} disabled={sending} title="Change or remove the OpenAI API key">API key</Button>}
         {s.hasKey && chat && (
           <span className="ml-auto flex items-center gap-2">

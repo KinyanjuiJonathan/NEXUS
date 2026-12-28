@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, Circle, Eye, KeyRound, Package, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
-import { nexus } from "@/store";
+import { nexus, useNexus } from "@/store";
 import { native, openExternal, previewOpen, releaseKeyClear, releaseKeySet, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseRollBack, releaseWithdraw, type ReleaseRow } from "@/lib/platform";
-import { isNewer } from "@/lib/updates";
-import { bundleOf } from "@/lib/releaseControl";
+import { checkForUpdate } from "./Updates";
+import { bundleOf, fallbacks, upTo } from "@/lib/releaseControl";
 import { confirm } from "./Confirm";
-import { Button, Input, cx } from "./ui";
+import { Button, Input, cx, Toggle } from "./ui";
 
 const TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new";
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -86,6 +86,7 @@ function Connect({ onDone }: { onDone: () => void }) {
  * roll back to.
  */
 export function ReleaseControl() {
+  const atOnce = useNexus((s) => s.settings.releaseOnApprove);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [rows, setRows] = useState<ReleaseRow[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -113,7 +114,7 @@ export function ReleaseControl() {
   const bundle = bundleOf(rows ?? []);
   const latest = bundle.latest;
   const waiting = [...bundle.builds].reverse();
-  const earlier = (rows ?? []).filter((r) => !r.prerelease && !r.withdrawn && !r.latest && latest && isNewer(latest.tag, r.tag)).slice(0, 6);
+  const earlier = fallbacks(rows ?? []).slice(0, 6);
   const withdrawn = (rows ?? []).filter((r) => r.withdrawn).slice(0, 4);
 
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
@@ -144,25 +145,41 @@ export function ReleaseControl() {
     }
   };
 
-  const approve = (r: ReleaseRow, on: boolean) =>
-    act(`approve-${r.tag}`, () => releaseApprove(r.tag, on), on ? `${version(r.tag)} is approved for the next update` : `Approval of ${version(r.tag)} taken back`);
+  const names = (list: ReleaseRow[]) => list.map((b) => version(b.tag)).join(", ");
+  const EVERYONE = "Every copy of NEXUS moves to it by itself: each one checks at start-up and every hour, downloads it, and installs it when its user steps away or closes NEXUS.";
 
-  /** Release the bundle: publish the newest test build, which holds every change before it. */
-  const release = async (force = false) => {
-    const n = bundle.newest;
-    if (!n) return;
-    const list = bundle.builds.map((b) => version(b.tag)).join(", ");
-    const missing = bundle.builds.filter((b) => !b.approved).map((b) => version(b.tag));
+  /** Approve `r` and the builds before it (it contains them); with "release when I approve", send it to everyone too. */
+  const approve = async (r: ReleaseRow) => {
+    const list = upTo(bundle.builds, r);
+    if (atOnce) {
+      const ok = await confirm({
+        title: `Approve ${version(r.tag)} and send it to everyone?`,
+        body: `${list.length > 1 ? `It contains ${names(list)}. ` : ""}${EVERYONE} You can go back afterwards.`,
+        confirmLabel: "Approve and release",
+      });
+      if (!ok) return;
+    }
+    await act(
+      `approve-${r.tag}`,
+      async () => {
+        for (const b of list) if (!b.approved) await releaseApprove(b.tag, true);
+        if (atOnce) await releasePublish(r.tag);
+      },
+      atOnce ? `${version(r.tag)} is approved and released: every copy moves to it` : `${version(r.tag)} is approved. Release it when you're ready`,
+    );
+  };
+  const unapprove = (r: ReleaseRow) => act(`approve-${r.tag}`, () => releaseApprove(r.tag, false), `Approval of ${version(r.tag)} taken back`);
+
+  /** Send the newest approved build to everyone, with everything before it. */
+  const release = async () => {
+    const t = bundle.target;
+    if (!t) return;
     const ok = await confirm({
-      title: `Release ${version(n.tag)} to everyone?`,
-      body:
-        (bundle.builds.length > 1 ? `One update with every change in ${list}. ` : "") +
-        (force && missing.length ? `Not approved yet: ${missing.join(", ")}. ` : "") +
-        "Every copy of NEXUS installs it by itself the next time it checks (at start-up and once a day), with the full list of changes. You can roll back afterwards.",
+      title: `Release ${version(t.tag)} to everyone?`,
+      body: `${bundle.included.length > 1 ? `One update with every change in ${names(bundle.included)}. ` : ""}${EVERYONE} You can go back afterwards.`,
       confirmLabel: "Release",
-      danger: force && missing.length > 0,
     });
-    if (ok) await act(`release-${n.tag}`, () => releasePublish(n.tag), `${version(n.tag)} is released: every copy will update to it`);
+    if (ok) await act(`release-${t.tag}`, () => releasePublish(t.tag), `${version(t.tag)} is released: every copy moves to it`);
   };
 
   const withdraw = async (r: ReleaseRow) => {
@@ -173,12 +190,25 @@ export function ReleaseControl() {
   const rollBack = async (r: ReleaseRow) => {
     const cur = latest ? version(latest.tag) : "the current version";
     const ok = await confirm({
-      title: `Roll everyone back to ${version(r.tag)}?`,
-      body: `${cur} is withdrawn and ${version(r.tag)} becomes the version everyone runs. Every copy on ${cur} goes back to ${version(r.tag)} by itself the next time it checks; their data is kept.`,
-      confirmLabel: `Roll back to ${version(r.tag)}`,
+      title: `Take everyone back to ${version(r.tag)}?`,
+      body: `${cur} is withdrawn and ${version(r.tag)} becomes the version everyone runs. Every copy on ${cur} goes back to it within about an hour, or when NEXUS is next started; their data is kept.`,
+      confirmLabel: `Go back to ${version(r.tag)}`,
       danger: true,
     });
-    if (ok) await act(`rollback-${r.tag}`, () => releaseRollBack(r.tag), `Rolled back: everyone goes back to ${version(r.tag)}`);
+    if (!ok) return;
+    await act(`rollback-${r.tag}`, () => releaseRollBack(r.tag), `Everyone goes back to ${version(r.tag)}`);
+    // This PC can be ahead of everyone, on a test build that the roll-back does not touch.
+    const mine = bundle.builds.find((b) => version(b.tag) === __APP_VERSION__);
+    if (!mine) return;
+    const too = await confirm({
+      title: "Take this PC back as well?",
+      body: `This PC runs the test build ${__APP_VERSION__}, which is newer than what everyone had, so it stays on it. To go back too, ${__APP_VERSION__} has to be withdrawn.`,
+      confirmLabel: `Withdraw ${__APP_VERSION__} and go back`,
+      danger: true,
+    });
+    if (!too) return;
+    await act(`withdraw-${mine.tag}`, () => releaseWithdraw(mine.tag), `Test build ${__APP_VERSION__} is withdrawn`);
+    await checkForUpdate(true);
   };
 
   const sameFormat = (r: ReleaseRow) => latest != null && r.schema != null && latest.schema != null && r.schema === latest.schema;
@@ -216,23 +246,23 @@ export function ReleaseControl() {
               <p className="text-[10px] uppercase tracking-widest text-muted">Next update</p>
               {bundle.builds.length > 0 && <span className="text-[11px] text-muted">{bundle.approved} of {bundle.builds.length} approved</span>}
             </div>
+            <Toggle checked={atOnce} onChange={(v) => void nexus().setSetting("releaseOnApprove", v)} label="Release to everyone as soon as I approve" description="On: approving a version sends it to every copy. Off: approved versions wait until you press Release." />
             {waiting.length === 0 && <p className="text-xs text-muted">No test builds. When I publish one, it appears here.</p>}
             {waiting.length > 0 && (
               <div className="rounded-lg border border-line p-3 flex flex-col gap-2">
                 <p className="text-xs text-muted leading-relaxed">
-                  Test builds collect here until you release them. Each one holds every change before it, so trying the newest one in the preview tries them all. Approve each change as you're happy with it, then release them together as one update.
+                  Each test build holds every change before it, so trying the newest one in the preview tries them all, and approving a build approves the ones before it. Everyone always moves to the newest version you approved; builds after it keep waiting here.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="primary" icon={<Rocket size={13} />} disabled={!!busy || !bundle.ready} onClick={() => void release()} title={bundle.ready ? "" : "Approve every test build first"}>
-                    {busy?.startsWith("release-") ? "Releasing…" : bundle.builds.length > 1 ? `Release all ${bundle.builds.length} as ${version(bundle.newest!.tag)}` : `Release ${version(bundle.newest!.tag)}`}
-                  </Button>
+                  {bundle.target && (
+                    <Button size="sm" variant="primary" icon={<Rocket size={13} />} disabled={!!busy} onClick={() => void release()}>
+                      {busy?.startsWith("release-") ? "Releasing…" : `Release ${version(bundle.target.tag)} to everyone`}
+                    </Button>
+                  )}
                   {bundle.newest && (
                     <Button size="sm" variant="outline" icon={<Eye size={13} />} disabled={!!busy || !bundle.newest.previewUrl || bundle.newest.previewSha256.length !== 64} onClick={() => void preview(bundle.newest!)} title="Install NEXUS Preview with a copy of your data and try every change in this update for real">
                       {busy === `preview-${bundle.newest.tag}` ? "Preparing…" : "Preview the whole update"}
                     </Button>
-                  )}
-                  {!bundle.ready && (
-                    <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void release(true)}>Release without every approval…</Button>
                   )}
                 </div>
               </div>
@@ -247,8 +277,8 @@ export function ReleaseControl() {
                 </div>
                 <Notes row={r} />
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant={r.approved ? "ghost" : "outline"} icon={r.approved ? <Undo2 size={13} /> : <CheckCircle2 size={13} />} disabled={!!busy} onClick={() => void approve(r, !r.approved)}>
-                    {r.approved ? "Take back approval" : "Approve"}
+                  <Button size="sm" variant={r.approved ? "ghost" : "outline"} icon={r.approved ? <Undo2 size={13} /> : <CheckCircle2 size={13} />} disabled={!!busy} onClick={() => void (r.approved ? unapprove(r) : approve(r))}>
+                    {r.approved ? "Take back approval" : atOnce ? "Approve and release" : "Approve"}
                   </Button>
                   {r !== bundle.newest && (
                     <Button size="sm" variant="ghost" icon={<Eye size={13} />} disabled={!!busy || !r.previewUrl || r.previewSha256.length !== 64} onClick={() => void preview(r)}>
@@ -271,6 +301,7 @@ export function ReleaseControl() {
                 <b>{version(latest.tag)}</b>
                 <span className="text-[11px] text-muted">{day(latest.publishedAt)}</span>
                 {latest.tag.replace(/^v/i, "") === __APP_VERSION__ && <span className="text-[11px] text-success">this PC too</span>}
+                {earlier[0] && sameFormat(earlier[0]) && <Button size="sm" variant="ghost" icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => void rollBack(earlier[0])}>Withdraw it: everyone goes to {version(earlier[0].tag)}</Button>}
               </div>
             ) : (
               <p className="text-xs text-muted">No full release yet.</p>
@@ -279,13 +310,13 @@ export function ReleaseControl() {
 
           {earlier.length > 0 && (
             <section className="flex flex-col gap-1.5">
-              <p className="text-[10px] uppercase tracking-widest text-muted">Roll back to an earlier version</p>
+              <p className="text-[10px] uppercase tracking-widest text-muted">Go back to an earlier approved version</p>
               {earlier.map((r) => (
                 <div key={r.tag} className="flex flex-wrap items-center gap-2 text-sm py-1 border-t border-line first:border-t-0">
                   <span className="w-16">{version(r.tag)}</span>
                   <span className="text-[11px] text-muted w-28">{day(r.publishedAt)}</span>
                   {sameFormat(r) ? (
-                    <Button size="sm" variant="ghost" icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => void rollBack(r)}>Roll back to this</Button>
+                    <Button size="sm" variant="ghost" icon={<RotateCcw size={13} />} disabled={!!busy} onClick={() => void rollBack(r)}>Go back to this</Button>
                   ) : (
                     <span className="text-[11px] text-muted">Can't roll back: {r.schema == null || latest?.schema == null ? "its data format isn't known" : "it uses a different data format, so it couldn't open today's data"}</span>
                   )}

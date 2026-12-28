@@ -364,6 +364,27 @@ export async function installUpdate(rel: ReleaseInfo): Promise<void> {
   await invokeSafe("update_install", { url: rel.installerUrl, sha256: rel.installerSha256 });
 }
 
+/** Download and check an update in the background; it waits until it is run, or NEXUS is closed. */
+export const stageUpdate = (rel: ReleaseInfo) => invokeSafe<void>("update_stage", { url: rel.installerUrl, sha256: rel.installerSha256 });
+export const unstageUpdate = () => invokeSafe<void>("update_unstage");
+export const runStagedUpdate = () => invokeSafe<void>("update_run_staged");
+
+export interface UsageStats {
+  installs: number;
+  today: number;
+  week: number;
+  month: number;
+  versions: { version: string; pcs: number }[];
+  windows: { windows: string; pcs: number }[];
+  daily: { day: string; pcs: number }[];
+  new_weekly: { week: string; pcs: number }[];
+}
+/** Count this PC as used today. False when this copy is never counted (NEXUS Preview). */
+export const usagePing = (windows: string) => invokeSafe<boolean>("usage_ping", { windows });
+export const usageConnect = (code: string) => invokeSafe<UsageStats>("usage_connect", { code });
+export const usageDisconnect = () => invokeSafe<void>("usage_disconnect");
+export const usageStats = () => invokeSafe<UsageStats | null>("usage_stats");
+
 /** The latest published release, or null when none exists. Throws when the server cannot be reached. */
 export async function latestRelease(testBuilds = false): Promise<ReleaseInfo | null> {
   if (!native) return null;

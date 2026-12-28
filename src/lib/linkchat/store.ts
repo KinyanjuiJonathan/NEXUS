@@ -21,6 +21,8 @@ export interface LinkChat {
   sendCaptures: boolean;
   createdAt: number;
   updatedAt: number;
+  /** Put away: kept with its history, but not offered for sending (1.1.63). */
+  archivedAt?: number | null;
 }
 
 export interface ChatMessage {
@@ -89,6 +91,8 @@ export interface LinkChatState {
   /** Create (no id) or change a chat. Resolves with the chat, or a reason it could not be saved. */
   saveChat(input: Partial<LinkChat> & { name: string }): Promise<LinkChat | string>;
   removeChat(id: string): Promise<void>;
+  /** Put a chat away with its history, or bring it back. Resolves with a reason when it cannot. */
+  archiveChat(id: string, archived: boolean): Promise<string | null>;
   clearHistory(id: string): Promise<void>;
   select(id: string | null): void;
   /** Send text to the current chat. Resolves with the answer, or null when nothing came back. */
@@ -135,7 +139,8 @@ export function createLinkChatStore(backend: LinkBackend, now: () => number = ()
         chats.sort((a, b) => a.createdAt - b.createdAt);
         messages.sort((a, b) => a.at - b.at);
         const remembered = backend.remember?.get() ?? null;
-        const currentId = chats.some((c) => c.id === remembered) ? remembered : (chats[0]?.id ?? null);
+        const open = chats.filter((c) => !c.archivedAt);
+        const currentId = open.some((c) => c.id === remembered) ? remembered : (open[0]?.id ?? null);
         set({ ready: true, chats, messages, hasKey, currentId });
         if (hasKey) void get().refreshModels();
       },
@@ -200,7 +205,17 @@ export function createLinkChatStore(backend: LinkBackend, now: () => number = ()
         set((s) => ({ chats: s.chats.filter((c) => c.id !== chatId), messages: s.messages.filter((m) => m.chatId !== chatId) }));
         await backend.remove("linkchat", chatId);
         for (const m of msgs) await backend.remove("linkchat_msg", m.id);
-        if (get().currentId === chatId) get().select(get().chats[0]?.id ?? null);
+        if (get().currentId === chatId) get().select(get().chats.find((c) => !c.archivedAt)?.id ?? null);
+      },
+
+      async archiveChat(chatId, archived) {
+        const chat = get().chats.find((c) => c.id === chatId);
+        if (!chat) return "That chat no longer exists.";
+        if (get().sending?.chatId === chatId) return "Wait for the answer that is being written, or stop it.";
+        await putChat({ ...chat, archivedAt: archived ? now() : null, updatedAt: now() });
+        if (!archived) get().select(chatId);
+        else if (get().currentId === chatId) get().select(get().chats.find((c) => !c.archivedAt)?.id ?? null);
+        return null;
       },
 
       async clearHistory(chatId) {
@@ -227,6 +242,10 @@ export function createLinkChatStore(backend: LinkBackend, now: () => number = ()
         }
         if (!chat) {
           set({ error: "Choose or create a linked chat first." });
+          return null;
+        }
+        if (chat.archivedAt) {
+          set({ error: "That chat is archived. Bring it back first." });
           return null;
         }
         if (!get().hasKey) {

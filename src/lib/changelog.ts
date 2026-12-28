@@ -11,6 +11,19 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.63",
+    date: "2026-12-28",
+    title: "Archive what waits too long, updates that follow your approval, and the number of users",
+    changes: [
+      "Tasks postponed twice, 14 days overdue, or untouched for 30 days with no due date go to the Archive by themselves, with the reason and Undo. The first time NEXUS asks. Important and repeating tasks stay. You can change the limits or turn it off in Settings, under Smart Scheduling.",
+      "Linked chats can be archived with their history, read, and brought back.",
+      "Updates: NEXUS looks every hour, downloads in the background, and installs when you step away for 5 minutes or close it.",
+      "Release control: approving a version can release it to everyone straight away. If a version is withdrawn, every copy goes to the newest approved one, copies on test builds included.",
+      "NEXUS counts how many PCs use it: a random number, the NEXUS version and the Windows version, once a day. Nothing you write or do is sent. It tells you first, and you can turn it off in Settings, About.",
+      "Typing in windows such as Add person works again (from 1.1.62).",
+    ],
+  },
+  {
     version: "1.1.62",
     date: "2026-12-24",
     title: "Fixed: typing in windows",

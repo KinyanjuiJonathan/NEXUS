@@ -38,6 +38,30 @@ function fake(opts: { key?: boolean } = {}) {
 }
 
 describe("linked chats", () => {
+  it("an archived chat keeps its history, is not sent to, and can be brought back", async () => {
+    const { store, sent, tables } = fake();
+    const s = () => store.getState();
+    await s().load();
+    await new Promise((r) => setTimeout(r, 0));
+    const a = (await s().saveChat({ name: "A" })) as { id: string };
+    const b = (await s().saveChat({ name: "B" })) as { id: string };
+    await s().send("hi");
+    expect(await s().archiveChat(b.id, true)).toBeNull();
+    expect(s().currentId).toBe(a.id);
+    expect(s().historyOf(b.id)).toHaveLength(2);
+    expect(await s().send("more", { chatId: b.id })).toBeNull();
+    expect(s().error).toMatch(/archived/);
+    expect(sent).toHaveLength(1);
+    expect((tables.linkchat.get(b.id) as { archivedAt: number }).archivedAt).toBeGreaterThan(0);
+    await s().archiveChat(a.id, true);
+    expect(s().currentId).toBeNull();
+    await s().load();
+    expect(s().currentId).toBeNull();
+    await s().archiveChat(b.id, false);
+    expect(s().currentId).toBe(b.id);
+    expect(await s().send("again")).not.toBeNull();
+  });
+
   it("a new chat gets the suggested model and becomes the current one", async () => {
     const { store } = fake();
     await store.getState().load();

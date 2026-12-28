@@ -2,6 +2,18 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.63 (28 December 2026)
+
+**Archive what waits too long, updates that follow your approval, and the number of users**
+- Tasks are archived automatically when they were postponed to a later day twice, are 14 days overdue, or have no due date, no work on them and 30 untouched days. A postponement is counted at most once a day, whether the user or NEXUS moved the task; work planned for a coming day that shifts along does not count. Counting starts with this version. Important and repeating tasks, and the task under way, are never archived automatically. The first clean-up asks. Archived tasks leave the calendar too, show the reason, and start afresh when brought back.
+- Any task can be archived by hand, not only completed ones.
+- Linked chats: Archive, Archived (read, restore, delete).
+- Updates are looked for every hour and downloaded in the background. They install after 5 minutes away from the PC, or when NEXUS is closed, never while the Auto Typer is typing; at start-up after 30 seconds as before. "Later" waits a day.
+- Release control: "Release to everyone as soon as I approve". Approving a build approves the ones it contains; builds after it keep waiting. "Withdraw it" on the current version sends everyone to the newest approved version before it.
+- Fixed: a copy on a withdrawn test build stayed on it while "Get test builds" was on. After going back, NEXUS also offers to take this PC off a newer test build.
+- Accounts → Users (manager only): PCs using NEXUS by day, week and month, by version and by Windows version. Each copy is counted once a day by a random number; it tells the user first and can be turned off. NEXUS Preview is not counted.
+- No change to the data format.
+
 ## v1.1.62 (24 December 2026)
 
 **Fixed: typing in windows**
