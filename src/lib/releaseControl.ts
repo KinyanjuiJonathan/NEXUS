@@ -75,6 +75,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.64": [
+    { id: "bullets", title: "Bullet the selected text", how: "In the Auto Typer select a few lines and press Bullets. Each gets a bullet; press again and they go. Then press Start and type them into the app you use, to see the bullets arrive once per line.", open: "typer" },
+  ],
   "1.1.63": [
     { id: "click-through", title: "Click-through on and off", how: "In the overlay press the click-through button: clicks now go to the app underneath. Point at the same button and press it again: it turns off. Try it in the small size and in the Auto Typer face too." },
     { id: "settings-menu", title: "Settings in menus", how: "Open Settings: you see groups with their topics. Open one, then another from the menu at the side. Type click through in Find a setting. Press More on a long explanation: the switch beside it must not change.", open: "settings" },

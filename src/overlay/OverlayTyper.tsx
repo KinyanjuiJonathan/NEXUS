@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ClipboardPaste, ClipboardType, CornerDownLeft, MessageSquareText, Eraser, History, Lock, Maximize2, Minus, Play, Plus, Square, X } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode, useRef } from "react";
+import { ClipboardPaste, ClipboardType, CornerDownLeft, MessageSquareText, Eraser, History, Lock, Maximize2, Minus, Play, Plus, Square, X, List } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useNow } from "@/lib/ticker";
 import { clockFor, KENYA_ZONE } from "@/lib/time";
@@ -9,7 +9,7 @@ import { MAX_REPEAT, buildPlan, type TyperOptions } from "@/lib/typer/engine";
 import { initTyperStatus, isBusy, useTyper } from "@/lib/typer/controller";
 import { COUNTDOWN_PRESETS, MISTAKE_PRESETS, SPEED_PRESETS, WPM_MAX, WPM_MIN, clampWpm, previewOf, ringOffset, secondsLeft, shortClock, withOption, type Preset } from "@/lib/typer/quick";
 import { useWorkClock } from "@/components/WorkClock";
-import { TyperEditor } from "@/components/TyperEditor";
+import { TyperEditor, type TyperEditorHandle } from "@/components/TyperEditor";
 import { cx } from "@/components/ui";
 
 const accel = (s: string) => s.replace("CommandOrControl", "Ctrl");
@@ -52,6 +52,7 @@ function Chips<T>({ label, presets, value, onPick, disabled, after }: { label: s
 export default function OverlayTyper({ header, visible }: { header: ReactNode; visible: boolean }) {
   const now = useNow();
   const { options, shortcut, hour12, texasZone } = useNexus((s) => ({ options: s.settings.typer, shortcut: s.settings.shortcuts.toggleTyper, hour12: s.settings.hour12, texasZone: s.settings.texasZone }));
+  const editor = useRef<TyperEditorHandle>(null);
   const { text, status, starting, recent, setText, start, stop, flush, forgetRecent } = useTyper();
   const busy = isBusy(status) || starting;
   const literal = options.format === "literal";
@@ -210,7 +211,7 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
 
         {/* the text: the same box as the Auto Typer screen */}
         <div className="relative flex-1 min-h-0 flex flex-col gap-1">
-          <TyperEditor compact value={text} onChange={setText} literal={literal} disabled={busy} onBlur={flush} />
+          <TyperEditor compact handle={editor} value={text} onChange={setText} literal={literal} disabled={busy} onBlur={flush} />
           <div className="flex items-center gap-1">
             <button type="button" className="ot-chip inline-flex items-center gap-1" disabled={busy} onClick={() => void paste()} title="Put the clipboard's text in the box (replaces what is there)">
               <ClipboardPaste size={11} /> Paste
@@ -221,7 +222,10 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
             <button type="button" className="ot-chip inline-flex items-center gap-1" aria-pressed={showRecent} disabled={!recentShown.length} onClick={() => setShowRecent((v) => !v)} title="Texts you typed recently">
               <History size={11} /> Recent{recentShown.length ? ` ${recentShown.length}` : ""}
             </button>
-            <button type="button" className="ot-chip ml-auto inline-flex items-center" disabled={busy || !text} onClick={() => setText("")} title="Clear the box" aria-label="Clear the box">
+            <button type="button" className="ot-chip ml-auto inline-flex items-center" disabled={busy || !text} onMouseDown={(e) => e.preventDefault()} onClick={() => editor.current?.bullets()} title="Put a bullet before each selected line; press again to remove them (Ctrl+Shift+8)" aria-label="Bullets">
+              <List size={11} />
+            </button>
+            <button type="button" className="ot-chip inline-flex items-center" disabled={busy || !text} onClick={() => setText("")} title="Clear the box" aria-label="Clear the box">
               <Eraser size={11} />
             </button>
           </div>

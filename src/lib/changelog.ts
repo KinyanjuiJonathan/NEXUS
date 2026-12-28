@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.64",
+    date: "2026-12-28",
+    title: "Bullets in the Auto Typer",
+    changes: [
+      "Select lines in the Auto Typer and press Bullets (or Ctrl+Shift+8): each gets a bullet. Press again to take them away. It works in the overlay too.",
+    ],
+  },
+  {
     version: "1.1.63",
     date: "2026-12-28",
     title: "Settings in menus, a click-through button that works both ways, automatic archiving",

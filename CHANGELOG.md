@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.64 (28 December 2026)
+
+**Bullets in the Auto Typer**
+- "Bullets" in the Auto Typer and its overlay, or Ctrl+Shift+8, puts "•" before each selected line, or before the cursor's line when nothing is selected. Pressing it again takes the bullets away. Blank lines are skipped, bold and headings are kept, and "- " or "* " at the start of a line becomes "•". Ctrl+Z undoes it in one step.
+- No change to the data format.
+
 ## v1.1.63 (28 December 2026)
 
 **Settings in menus, a click-through button that works both ways, automatic archiving, and the number of users**
