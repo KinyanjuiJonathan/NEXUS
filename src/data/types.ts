@@ -308,10 +308,6 @@ export interface Settings {
   updateTestBuilds: boolean;
   /** Release control: approving a version sends it to everyone straight away (true) or holds it until Release is pressed. 1.1.63. */
   releaseOnApprove: boolean;
-  /** Count this PC, once a day, in the number of PCs that use NEXUS. 1.1.63. */
-  shareUsage: boolean;
-  /** When the user was told about it; nothing is sent before that. */
-  usageNoticeAt: number | null;
   /** The last day (UTC) this PC was counted. */
   usageDay: string | null;
   /** When tasks that wait too long are archived. 1.1.63. */

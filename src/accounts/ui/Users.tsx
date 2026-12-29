@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { RefreshCw, Users as UsersIcon } from "lucide-react";
+import { Download, RefreshCw, Users as UsersIcon } from "lucide-react";
 import { confirm } from "@/components/Confirm";
 import { Button, Card, CardHeader, Field, Input } from "@/components/ui";
-import { native, usageConnect, usageDisconnect, usageStats, type UsageStats } from "@/lib/platform";
+import { native, usageConnect, usageDisconnect, usageDownloads, usageStats, type Downloads, type UsageStats } from "@/lib/platform";
 import { Figure } from "./parts";
 
 const label = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -69,8 +69,43 @@ export function UsersView({ stats }: { stats: UsageStats }) {
           <ul className="text-sm flex flex-col gap-1">{[...stats.new_weekly].reverse().slice(0, 8).map((w) => <li key={w.week} className="flex justify-between"><span>Week of {label(w.week)}</span><span className="tabular text-fg-2">{w.pcs}</span></li>)}{stats.new_weekly.length === 0 && <li className="text-muted">Nothing yet.</li>}</ul>
         </section>
       </div>
-      <p className="text-[11px] text-muted leading-relaxed">Counts PCs, not people: someone with two PCs counts twice. PCs that turned counting off, that were offline, or that run a version before 1.1.63 are missing. Days are in UTC.</p>
+      <p className="text-[11px] text-muted leading-relaxed">Counts PCs, not people: someone with two PCs counts twice. PCs that have not been online yet, or that run a version before 1.1.63, are missing. The first contact can also be blocked by a firewall. Days are in UTC.</p>
     </div>
+  );
+}
+
+export function DownloadsView({ rows }: { rows: Downloads[] }) {
+  const [all, setAll] = useState(false);
+  const total = rows.reduce((n, r) => n + r.count, 0);
+  return (
+    <div className="px-5 pb-5 flex flex-col gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <Figure label="All downloads" value={String(total)} />
+        {rows[0] && <Figure label={`Newest, ${rows[0].version}`} value={String(rows[0].count)} />}
+      </div>
+      <Shares total={Math.max(1, ...rows.map((r) => r.count))} rows={(all ? rows : rows.slice(0, 6)).map((r) => ({ name: `${r.version} · ${label(r.day)}`, pcs: r.count }))} />
+      {rows.length > 6 && <Button size="sm" variant="ghost" className="self-start" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length} versions`}</Button>}
+      <p className="text-[11px] text-muted leading-relaxed">Every time an installer was fetched from GitHub. A PC that updates itself is counted again for each version, and so are tests, so this is always higher than the number of PCs. NEXUS Preview is left out.</p>
+    </div>
+  );
+}
+
+/** Downloads come from GitHub's public numbers, so they show without the manager code. */
+function DownloadsCard() {
+  const [rows, setRows] = useState<Downloads[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const load = () => {
+    setError(null);
+    usageDownloads().then(setRows).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  useEffect(() => {
+    if (native) load();
+  }, []);
+  return (
+    <Card>
+      <CardHeader title="Downloads" icon={<Download size={16} />} subtitle="How often each version was downloaded" right={<Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} disabled={!native} onClick={load}>Refresh</Button>} />
+      {error ? <p role="alert" className="px-5 pb-5 text-sm text-danger">{error}</p> : rows ? <DownloadsView rows={rows} /> : <p className="px-5 pb-5 text-sm text-muted">{native ? "Reading the numbers…" : "This works in the NEXUS desktop app."}</p>}
+    </Card>
   );
 }
 
@@ -103,6 +138,7 @@ export function UsersTab() {
     setStats(null);
   };
   return (
+    <div className="flex flex-col gap-5">
     <Card>
       <CardHeader title="Users" icon={<UsersIcon size={16} />} subtitle="How many PCs use NEXUS" right={stats ? <span className="flex gap-1"><Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => void run(usageStats)}>Refresh</Button><Button size="sm" variant="ghost" onClick={() => void disconnect()}>Disconnect</Button></span> : undefined} />
       {error && <p role="alert" className="px-5 pb-3 text-sm text-danger">{error}</p>}
@@ -116,5 +152,7 @@ export function UsersTab() {
         </form>
       )}
     </Card>
+    <DownloadsCard />
+    </div>
   );
 }

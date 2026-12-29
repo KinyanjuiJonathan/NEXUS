@@ -158,6 +158,11 @@ fn row(v: &Value, latest: &str) -> ReleaseRow {
     }
 }
 
+/// One page of the public list of releases, up to 100.
+pub async fn public_releases(page: u32) -> Result<Value, String> {
+    github(API, reqwest::Method::GET, &format!("/releases?per_page=100&page={page}"), None, None).await
+}
+
 async fn list(base: &str, key: Option<&str>) -> Result<Vec<ReleaseRow>, String> {
     let latest = github(base, reqwest::Method::GET, "/releases/latest", key, None).await.ok();
     let latest = latest.as_ref().and_then(|v| v["tag_name"].as_str()).unwrap_or_default().to_string();

@@ -572,7 +572,7 @@ export default function SettingsView() {
           <Button variant="outline" disabled={!native} icon={<Upload size={14} />} onClick={() => void restore("db")}>Restore backup…</Button>
           <Button variant="outline" disabled={!native} icon={<Upload size={14} />} onClick={() => void restore("json")}>Import JSON…</Button>
         </div>
-        <p className="text-[11px] text-muted flex items-start gap-1.5"><Shield size={12} className="mt-0.5 shrink-0" /> Your tasks, calendar, accounts and notes stay on this PC. They are sent nowhere, except what you yourself send to an AI service. Once a day NEXUS counts this PC with a random number, the NEXUS version and the Windows version; you can turn that off under About & updates. Backups are never committed to Git.</p>
+        <p className="text-[11px] text-muted flex items-start gap-1.5"><Shield size={12} className="mt-0.5 shrink-0" /> Your tasks, calendar, accounts and notes stay on this PC. They are sent nowhere, except what you yourself send to an AI service. To count its installations, NEXUS sends a random number for this PC, the NEXUS version and the Windows version once a day, and nothing else. Backups are never committed to Git.</p>
       </Section>
 
       <Section id="keys" title="Keyboard reference" icon={<Keyboard size={16} />}>

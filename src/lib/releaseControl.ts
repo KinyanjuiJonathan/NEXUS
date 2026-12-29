@@ -75,6 +75,10 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.65": [
+    { id: "downloads", title: "Downloads by version", how: "Under Accounts, Users, look at Downloads: the total and each version. It needs no code. Your own previews and tests are not PCs, so expect it to be higher than the number of users." },
+    { id: "count-quiet", title: "Counting without a message", how: "After you release this version, start your normal NEXUS and wait a minute. No message about counting appears, and Accounts, Users shows this PC under Used today (once nexus-users.sql has been run)." },
+  ],
   "1.1.64": [
     { id: "bullets", title: "Bullet the selected text", how: "In the Auto Typer select a few lines and press Bullets. Each gets a bullet; press again and they go. Then press Start and type them into the app you use, to see the bullets arrive once per line.", open: "typer" },
   ],

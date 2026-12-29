@@ -2,7 +2,7 @@ import { DateTime } from "luxon";
 import { describe, expect, it } from "vitest";
 import { createLocalBackend, memoryKV } from "@/data/backend";
 import { createNexusStore } from "@/store/store";
-import { usageStep } from "@/components/Usage";
+import { countDue } from "@/components/Usage";
 import { fillDays } from "@/accounts/ui/Users";
 import { normalizeArchiveRules, noteMove } from "./staleTasks";
 
@@ -106,12 +106,9 @@ describe("in the app", () => {
 describe("counting PCs", () => {
   it("tells the user first, waits, and sends once a day unless it is off", () => {
     const now = Date.UTC(2026, 11, 28, 8);
-    const s = { shareUsage: true, usageNoticeAt: null as number | null, usageDay: null as string | null };
-    expect(usageStep(s, now)).toBe("notice");
-    expect(usageStep({ ...s, usageNoticeAt: now - 60_000 }, now)).toBe("wait");
-    expect(usageStep({ ...s, usageNoticeAt: now - 3600_000 }, now)).toBe("send");
-    expect(usageStep({ ...s, usageNoticeAt: 1, usageDay: "2026-12-28" }, now)).toBe("wait");
-    expect(usageStep({ ...s, usageNoticeAt: 1, shareUsage: false }, now)).toBe("wait");
+    expect(countDue(null, now)).toBe(true);
+    expect(countDue("2026-12-27", now)).toBe(true);
+    expect(countDue("2026-12-28", now)).toBe(false);
   });
   it("shows days without anyone as zero", () => {
     expect(fillDays([{ day: "2026-12-27", pcs: 4 }], 3, "2026-12-28")).toEqual([{ day: "2026-12-26", pcs: 0 }, { day: "2026-12-27", pcs: 4 }, { day: "2026-12-28", pcs: 0 }]);

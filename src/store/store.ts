@@ -54,8 +54,6 @@ export const DEFAULT_SETTINGS: Settings = {
   updateAuto: true,
   updateTestBuilds: false,
   releaseOnApprove: true,
-  shareUsage: true,
-  usageNoticeAt: null,
   usageDay: null,
   archiveRules: DEFAULT_ARCHIVE_RULES,
   taskDelays: {},

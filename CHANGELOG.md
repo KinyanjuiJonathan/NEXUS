@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.65 (29 December 2026)
+
+**Installations counted automatically, and downloads by version**
+- Every copy is counted from its first start, 5 seconds after opening and once a day, without a message. The switch in Settings → About is gone. When there is no connection it tries again every 5 minutes and as soon as the PC is online. What is sent has not changed (a random number, the NEXUS version, the Windows version) and is described in Settings → Backup & privacy and in the README.
+- Accounts → Users → Downloads: how often the installers of each version were downloaded, from GitHub's public numbers.
+- No change to the data format.
+
 ## v1.1.64 (28 December 2026)
 
 **Bullets in the Auto Typer**

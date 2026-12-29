@@ -387,6 +387,13 @@ export interface UsageStats {
 export const usagePing = (windows: string) => invokeSafe<boolean>("usage_ping", { windows });
 export const usageConnect = (code: string) => invokeSafe<UsageStats>("usage_connect", { code });
 export const usageDisconnect = () => invokeSafe<void>("usage_disconnect");
+export interface Downloads {
+  version: string;
+  day: string;
+  count: number;
+}
+/** Downloads of each version, newest first, as GitHub counts them. */
+export const usageDownloads = () => invokeSafe<Downloads[]>("usage_downloads");
 export const usageStats = () => invokeSafe<UsageStats | null>("usage_stats");
 
 /** The latest published release, or null when none exists. Throws when the server cannot be reached. */

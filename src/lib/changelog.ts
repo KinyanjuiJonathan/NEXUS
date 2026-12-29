@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.65",
+    date: "2026-12-29",
+    title: "Installations counted automatically, and downloads by version",
+    changes: [
+      "NEXUS counts its installations by itself, once a day: a random number for the PC, the NEXUS version and the Windows version, nothing else. There is no message and no switch any more; Settings, Backup & privacy says what is sent.",
+      "Accounts, Users also shows how often each version was downloaded.",
+    ],
+  },
+  {
     version: "1.1.64",
     date: "2026-12-28",
     title: "Bullets in the Auto Typer",
@@ -29,7 +38,7 @@ export const CHANGELOG: Release[] = [
       "Linked chats can be archived with their history, read, and brought back.",
       "Updates: NEXUS looks every hour, downloads in the background, and installs when you step away for 5 minutes or close it.",
       "Release control: approving a version can release it to everyone straight away. If a version is withdrawn, every copy goes to the newest approved one, copies on test builds included.",
-      "NEXUS counts how many PCs use it: a random number, the NEXUS version and the Windows version, once a day. Nothing you write or do is sent. It tells you first, and you can turn it off in Settings, About.",
+      "NEXUS counts how many PCs use it: a random number, the NEXUS version and the Windows version, once a day. Nothing you write or do is sent.",
       "Typing in windows such as Add person works again (from 1.1.62).",
     ],
   },

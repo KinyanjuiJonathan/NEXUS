@@ -1,10 +1,6 @@
 import { useEffect } from "react";
 import { native, usagePing } from "@/lib/platform";
 import { nexus, useNexus } from "@/store";
-import { Toggle } from "./ui";
-
-/** After the notice appears, wait this long before the first message, so there is time to say no. */
-const NOTICE_MS = 10 * 60_000;
 
 /** "Windows 11" or "Windows 10", from the browser engine's own answer. */
 export async function windowsName(): Promise<string> {
@@ -17,44 +13,37 @@ export async function windowsName(): Promise<string> {
   }
 }
 
-/** Whether to tell the user, send today's message, or do nothing now. */
-export function usageStep(s: { shareUsage: boolean; usageNoticeAt: number | null; usageDay: string | null }, now: number): "notice" | "send" | "wait" {
-  if (!s.shareUsage) return "wait";
-  if (s.usageNoticeAt == null) return "notice";
-  if (now - s.usageNoticeAt < NOTICE_MS) return "wait";
-  return s.usageDay === new Date(now).toISOString().slice(0, 10) ? "wait" : "send";
+/** Whether this PC still has to be counted today (days are in UTC). */
+export function countDue(usageDay: string | null, now: number): boolean {
+  return usageDay !== new Date(now).toISOString().slice(0, 10);
 }
 
-/** Once a day: count this PC. The user is told first, and nothing is sent when it is turned off. */
+/** Count this PC once a day, by itself, from the first start. What is sent is described in Settings → Backup & privacy. */
 export function useUsage() {
   const ready = useNexus((s) => s.ready);
   useEffect(() => {
     if (!ready || !native) return;
+    let busy = false;
     const run = async () => {
-      const s = nexus();
-      const step = usageStep(s.settings, Date.now());
-      if (step === "notice") {
-        await s.setSetting("usageNoticeAt", Date.now());
-        s.toast({
-          kind: "info",
-          title: "NEXUS counts how many PCs use it",
-          body: "Once a day it sends a random number for this PC, the NEXUS version and the Windows version. Never your name, tasks, accounts, chats or anything you type. You can change this in Settings → About.",
-          action: { label: "That's fine", run: () => {} },
-          secondary: { label: "Turn it off", run: () => void nexus().setSetting("shareUsage", false) },
-          keep: true,
-          ttl: 0,
-        });
-      } else if (step === "send") {
+      if (busy || !countDue(nexus().settings.usageDay, Date.now())) return;
+      busy = true;
+      try {
         await usagePing(await windowsName());
-        await s.setSetting("usageDay", new Date().toISOString().slice(0, 10));
+        await nexus().setSetting("usageDay", new Date().toISOString().slice(0, 10));
+      } catch {
+        /* no connection: tried again every 5 minutes, and as soon as there is one */
+      } finally {
+        busy = false;
       }
     };
-    const quiet = () => void run().catch(() => {}); // no connection: the next try is in a quarter of an hour
-    const first = setTimeout(quiet, 60_000);
-    const again = setInterval(quiet, 15 * 60_000);
+    const quiet = () => void run();
+    const first = setTimeout(quiet, 5_000);
+    const again = setInterval(quiet, 5 * 60_000);
+    window.addEventListener("online", quiet);
     return () => {
       clearTimeout(first);
       clearInterval(again);
+      window.removeEventListener("online", quiet);
     };
   }, [ready]);
 }
@@ -72,9 +61,4 @@ export function useArchiveStale() {
       clearInterval(again);
     };
   }, [ready]);
-}
-
-export function UsageToggle() {
-  const on = useNexus((s) => s.settings.shareUsage);
-  return <Toggle checked={on} onChange={(v) => void nexus().setSetting("shareUsage", v)} label="Count this PC as a NEXUS user" description="Once a day NEXUS sends a random number for this PC, the NEXUS version and the Windows version, so the number of users is known. Never your name, tasks, accounts, chats or anything you type." />;
 }

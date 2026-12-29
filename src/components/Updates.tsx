@@ -7,7 +7,6 @@ import { isBusy, useTyper } from "@/lib/typer/controller";
 import { ReleaseControl } from "./ReleaseControl";
 import { CHANGELOG, versionLabel } from "@/lib/changelog";
 import { REPO_URL, feedbackBody, feedbackTitle, feedbackUrl, isNewer, type FeedbackKind } from "@/lib/updates";
-import { UsageToggle } from "./Usage";
 import { Button, Select, Toggle, cx } from "./ui";
 
 const AREAS = ["", "Dashboard", "Tasks & queue", "Calendar", "Scheduling", "Work clock", "Auto Typer", "Overlay", "Settings", "Installer / update"];
@@ -257,7 +256,6 @@ export function UpdatesAndFeedback() {
         <Button size="sm" variant="ghost" icon={<Download size={14} />} onClick={() => void openExternal(`${REPO_URL}/releases`).catch(() => {})}>All versions</Button>
       </div>
       <Toggle checked={auto} onChange={(v) => void s.setSetting("updateAuto", v)} label="Install updates automatically" description="At start-up and every hour NEXUS asks whether a newer version has been approved. It downloads it in the background and installs it when you step away for 5 minutes or close NEXUS (at start-up, after 30 seconds). Press Later to wait a day. Your tasks, history and settings are kept. A version that was withdrawn always goes back to the last good one." />
-      <UsageToggle />
       <Toggle
         checked={testBuilds}
         onChange={(v) => {

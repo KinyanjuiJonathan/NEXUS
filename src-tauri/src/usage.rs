@@ -1,6 +1,6 @@
 //! How many PCs use NEXUS. Once a day this copy says "I was used today" to the project's own
 //! database (Supabase): a random number made on this PC, the NEXUS version and the Windows version,
-//! and nothing else. The user is told first and can turn it off (Settings → About). The manager
+//! and nothing else. It is automatic; Settings → Backup & privacy says what is sent. The manager
 //! reads totals with a manager code. `docs/nexus-users.sql` sets up the other end.
 
 use std::path::Path;
@@ -100,9 +100,70 @@ pub async fn usage_stats() -> CmdResult<Option<Value>> {
     call(API, "nexus_stats", json!({ "p_code": code })).await.map(Some)
 }
 
+/// Downloads of the installers of one version, as GitHub counts them.
+#[derive(serde::Serialize, Debug, PartialEq)]
+pub struct Downloads {
+    version: String,
+    day: String,
+    count: u64,
+}
+
+/// NEXUS's own installers only: not NEXUS Preview, and not the checksum files.
+fn downloads(releases: &Value) -> Vec<Downloads> {
+    let text = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    releases
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|r| r["draft"] != json!(true))
+        .map(|r| Downloads {
+            version: text(&r["tag_name"]).trim_start_matches('v').to_string(),
+            day: text(&r["published_at"]).chars().take(10).collect(),
+            count: r["assets"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|a| {
+                    let name = text(&a["name"]);
+                    name.starts_with("NEXUS_") && (name.ends_with(".exe") || name.ends_with(".msi"))
+                })
+                .filter_map(|a| a["download_count"].as_u64())
+                .sum(),
+        })
+        .collect()
+}
+
+/// How often each version was downloaded. Public numbers from GitHub: no key is needed.
+#[tauri::command]
+pub async fn usage_downloads() -> CmdResult<Vec<Downloads>> {
+    let mut all = Vec::new();
+    for page in 1..=10 {
+        let part = crate::releases::public_releases(page).await?;
+        let full = part.as_array().is_some_and(|a| a.len() == 100);
+        all.extend(downloads(&part));
+        if !full {
+            break;
+        }
+    }
+    Ok(all)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_real_installers_count_as_downloads() {
+        let a = |n: &str, c: u64| json!({ "name": n, "download_count": c });
+        let list = json!([
+            { "tag_name": "v1.1.60", "published_at": "2026-12-23T19:00:00Z", "draft": false, "assets": [
+                a("NEXUS_1.1.60_x64-setup.exe", 5), a("NEXUS_1.1.60_x64_en-US.msi", 1),
+                a("NEXUS_1.1.60_x64-setup.exe.sha256", 9), a("NEXUS-Preview_1.1.60_x64-preview.exe", 7)] },
+            { "tag_name": "v9.9.9", "draft": true, "assets": [] }
+        ]);
+        assert_eq!(downloads(&list), vec![Downloads { version: "1.1.60".into(), day: "2026-12-23".into(), count: 6 }]);
+        assert!(downloads(&Value::Null).is_empty());
+    }
 
     #[test]
     fn the_number_is_made_once_and_kept() {
