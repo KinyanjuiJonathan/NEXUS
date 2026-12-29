@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.66",
+    date: "2026-12-29",
+    title: "Choose the dashboard's two clocks",
+    changes: [
+      "Press the place name on either dashboard clock to choose what it shows: Kenya, Texas, US Eastern, Mountain or Pacific, the UK, and every other zone. The list shows the time in each common place. The round button between the clocks swaps them.",
+    ],
+  },
+  {
     version: "1.1.65",
     date: "2026-12-29",
     title: "Installations counted automatically, and downloads by version",

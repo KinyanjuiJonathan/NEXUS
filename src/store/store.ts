@@ -1,3 +1,4 @@
+import { normalizeClocks } from "@/lib/dashClocks";
 import { createStore } from "zustand/vanilla";
 import { DateTime } from "luxon";
 import { DEFAULT_TYPER } from "@/lib/typer/engine";
@@ -44,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hour12: true,
   texasZone: TEXAS_CENTRAL,
   headerClocks: [{ zone: KENYA_ZONE, label: "KE" }, { zone: TEXAS_CENTRAL, label: "TX" }],
+  dashClocks: null,
   homeZone: localZone(),
   workStartHour: 9,
   workEndHour: 17,
@@ -324,6 +326,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   // Accept the legacy/alias "America/El_Paso" and guard against invalid zones.
   s.texasZone = normalizeZone(s.texasZone, TEXAS_CENTRAL) as Settings["texasZone"];
   if (s.texasZone !== "America/Chicago" && s.texasZone !== "America/Denver") s.texasZone = TEXAS_CENTRAL;
+  s.dashClocks = normalizeClocks(raw.dashClocks);
   s.homeZone = normalizeZone(s.homeZone, localZone());
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);

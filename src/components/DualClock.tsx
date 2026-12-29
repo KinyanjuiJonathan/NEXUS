@@ -1,10 +1,12 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { clockFor, KENYA_ZONE, zoneDiffHours } from "@/lib/time";
 import { useNow } from "@/lib/ticker";
-import { Globe } from "lucide-react";
+import { ArrowLeftRight, ChevronDown, Globe } from "lucide-react";
+import { ALL_ZONES, PLACES, dashClocks, gap, optionLabel, placeOf, setClock, type ClockPair } from "@/lib/dashClocks";
+import { nexus, useNexus } from "@/store";
 import { Card, cx } from "./ui";
 
-export const ZoneClock = memo(function ZoneClock({ zone, label, flag, hour12, compact, dense, accent }: { zone: string; label: string; flag: string; hour12: boolean; compact?: boolean; dense?: boolean; accent: string }) {
+export const ZoneClock = memo(function ZoneClock({ zone, label, flag, hour12, compact, dense, accent, picker }: { zone: string; label: string; picker?: ReactNode; flag: string; hour12: boolean; compact?: boolean; dense?: boolean; accent: string }) {
   const now = useNow();
   const c = clockFor(zone, now, hour12);
   if (compact) {
@@ -50,7 +52,7 @@ export const ZoneClock = memo(function ZoneClock({ zone, label, flag, hour12, co
           <span className="h-6 px-1.5 rounded-md text-[11px] font-bold tracking-wider flex items-center" style={{ color: accent, background: `color-mix(in oklab, ${accent} 16%, transparent)` }}>
             {flag}
           </span>
-          <span className="text-sm font-semibold text-fg-2">{label}</span>
+          {picker ?? <span className="text-sm font-semibold text-fg-2">{label}</span>}
         </div>
         <span className="text-xs font-mono text-muted" title={`${zone} · UTC${c.offset}`}>
           {c.abbr} · UTC{c.offset}
@@ -87,6 +89,61 @@ export function DualClock({ hour12, texasZone, compact, dense }: { hour12: boole
       <ZoneClock zone={KENYA_ZONE} label="Kenya · Nairobi" flag="KE" hour12={hour12} dense={dense} accent="#22d3ee" />
       <ZoneClock zone={texasZone} label={texasLabel} flag="TX" hour12={hour12} dense={dense} accent="#a78bfa" />
       <div className="sr-only">Kenya is {diff} hours ahead of Texas.</div>
+    </div>
+  );
+}
+
+/** The clock's place name, which opens the list of places. */
+function PlacePicker({ zone, side, hour12, onPick }: { zone: string; side: "Left" | "Right"; hour12: boolean; onPick: (zone: string) => void }) {
+  const now = useNow();
+  const minute = Math.floor(now / 60_000) * 60_000;
+  return (
+    <span className="relative inline-flex items-center gap-1 rounded-lg px-1.5 h-7 -ml-1 text-sm font-semibold text-fg-2 hover:bg-hover hover:text-fg focus-within:ring-2 focus-within:ring-[var(--glow)]" title="Change what this clock shows">
+      {placeOf(zone).name}
+      <ChevronDown size={14} className="text-muted" />
+      <PlaceSelect zone={zone} label={`${side} clock: place`} minute={minute} hour12={hour12} onPick={onPick} />
+    </span>
+  );
+}
+
+// Redrawn once a minute, not every second: an open list must not flicker.
+const PlaceSelect = memo(function PlaceSelect({ zone, label, minute, hour12, onPick }: { zone: string; label: string; minute: number; hour12: boolean; onPick: (zone: string) => void }) {
+  const others = ALL_ZONES.filter((z) => !PLACES.some((p) => p.zone === z));
+  if (!PLACES.some((p) => p.zone === zone) && !others.includes(zone)) others.unshift(zone);
+  return (
+    <select aria-label={label} value={zone} onChange={(e) => onPick(e.target.value)} className="absolute inset-0 w-full opacity-0 cursor-pointer [&_option]:bg-[var(--bg-2)] [&_optgroup]:bg-[var(--bg-2)] text-fg">
+      <optgroup label="Often used">
+        {PLACES.map((p) => <option key={p.zone} value={p.zone}>{optionLabel(p.zone, minute, hour12)}</option>)}
+      </optgroup>
+      <optgroup label="All other places">
+        {others.map((z) => <option key={z} value={z}>{z.replace(/_/g, " ")}</option>)}
+      </optgroup>
+    </select>
+  );
+}, (a, b) => a.zone === b.zone && a.label === b.label && a.minute === b.minute && a.hour12 === b.hour12);
+
+const pickClock = (at: 0 | 1, zone: string) => {
+  const s = nexus();
+  void s.setSetting("dashClocks", setClock(dashClocks(s.settings.dashClocks, s.settings.texasZone), at, zone));
+};
+
+/** The dashboard's two clocks. Each place can be changed; choosing the other clock's place swaps them. */
+export function DashboardClocks() {
+  const now = useNow();
+  const { saved, texasZone, hour12 } = useNexus((s) => ({ saved: s.settings.dashClocks, texasZone: s.settings.texasZone, hour12: s.settings.hour12 }));
+  const pair: ClockPair = dashClocks(saved, texasZone);
+  const diff = zoneDiffHours(pair[1], pair[0], now);
+  const [a, b] = pair.map((z) => placeOf(z).name);
+  const say = diff === 0 ? `${a} and ${b} have the same time` : `${a} is ${gap(diff)} ${diff > 0 ? "ahead of" : "behind"} ${b}`;
+  return (
+    <div className="relative flex flex-wrap gap-4">
+      {pair.map((z, i) => (
+        <ZoneClock key={i} zone={z} label={placeOf(z).name} flag={placeOf(z).tag} hour12={hour12} accent={i ? "#a78bfa" : "#22d3ee"} picker={<PlacePicker zone={z} side={i ? "Right" : "Left"} hour12={hour12} onPick={(v) => pickClock(i as 0 | 1, v)} />} />
+      ))}
+      <button type="button" onClick={() => pickClock(0, pair[1])} title={`Swap the two clocks. ${say}.`} aria-label="Swap the two clocks" className="hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-9 w-9 items-center justify-center rounded-full border border-line-strong bg-[var(--bg-2)] text-muted hover:text-accent shadow-lg">
+        <ArrowLeftRight size={15} />
+      </button>
+      <div className="sr-only">{say}.</div>
     </div>
   );
 }

@@ -2,6 +2,13 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.66 (29 December 2026)
+
+**Choose the dashboard's two clocks**
+- Each of the two clocks on the dashboard has a list of places behind its name, with the current time and zone name (CST, EST…) of the common ones, and every other IANA zone below. There are always two different clocks: choosing the place the other one shows swaps them, and so does the button between them. Daylight time is followed automatically.
+- Only the dashboard's clocks change. Working hours, reminders, the header, the overlay and "Texas time" elsewhere stay as they are.
+- No change to the data format.
+
 ## v1.1.65 (29 December 2026)
 
 **Installations counted automatically, and downloads by version**

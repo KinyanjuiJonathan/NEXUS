@@ -32,7 +32,7 @@ export function GettingStarted() {
             <h2 className="font-semibold">Welcome to NEXUS — {doneCount}/{steps.length} done</h2>
             <button aria-label="Dismiss getting started" className="text-muted hover:text-fg" onClick={() => void nexus().setSetting("onboarded", true)}><X size={16} /></button>
           </div>
-          <p className="text-sm text-muted mt-0.5">Your Kenya & Texas clocks are live above. Everything saves automatically — close and reopen anytime without losing data.</p>
+          <p className="text-sm text-muted mt-0.5">Your two clocks are live above: press a place name to change it. Everything saves automatically — close and reopen anytime without losing data.</p>
           <div className="grid sm:grid-cols-2 gap-2 mt-3">
             {steps.map((s) => (
               <div key={s.label} className={cx("flex items-center gap-3 rounded-xl border px-3 py-2", s.done ? "border-[color-mix(in_oklab,var(--success)_35%,transparent)]" : "border-line")}>

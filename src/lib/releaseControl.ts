@@ -75,6 +75,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.66": [
+    { id: "dash-clocks", title: "Choose the dashboard's two clocks", how: "On the Dashboard press the place name on a clock and choose another, for example US Eastern. Press the round button between the clocks to swap them. Close and open the Preview: your choice is still there.", open: "dashboard" },
+  ],
   "1.1.65": [
     { id: "downloads", title: "Downloads by version", how: "Under Accounts, Users, look at Downloads: the total and each version. It needs no code. Your own previews and tests are not PCs, so expect it to be higher than the number of users." },
     { id: "count-quiet", title: "Counting without a message", how: "After you release this version, start your normal NEXUS and wait a minute. No message about counting appears, and Accounts, Users shows this PC under Used today (once nexus-users.sql has been run)." },

@@ -10,7 +10,7 @@ import { findMissed } from "@/lib/schedule";
 import { suggestNext, openTasks, scoreTask } from "@/lib/assistant";
 import { eventStatus, formatClock, humanDuration, progress, remainingMs, elapsedMs } from "@/lib/countdown";
 import { formatTime, formatWithZone, KENYA_ZONE, zoneAbbr } from "@/lib/time";
-import { DualClock } from "@/components/DualClock";
+import { DashboardClocks } from "@/components/DualClock";
 import { askMoreTime } from "@/components/taskActions";
 import { TimerReset } from "lucide-react";
 import { GettingStarted } from "@/components/GettingStarted";
@@ -82,8 +82,8 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Level 2: Kenya and Texas time. */}
-      <DualClock hour12={settings.hour12} texasZone={settings.texasZone} />
+      {/* Level 2: two clocks, for places the user chooses. */}
+      <DashboardClocks />
 
       {/* Level 3: work clock, next appointment and today's progress on one line. */}
       <div className="grid gap-4 md:grid-cols-3">

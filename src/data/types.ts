@@ -296,6 +296,8 @@ export interface Settings {
   texasZone: TexasZone;
   /** The clocks shown in the header, in order. The one labelled "TX" follows the Texas zone setting. */
   headerClocks: HeaderClock[];
+  /** The two clocks on the dashboard, left and right. Null: Kenya and the Texas zone. 1.1.66. */
+  dashClocks: [string, string] | null;
   /** Zone used when a time is entered without an explicit zone. */
   homeZone: string;
   /** When the user intends to work, per day (ISO date in the home zone). Days without one follow the latest. */
