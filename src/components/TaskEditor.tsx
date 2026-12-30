@@ -1,3 +1,5 @@
+import { ImportButton } from "./TaskImport";
+import { looksLikeImport } from "@/lib/taskImport";
 import { useEffect, useMemo, useState } from "react";
 import { workHours } from "@/lib/workPlan";
 import { CalendarPlus, Check, GripVertical, ListChecks, Loader2, Plus, Sparkles, Trash2, Wand2, X } from "lucide-react";
@@ -145,6 +147,7 @@ export function TaskEditor() {
               Schedule time block
             </Button>
           )}
+          {!existing && <span className="mr-auto"><ImportButton /></span>}
           <Button variant="ghost" onClick={close}>Cancel</Button>
           <Button variant="primary" onClick={save} disabled={!valid} icon={<Check size={15} />}>
             {existing ? "Save" : "Add task"}
@@ -165,6 +168,12 @@ export function TaskEditor() {
             placeholder="What needs to get done?"
             value={d.title}
             onChange={(e) => set("title", e.target.value)}
+            onPaste={(e) => {
+              const text = e.clipboardData.getData("text/plain");
+              if (existing || !looksLikeImport(text)) return;
+              e.preventDefault();
+              useUI.getState().openTaskImport(text);
+            }}
             onFocus={() => setTitleFocus(true)}
             onBlur={() => setTitleFocus(false)}
             onKeyDown={(e) => sug.onKeyDown(e, pick)}

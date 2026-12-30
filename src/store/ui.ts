@@ -24,6 +24,9 @@ interface UIState {
   rescheduleAll: boolean;
   /** The task being put off, while its dialog is open. */
   postpone: string | null;
+  /** The "JSON or Excel" window: the text it opens with, or null when closed. */
+  taskImport: string | null;
+  openTaskImport(text: string | null): void;
   openPostpone(taskId: string | null): void;
   /** "When do you intend to work?" dialog, and until when it should not open by itself. */
   workPlan: boolean;
@@ -84,6 +87,8 @@ export const useUI = create<UIState>((set) => ({
   openAutoPlan: (autoPlan) => set({ autoPlan }),
   rescheduleAll: false,
   postpone: null,
+  taskImport: null,
+  openTaskImport: (taskImport) => set({ taskImport }),
   openPostpone: (postpone) => set({ postpone }),
   workPlan: false,
   workPlanSnooze: 0,

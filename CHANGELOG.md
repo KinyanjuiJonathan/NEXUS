@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.69 (30 December 2026)
+
+**Create tasks from JSON or Excel**
+- "JSON / Excel" in Quick add and New task. It copies an empty JSON form, a row of headings for Excel, or a request with the form for an AI assistant. A filled-in form or copied rows pasted into either input open the same window.
+- Reads title, notes, priority, category (new ones are created), start, due, duration, time zone, repeat, reminders and subtasks, under many common column names; other columns go into the notes. Only a title is needed. Dates can be ISO, written out, the way Excel shows or stores them, or words such as "tomorrow 5pm"; for dates such as 03/04 the window asks which way round they are.
+- Every task is listed before anything is added, with what could not be read. Rows marked done and names already on the list are left unticked. Up to 200 at a time. One message, one Undo.
+- "Copy as JSON" gives the tasks that were read in the form's shape, so rows from Excel become JSON.
+- Everything is read on this PC. No change to the data format.
+
 ## v1.1.68 (30 December 2026)
 
 **Postpone a task from Today**

@@ -75,6 +75,10 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.69": [
+    { id: "json-tasks", title: "Tasks from JSON", how: "Under Tasks press JSON / Excel, then Copy JSON form. Paste it into Notepad, fill in a title and a due date, copy it, and paste it into the Quick add line. A window shows the task: press Add. Then press Undo in the message.", open: "tasks" },
+    { id: "excel-tasks", title: "Tasks from Excel", how: "Press Copy Excel headings and paste into cell A1 in Excel. Fill in two or three rows, copy them together with the headings, and paste into Quick add. Check the dates in the list before you press Add.", open: "tasks" },
+  ],
   "1.1.68": [
     { id: "postpone", title: "Postpone a task", how: "Under Tasks, Today, press Postpone on a task. Each choice shows the exact new time. Choose Tomorrow: the task leaves Today and appears under Tomorrow & later, and on the calendar. Press Undo in the message: it is back where it was.", open: "tasks" },
   ],

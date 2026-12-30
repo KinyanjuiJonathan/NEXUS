@@ -37,6 +37,7 @@ import type { Interval } from "@/lib/schedule";
 import { planTasks, type PlanBlock, type PlanOptions, type PlanResult } from "@/lib/planner";
 import { humanDuration } from "@/lib/countdown";
 import { formatTime, formatWithZone } from "@/lib/time";
+import type { ImportedTask } from "@/lib/taskImport";
 import { heldBlock, planPostpone, type PostponePlan, type PostponeTo } from "@/lib/smart/postpone";
 import { DEFAULT_ARCHIVE_RULES, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
 import type { SchedOrder } from "@/data/types";
@@ -169,7 +170,9 @@ export interface NexusState {
   reload(): Promise<void>;
 
   // tasks
-  addTask(input: NewTask, opts?: { autoPlace?: boolean }): Promise<Task>;
+  addTask(input: NewTask, opts?: { autoPlace?: boolean; quiet?: boolean }): Promise<Task>;
+  /** Add tasks read from JSON or Excel, in their order, with one message and one Undo for all. Returns how many. */
+  importTasks(list: ImportedTask[]): Promise<number>;
   updateTask(id: string, patch: Partial<Task>): Promise<Task | null>;
   setTaskDone(id: string, done: boolean): Promise<void>;
   /** Mark an appointment done (or not): its task is completed if it has one. Releases an important appointment NEXUS was holding. */
@@ -980,10 +983,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           const anyHour = lateInHours && t.dueAt != null && t.dueAt > ts ? freeFrom(get().events, ts, get().slotSettings(), Math.ceil(ts / 300_000) * 300_000, dur, new Set()) : null;
           if (anyHour && anyHour.end <= t.dueAt!) {
             const created = await get().applyPlan([{ taskId: t.id, title: t.title, start: anyHour.start, end: anyHour.end, part: 1, parts: 1, late: false }]);
-            get().toast({ kind: "info", title: "Scheduled before its deadline", body: `${t.title}: ${when(anyHour.start)}. Your working hours had no room before the deadline, so the soonest free time was used.`, action: undo(created), ttl: 9000 });
+            if (!opts?.quiet) get().toast({ kind: "info", title: "Scheduled before its deadline", body: `${t.title}: ${when(anyHour.start)}. Your working hours had no room before the deadline, so the soonest free time was used.`, action: undo(created), ttl: 9000 });
           } else if (plan.blocks.length) {
             const created = await get().applyPlan(plan.blocks);
-            get().toast({
+            if (!opts?.quiet) get().toast({
               kind: plan.lateTaskIds.length ? "warning" : "info",
               title: plan.lateTaskIds.length ? "Scheduled, but it ends after the deadline" : "Scheduled at the soonest free time",
               body: `${t.title}: ${plan.blocks.map((b) => when(b.start)).join(", ")}${plan.lateTaskIds.length ? ". There is no free time before the deadline." : ""}`,
@@ -991,10 +994,79 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
               ttl: 8000,
             });
           } else if (plan.unplaced.length) {
-            get().toast({ kind: "warning", title: "No free time found", body: `Couldn't fit “${t.title}” into your working hours in the next 2 weeks.` });
+            if (!opts?.quiet) get().toast({ kind: "warning", title: "No free time found", body: `Couldn't fit “${t.title}” into your working hours in the next 2 weeks.` });
           }
         }
         return t;
+      },
+
+      async importTasks(list) {
+        if (!list.length) return 0;
+        const top = get().tasks.reduce((m, t) => Math.min(m, t.sortOrder), 0) - list.length;
+        const before = get().events;
+        const added: Task[] = [];
+        const madeCats: string[] = [];
+        let failed: unknown = null;
+        for (const [i, x] of list.entries()) {
+          try {
+            let categoryId = x.categoryId ?? "work";
+            if (x.newCategory) {
+              const have = get().categories.find((c) => c.name.toLowerCase() === x.newCategory!.toLowerCase());
+              categoryId = have?.id ?? `c-${id().slice(0, 8)}`;
+              if (!have) {
+                await get().saveCategory({ id: categoryId, name: x.newCategory, color: "#34d399", icon: "tag", builtin: false, sortOrder: get().categories.length });
+                madeCats.push(categoryId);
+              }
+            }
+            const t = await get().addTask(
+              {
+                title: x.title, notes: x.notes, priority: x.priority, categoryId, dueAt: x.dueAt, dueTz: x.tz, estimateMin: x.estimateMin, recurrence: x.recurrence,
+                ...(x.dueAt == null ? { reminders: [] } : x.reminders ? { reminders: x.reminders } : {}),
+                subtasks: x.subtasks.map((y) => ({ id: id(), ...y })), sortOrder: top + i,
+              },
+              { autoPlace: x.startAt == null, quiet: true },
+            );
+            added.push(t);
+            if (x.startAt != null) {
+              const was = get().events;
+              const ev = await get().addEvent({ title: t.title, startAt: x.startAt, endAt: x.startAt + (x.estimateMin ?? 60) * 60_000, taskId: t.id, tz: x.tz, fixed: false, reminders: [], sched: { origin: "user", moves: 0 } });
+              await ripple(ev, ev, was, true);
+            }
+          } catch (e) {
+            failed = e;
+            break;
+          }
+        }
+        // shown in the order of the list, as after a restart
+        set({ tasks: [...get().tasks].sort((x, y) => x.sortOrder - y.sortOrder) });
+        const n = added.length;
+        const left = list.length - n;
+        const placed = added.filter((t) => blocksOf(t.id).some((e) => !e.deletedAt)).length;
+        const moved = describeChanges(before).length;
+        get().toast({
+          kind: left ? "warning" : "success",
+          title: `Added ${n} task${n === 1 ? "" : "s"}${left ? `, ${left} could not be added` : ""}`,
+          body: [
+            failed ? (failed instanceof Error ? failed.message : String(failed)) : "",
+            placed ? `${placed === n ? (n === 1 ? "It has" : "All have") : `${placed} have`} time on your calendar.` : "",
+            moved ? `${moved} other task${moved === 1 ? "" : "s"} moved to make room.` : "",
+          ].filter(Boolean).join(" "),
+          action: n ? {
+            label: "Undo",
+            run: () => void (async () => {
+              for (const t of added) {
+                const cur = get().tasks.find((y) => y.id === t.id);
+                if (!cur || cur.deletedAt) continue;
+                await saveTask({ ...cur, deletedAt: now(), updatedAt: now() });
+                for (const e of blocksOf(t.id)) if (!e.deletedAt) await removeBlock(e, "task-deleted");
+              }
+              await restoreEvents(before);
+              for (const c of madeCats) if (!get().tasks.some((t) => t.categoryId === c && !t.deletedAt)) await get().deleteCategory(c);
+            })(),
+          } : undefined,
+          ttl: 20_000,
+        });
+        return n;
       },
 
       async updateTask(taskId, patch) {

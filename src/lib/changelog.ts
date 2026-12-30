@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.69",
+    date: "2026-12-30",
+    title: "Create tasks from JSON or Excel",
+    changes: [
+      "JSON / Excel, in Quick add and in the New task window: copy a JSON form, headings for Excel, or a ready request for ChatGPT or Claude. Fill it in, paste it into the input, and NEXUS creates the tasks with title, notes, priority, category, start, due time, duration, repeat, reminders and subtasks.",
+      "You see every task before it is added, with a note where something could not be read. One Undo removes them all. Copy as JSON turns rows from Excel into JSON.",
+    ],
+  },
+  {
     version: "1.1.68",
     date: "2026-12-30",
     title: "Postpone a task from Today",

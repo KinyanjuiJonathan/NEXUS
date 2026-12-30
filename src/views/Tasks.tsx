@@ -11,6 +11,8 @@ import { useUI } from "@/store/ui";
 import { useNow } from "@/lib/ticker";
 import { parseCommand } from "@/lib/voice/parser";
 import { TaskRow } from "@/components/TaskRow";
+import { ImportButton } from "@/components/TaskImport";
+import { looksLikeImport } from "@/lib/taskImport";
 import { QueueOrder, ScheduleQueue } from "@/components/ScheduleQueue";
 import { filterTasks, groupTasks, lateCount, taskCounts, type TaskView as TV } from "@/lib/taskViews";
 import { queueUnits } from "@/lib/smart/reschedule";
@@ -227,14 +229,22 @@ export default function Tasks() {
               <input
                 value={quick}
                 onChange={(e) => setQuick(e.target.value)}
+                onPaste={(e) => {
+                  // a filled-in form or rows from Excel: not the name of one task
+                  const text = e.clipboardData.getData("text/plain");
+                  if (!looksLikeImport(text)) return;
+                  e.preventDefault();
+                  useUI.getState().openTaskImport(text);
+                }}
                 onFocus={() => setFocused(true)}
                 onBlur={() => setFocused(false)}
                 onKeyDown={(e) => sug.onKeyDown(e, pick)}
-                placeholder="Quick add — try “Pay rent Friday 5pm high priority” or “Call Amina tomorrow 10am Texas time”"
+                placeholder="Quick add: “Pay rent Friday 5pm high priority”, or paste JSON or rows from Excel"
                 className="flex-1 h-10 bg-transparent outline-none text-sm placeholder:text-muted"
                 aria-label="Quick add task"
                 aria-autocomplete="list"
               />
+              <ImportButton />
               <Button type="submit" size="sm" variant="primary" disabled={!quick.trim()}>Add</Button>
             </Card>
             {template && (
