@@ -70,7 +70,7 @@ export function decideUpdate(o: { current: string; /** The build number of this 
 
 // ---------------------------------------------------------------- the checklist for a test build
 
-export type CheckAction = "lab" | "overlay-typer" | "typer" | "calendar" | "tasks" | "settings" | "dashboard";
+export type CheckAction = "lab" | "overlay-typer" | "typer" | "calendar" | "tasks" | "settings" | "dashboard" | "accounts";
 
 export interface ReleaseCheck {
   id: string;
