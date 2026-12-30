@@ -1,9 +1,9 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ListOrdered, Wand2, Archive, CalendarClock, CalendarDays, CheckCircle2, Inbox, ListTodo, Plus, Search, Sun, Trash2, TriangleAlert, CalendarRange, History } from "lucide-react";
+import { ListOrdered, Wand2, Archive, CalendarClock, CalendarDays, CheckCircle2, ChevronDown, CircleDashed, Inbox, ListTodo, Plus, Search, Sun, Trash2, CalendarRange, History } from "lucide-react";
 import type { Priority } from "@/data/types";
 import { PRIORITIES } from "@/data/types";
 import { useNexus, nexus } from "@/store";
@@ -12,7 +12,7 @@ import { useNow } from "@/lib/ticker";
 import { parseCommand } from "@/lib/voice/parser";
 import { TaskRow } from "@/components/TaskRow";
 import { QueueOrder, ScheduleQueue } from "@/components/ScheduleQueue";
-import { filterTasks, taskCounts, type TaskView as TV } from "@/lib/taskViews";
+import { filterTasks, groupTasks, lateCount, taskCounts, type TaskView as TV } from "@/lib/taskViews";
 import { queueUnits } from "@/lib/smart/reschedule";
 import { Button, Card, EmptyState, Input, Select, cx } from "@/components/ui";
 import { PRIORITY_META } from "@/components/meta";
@@ -22,17 +22,32 @@ import { clockOf, nextAtUsual, type TaskSuggestion } from "@/lib/taskSuggest";
 
 type TaskView = TV | "queue";
 
-const VIEWS: { id: TaskView; label: string; icon: React.ReactNode }[] = [
-  { id: "today", label: "Today", icon: <Sun size={15} /> },
-  { id: "queue", label: "Queue", icon: <ListOrdered size={15} /> },
-  { id: "upcoming", label: "Upcoming", icon: <CalendarRange size={15} /> },
-  { id: "week", label: "This Week", icon: <CalendarDays size={15} /> },
-  { id: "overdue", label: "Overdue", icon: <TriangleAlert size={15} /> },
-  { id: "all", label: "All Tasks", icon: <Inbox size={15} /> },
-  { id: "completed", label: "Completed", icon: <CheckCircle2 size={15} /> },
-  { id: "archive", label: "Archive", icon: <Archive size={15} /> },
-  { id: "trash", label: "Trash", icon: <Trash2 size={15} /> },
+interface ViewInfo {
+  id: TaskView;
+  label: string;
+  /** One line under the title: what is in this list. */
+  about: string;
+  icon: React.ReactNode;
+}
+const TODO: ViewInfo[] = [
+  { id: "today", label: "Today", about: "What to do today: anything late first, then today's tasks and the ones you have started.", icon: <Sun size={15} /> },
+  { id: "later", label: "Tomorrow & later", about: "Tasks planned for tomorrow or after, soonest first.", icon: <CalendarRange size={15} /> },
+  { id: "nodate", label: "No date", about: "Tasks you have not planned yet. Give one a date, or press Auto-plan to fit them into your free time.", icon: <CircleDashed size={15} /> },
+  { id: "all", label: "All open tasks", about: "Every unfinished task: Today, Tomorrow & later, and No date together.", icon: <Inbox size={15} /> },
 ];
+const PLAN: ViewInfo[] = [
+  { id: "queue", label: "Work order", about: "The order you will work in, from what is on your calendar. Drag a task (or use its arrows) to do it earlier or later: it takes over the start time of its new place, and the tasks after it follow. Fixed appointments stay where they are.", icon: <ListOrdered size={15} /> },
+];
+const HISTORY: ViewInfo[] = [
+  { id: "completed", label: "Completed", about: "Tasks you finished, newest first.", icon: <CheckCircle2 size={15} /> },
+  { id: "archive", label: "Archive", about: "Tasks put aside, by you or because they waited too long. Bring one back at any time.", icon: <Archive size={15} /> },
+  { id: "trash", label: "Trash", about: "Deleted tasks. They stay here for 30 days, then they are gone for good.", icon: <Trash2 size={15} /> },
+];
+const VIEWS = [...TODO, ...PLAN, ...HISTORY];
+
+function NavHeading({ children }: { children: React.ReactNode }) {
+  return <div className="hidden lg:block px-3 pt-3 pb-1 first:pt-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{children}</div>;
+}
 
 function SortableRow(props: React.ComponentProps<typeof TaskRow>) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.task.id });
@@ -47,6 +62,7 @@ export default function Tasks() {
   const now = useNow();
   const { tasks, categories, settings, events } = useNexus((s) => ({ tasks: s.tasks, categories: s.categories, settings: s.settings, events: s.events }));
   const [view, setView] = useState<TaskView>("today");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState<string>("all");
   const [pri, setPri] = useState<Priority | "all">("all");
@@ -66,6 +82,7 @@ export default function Tasks() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
 
   const counts = useMemo<Record<TaskView, number>>(() => ({ ...taskCounts(tasks, now, settings.homeZone, events), queue: queueUnits(tasks, events, now).length }), [tasks, events, minute, settings.homeZone]); // eslint-disable-line react-hooks/exhaustive-deps
+  const late = useMemo(() => lateCount(tasks, now, events), [tasks, events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const list = useMemo(() => {
     if (view === "queue") return [];
     let l = filterTasks(tasks, view, now, settings.homeZone, events);
@@ -75,6 +92,8 @@ export default function Tasks() {
     if (pri !== "all") l = l.filter((t) => t.priority === pri);
     return l;
   }, [tasks, events, view, q, cat, pri, minute, settings.homeZone]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const groups = useMemo(() => (view === "queue" ? [] : groupTasks(list, view, now, settings.homeZone, events)), [list, view, events, minute, settings.homeZone]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sortable = (view === "all" || view === "today") && !q && cat === "all" && pri === "all";
   const s = nexus();
@@ -105,8 +124,9 @@ export default function Tasks() {
           ...(atUsual && t.usualStart != null ? { dueAt: nextAtUsual(t.usualStart, Date.now(), settings.homeZone) + (t.estimateMin ?? 30) * 60_000, dueTz: settings.homeZone } : {}),
         }
       : {};
+    let added;
     if (p.intent.type === "add_task") {
-      await s.addTask({
+      added = await s.addTask({
         ...fromHistory,
         title: p.intent.title,
         ...(p.intent.dueAt != null ? { dueAt: p.intent.dueAt, dueTz: p.intent.tz } : t ? {} : { dueAt: p.intent.dueAt, dueTz: p.intent.tz }),
@@ -116,38 +136,72 @@ export default function Tasks() {
         reminders: p.intent.reminderAtTime ? [0] : undefined,
       });
     } else {
-      await s.addTask({ ...fromHistory, title: text, categoryId: t?.categoryId ?? (cat !== "all" ? cat : undefined) });
+      added = await s.addTask({ ...fromHistory, title: text, categoryId: t?.categoryId ?? (cat !== "all" ? cat : undefined) });
     }
     setQuick("");
     setTpl(null);
     setAtUsual(false);
+    // a task that belongs in another list must not seem lost
+    const st = nexus();
+    const inList = (v: TV) => filterTasks(st.tasks, v, Date.now(), st.settings.homeZone, st.events).some((x) => x.id === added.id);
+    if (view !== "queue" && !inList(view)) {
+      const home = TODO.find((v) => v.id !== "all" && inList(v.id as TV));
+      if (home) st.toast({ kind: "success", title: `Added to “${home.label}”`, body: added.title, action: { label: "Show it", run: () => setView(home.id) } });
+    }
   };
 
   const rowProps = { categories, now, hour12: settings.hour12, texasZone: settings.texasZone, warnMin: settings.deadlineWarningMin };
 
+  const inHistory = HISTORY.some((v) => v.id === view);
+  const showHistory = historyOpen || inHistory;
+  const item = (v: ViewInfo) => (
+    <button
+      key={v.id}
+      onClick={() => {
+        setView(v.id);
+        // stay open while moving between Completed, Archive and Trash; fold away on leaving
+        setHistoryOpen(HISTORY.includes(v));
+      }}
+      title={v.about}
+      aria-current={view === v.id ? "true" : undefined}
+      className={cx("flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm whitespace-nowrap transition", HISTORY.includes(v) && "lg:ml-3", view === v.id ? "bg-hover text-fg border border-line" : "text-muted hover:text-fg hover:bg-hover")}
+    >
+      <span className={cx(view === v.id && "text-accent")}>{v.icon}</span>
+      {v.label}
+      <span className="ml-auto flex items-center gap-1.5 text-[11px] tabular text-muted">
+        {v.id === "today" && late > 0 && <span className="text-danger font-medium">{late} late</span>}
+        {counts[v.id] || ""}
+      </span>
+    </button>
+  );
+  const heading = (g: (typeof groups)[number]) =>
+    g.title && (view === "later" || groups.some((x) => x.late)) ? (
+      <h2 className={cx("text-[11px] font-semibold uppercase tracking-[0.12em] mt-1", g.late ? "text-danger" : "text-muted")}>{g.title} · {g.tasks.length}</h2>
+    ) : null;
+
   return (
     <div className="flex flex-col lg:flex-row gap-5">
       <aside className="lg:w-[210px] shrink-0 flex lg:flex-col gap-1 overflow-x-auto">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            onClick={() => setView(v.id)}
-            aria-current={view === v.id ? "true" : undefined}
-            className={cx("flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm whitespace-nowrap transition", view === v.id ? "bg-hover text-fg border border-line" : "text-muted hover:text-fg hover:bg-hover")}
-          >
-            <span className={cx(view === v.id && "text-accent", v.id === "overdue" && counts.overdue > 0 && "text-danger")}>{v.icon}</span>
-            {v.label}
-            <span className="ml-auto text-[11px] tabular text-muted">{counts[v.id] || ""}</span>
-          </button>
-        ))}
+        <NavHeading>To do</NavHeading>
+        {TODO.map(item)}
+        <NavHeading>Plan</NavHeading>
+        {PLAN.map(item)}
         <button onClick={() => useUI.getState().setView("calendar")} className="flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm text-muted hover:text-fg hover:bg-hover whitespace-nowrap">
           <CalendarDays size={15} /> Calendar
         </button>
+        <button onClick={() => setHistoryOpen(!showHistory)} aria-expanded={showHistory} disabled={inHistory} title={inHistory ? undefined : "Completed, Archive and Trash"} className="flex items-center gap-2.5 h-9 px-3 lg:mt-2 rounded-xl text-sm text-muted enabled:hover:text-fg enabled:hover:bg-hover whitespace-nowrap">
+          <History size={15} /> History
+          <ChevronDown size={14} className={cx("ml-auto transition-transform", !showHistory && "-rotate-90")} />
+        </button>
+        {showHistory && HISTORY.map(item)}
       </aside>
 
       <div className="flex-1 min-w-0 flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-display text-2xl font-semibold mr-auto">{VIEWS.find((v) => v.id === view)!.label}</h1>
+          <div className="mr-auto min-w-0 flex-1 basis-64">
+            <h1 className="font-display text-2xl font-semibold">{VIEWS.find((v) => v.id === view)!.label}</h1>
+            <p className="text-sm text-muted">{VIEWS.find((v) => v.id === view)!.about}</p>
+          </div>
           {view !== "trash" && view !== "archive" && view !== "completed" && (
             <>
               <Button size="sm" variant="outline" icon={<Wand2 size={14} />} onClick={() => useUI.getState().openAutoPlan(true)}>Auto-plan</Button>
@@ -201,7 +255,6 @@ export default function Tasks() {
 
         {view === "queue" && (
           <Card className="p-4 flex flex-col gap-3">
-            <p className="text-[12px] text-muted">Everything scheduled, in order. Drag a task (or use its arrows) to change the order: it takes over the start time of the place it lands in, and the tasks after it follow. Fixed appointments stay where they are.</p>
             <QueueOrder />
             <ScheduleQueue now={now} limit={60} />
           </Card>
@@ -226,23 +279,33 @@ export default function Tasks() {
           <Card>
             <EmptyState
               icon={view === "trash" ? <Trash2 size={22} /> : view === "completed" ? <History size={22} /> : <ListTodo size={22} />}
-              title={q || cat !== "all" || pri !== "all" ? "No tasks match your filters" : view === "trash" ? "Trash is empty" : view === "overdue" ? "Nothing overdue 🎉" : "Nothing here yet"}
-              body={view === "trash" ? "Deleted tasks stay here for 30 days." : view === "today" ? "Add a task above, press N, or use your voice (V)." : undefined}
+              title={q || cat !== "all" || pri !== "all" ? "No tasks match your filters" : view === "trash" ? "Trash is empty" : view === "today" ? "Nothing left for today 🎉" : view === "later" ? "Nothing planned after today" : view === "nodate" ? "Every task has a date" : "Nothing here yet"}
+              body={view === "today" ? "Add a task above, press N, or use your voice (V)." : undefined}
             />
           </Card>
         ) : sortable ? (
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={list.map((t) => t.id)} strategy={verticalListSortingStrategy}>
               <div className="flex flex-col gap-2">
-                {list.map((t) => <SortableRow key={t.id} task={t} active={t.id === settings.activeTaskId} {...rowProps} />)}
+                {groups.map((g) => (
+                  <Fragment key={g.title}>
+                    {heading(g)}
+                    {g.tasks.map((t) => <SortableRow key={t.id} task={t} active={t.id === settings.activeTaskId} {...rowProps} />)}
+                  </Fragment>
+                ))}
               </div>
             </SortableContext>
           </DndContext>
         ) : (
           <div className="flex flex-col gap-2">
-            <AnimatePresence initial={false}>
-              {list.map((t) => <TaskRow key={t.id} task={t} active={t.id === settings.activeTaskId} {...rowProps} />)}
-            </AnimatePresence>
+            {groups.map((g) => (
+              <Fragment key={g.title}>
+                {heading(g)}
+                <AnimatePresence initial={false}>
+                  {g.tasks.map((t) => <TaskRow key={t.id} task={t} active={t.id === settings.activeTaskId} {...rowProps} />)}
+                </AnimatePresence>
+              </Fragment>
+            ))}
           </div>
         )}
         {sortable && list.length > 1 && <p className="text-[11px] text-muted">Tip: drag the handle (or focus it and use Space + arrow keys) to reorder.</p>}

@@ -1726,8 +1726,8 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         if (!changed) return false;
         const s = get().settings;
         const merged = plans.filter((p) => p.merged.length).length;
-        get().log("task_rescheduled", "Queue reordered", plans.map((p) => p.title).join(" → ").slice(0, 300));
-        announce("Queue updated", before, `${plans[0].title} is now first, at ${formatWithZone(plans[0].parts[0].to.start, s.homeZone, s.hour12)}.${merged ? ` ${merged} split task${merged === 1 ? " was" : "s were"} joined into one block.` : ""}`);
+        get().log("task_rescheduled", "Work order changed", plans.map((p) => p.title).join(" → ").slice(0, 300));
+        announce("Work order updated", before, `${plans[0].title} is now first, at ${formatWithZone(plans[0].parts[0].to.start, s.homeZone, s.hour12)}.${merged ? ` ${merged} split task${merged === 1 ? " was" : "s were"} joined into one block.` : ""}`);
         return true;
       },
 
@@ -1917,8 +1917,8 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const plans = planQueueOrder(get().tasks, before, now(), get().slotSettings(), sortedQueue(get().tasks, before, now(), o));
         if (!(await applyUnits(plans, "queue"))) return false;
         const label = { fifo: "first in, first out", priority: "priority (critical first)", shortest: "shortest first", deadline: "nearest deadline first" }[o];
-        get().log("task_rescheduled", "Queue reorganised", `Order: ${label}`);
-        announce("Queue reorganised", before, `Order: ${label}.`);
+        get().log("task_rescheduled", "Work order reorganised", `Order: ${label}`);
+        announce("Work order reorganised", before, `Order: ${label}.`);
         return true;
       },
 

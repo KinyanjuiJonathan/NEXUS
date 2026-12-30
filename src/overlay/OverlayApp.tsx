@@ -488,8 +488,8 @@ export default function OverlayApp() {
                         {i.status === "now" && i.kind === "flexible" && taskNow(i)}
                         {i.status === "upcoming" && i.kind === "flexible" && i.eventId && queueIds.includes(i.eventId) && (
                           <span className="no-drag shrink-0 flex items-center" role="group" aria-label={`Move ${i.title}`}>
-                            <button type="button" disabled={queueIds[0] === i.eventId} onClick={() => void nexus().moveInQueue(i.eventId!, -1)} aria-label="Move up the queue" title="Move up: do this one earlier" className="h-4 w-4 flex items-center justify-center rounded text-muted hover:text-accent disabled:opacity-25 disabled:pointer-events-none"><ChevronUp size={11} /></button>
-                            <button type="button" disabled={queueIds[queueIds.length - 1] === i.eventId} onClick={() => void nexus().moveInQueue(i.eventId!, 1)} aria-label="Move down the queue" title="Move down: do this one later" className="h-4 w-4 flex items-center justify-center rounded text-muted hover:text-accent disabled:opacity-25 disabled:pointer-events-none"><ChevronDown size={11} /></button>
+                            <button type="button" disabled={queueIds[0] === i.eventId} onClick={() => void nexus().moveInQueue(i.eventId!, -1)} aria-label="Move up the work order" title="Move up: do this one earlier" className="h-4 w-4 flex items-center justify-center rounded text-muted hover:text-accent disabled:opacity-25 disabled:pointer-events-none"><ChevronUp size={11} /></button>
+                            <button type="button" disabled={queueIds[queueIds.length - 1] === i.eventId} onClick={() => void nexus().moveInQueue(i.eventId!, 1)} aria-label="Move down the work order" title="Move down: do this one later" className="h-4 w-4 flex items-center justify-center rounded text-muted hover:text-accent disabled:opacity-25 disabled:pointer-events-none"><ChevronDown size={11} /></button>
                           </span>
                         )}
                         <span className="shrink-0 tabular font-medium" style={{ color: itemColor(i) }}>{untilLabel(i, now)}</span>

@@ -44,7 +44,7 @@ export const SETTINGS_GROUPS: TopicGroup[] = [
     topics: [
       { id: "zones", label: "Time zones & hours", words: "kenya texas zone working hours days buffer", now: (s) => `${city(s.homeZone)}, with ${city(s.texasZone)}` },
       { id: "workclock", label: "Work clock", words: "idle pause resume inactivity clock in away", now: () => "When the clock pauses and resumes" },
-      { id: "smart", label: "Smart Scheduling", words: "reschedule archive postponed overdue fixed queue order automatic stale", now: (s) => (s.smartEnabled ? `On, archives after ${s.archiveRules.enabled ? `${s.archiveRules.postponed} postponements` : "never"}` : "Off") },
+      { id: "smart", label: "Smart Scheduling", words: "reschedule archive postponed overdue fixed queue work order automatic stale", now: (s) => (s.smartEnabled ? `On, archives after ${s.archiveRules.enabled ? `${s.archiveRules.postponed} postponements` : "never"}` : "Off") },
       { id: "planning", label: "Auto-placement", words: "auto plan place new tasks free time buffer", now: () => "Fitting new tasks into free time" },
     ],
   },

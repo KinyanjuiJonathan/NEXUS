@@ -53,7 +53,7 @@ function QueueRow({ row, n, total, now, zone, hour12, task, open: expanded, onTo
       )}
     >
       {unit ? (
-        <button type="button" {...attributes} {...listeners} aria-label={`Drag ${i.title} to another place in the queue`} title="Drag to reorder" className="h-8 w-5 shrink-0 flex items-center justify-center text-muted hover:text-accent cursor-grab active:cursor-grabbing touch-none">
+        <button type="button" {...attributes} {...listeners} aria-label={`Drag ${i.title} to another place in the work order`} title="Drag to reorder" className="h-8 w-5 shrink-0 flex items-center justify-center text-muted hover:text-accent cursor-grab active:cursor-grabbing touch-none">
           <GripVertical size={14} />
         </button>
       ) : (
@@ -94,8 +94,8 @@ function QueueRow({ row, n, total, now, zone, hour12, task, open: expanded, onTo
       )}
       {unit ? (
         <div className="flex flex-col shrink-0" role="group" aria-label={`Move ${i.title}`}>
-          <button type="button" className={ARROW} disabled={row.pos === 0} aria-label="Move up the queue" title="Move up: do this one earlier" onClick={() => void nexus().moveInQueue(unit.blocks[0].id, -1)}><ChevronUp size={14} /></button>
-          <button type="button" className={ARROW} disabled={row.pos === total - 1} aria-label="Move down the queue" title="Move down: do this one later" onClick={() => void nexus().moveInQueue(unit.blocks[0].id, 1)}><ChevronDown size={14} /></button>
+          <button type="button" className={ARROW} disabled={row.pos === 0} aria-label="Move up the work order" title="Move up: do this one earlier" onClick={() => void nexus().moveInQueue(unit.blocks[0].id, -1)}><ChevronUp size={14} /></button>
+          <button type="button" className={ARROW} disabled={row.pos === total - 1} aria-label="Move down the work order" title="Move down: do this one later" onClick={() => void nexus().moveInQueue(unit.blocks[0].id, 1)}><ChevronDown size={14} /></button>
         </div>
       ) : (
         <span className="w-6 shrink-0" />
@@ -153,7 +153,7 @@ export function QueueOrder() {
       >
         {ORDERS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
       </select>
-      <button type="button" onClick={() => void nexus().sortQueue()} title="Put the queue in this order now" className="h-7 px-2 rounded-lg border border-line text-[11px] font-medium text-fg-2 hover:text-accent hover:border-accent transition flex items-center gap-1"><ArrowDownUp size={12} />Reorganise</button>
+      <button type="button" onClick={() => void nexus().sortQueue()} title="Put your tasks in this order now" className="h-7 px-2 rounded-lg border border-line text-[11px] font-medium text-fg-2 hover:text-accent hover:border-accent transition flex items-center gap-1"><ArrowDownUp size={12} />Reorganise</button>
     </div>
   );
 }
@@ -186,7 +186,7 @@ export function ScheduleQueue({ now, limit = 6 }: { now: number; limit?: number 
     return { rows, units };
   }, [tasks, events, minute, limit]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!rows.length) return <EmptyState icon={<ListTodo size={22} />} title="Nothing in the queue" body="Schedule a task or an appointment and it lines up here." />;
+  if (!rows.length) return <EmptyState icon={<ListTodo size={22} />} title="Nothing in the work order" body="Schedule a task or an appointment and it lines up here." />;
 
   const onDragEnd = (e: DragEndEvent) => {
     if (!e.over || e.active.id === e.over.id) return;
@@ -199,7 +199,7 @@ export function ScheduleQueue({ now, limit = 6 }: { now: number; limit?: number 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
       <SortableContext items={rows.map((r) => r.id)} strategy={verticalListSortingStrategy}>
-        <ol className="flex flex-col gap-1.5" aria-label="Schedule queue">
+        <ol className="flex flex-col gap-1.5" aria-label="Work order">
           {rows.map((r, n) => {
             const key = r.item.taskId ?? r.id;
             return <QueueRow key={r.id} row={r} n={n + 1} total={units.length} now={now} zone={settings.homeZone} hour12={settings.hour12} task={r.item.taskId ? byTask.get(r.item.taskId) : undefined} open={openRow === key} onToggle={() => setOpenRow((o) => (o === key ? null : key))} />;

@@ -9,8 +9,11 @@ import type { CalendarEvent, Task } from "@/data/types";
  * the same tasks and calendar entries, so they cannot disagree.
  */
 
-export type TaskView = "today" | "upcoming" | "week" | "overdue" | "all" | "completed" | "archive" | "trash";
-export const TASK_VIEWS: TaskView[] = ["today", "upcoming", "week", "overdue", "all", "completed", "archive", "trash"];
+export type TaskView = "today" | "later" | "nodate" | "all" | "completed" | "archive" | "trash";
+export const TASK_VIEWS: TaskView[] = ["today", "later", "nodate", "all", "completed", "archive", "trash"];
+
+/** Every open task is in exactly one of these, so their counts add up to "all". 1.1.67. */
+export type OpenView = "today" | "later" | "nodate";
 
 export interface TaskWhen {
   /** The moment the task is next expected: the start of its next reserved time, otherwise its deadline. */
@@ -55,26 +58,25 @@ export function taskTimes(tasks: Task[], events: CalendarEvent[], now: number): 
 
 export function filterTasks(tasks: Task[], view: TaskView, now: number, zone: string, events: CalendarEvent[] = []): Task[] {
   const d = DateTime.fromMillis(now, { zone });
-  const sod = d.startOf("day").toMillis();
   const eod = d.endOf("day").toMillis();
-  const eow = d.endOf("week").toMillis();
   const live = tasks.filter((t) => !t.deletedAt && !t.archivedAt);
   const open = live.filter((t) => t.status !== "done");
   const when = taskTimes(open, events, now);
   const at = (t: Task) => when.get(t.id)?.at ?? null;
   const byTime = (a: Task, b: Task) => (at(a) ?? Infinity) - (at(b) ?? Infinity) || a.sortOrder - b.sortOrder;
+  const place = (t: Task): OpenView => {
+    const w = when.get(t.id)!;
+    if (w.overdue || t.status === "in_progress" || (w.at != null && w.at <= eod)) return "today";
+    return w.at == null ? "nodate" : "later";
+  };
   switch (view) {
     case "today":
-      return open.filter((t) => {
-        const w = when.get(t.id)!;
-        return (w.at != null && w.at <= eod) || w.overdue || t.status === "in_progress" || (w.at == null && t.createdAt >= sod);
-      });
-    case "upcoming":
-      return open.filter((t) => at(t) != null && at(t)! > eod).sort(byTime);
-    case "week":
-      return open.filter((t) => at(t) != null && at(t)! >= sod && at(t)! <= eow).sort(byTime);
-    case "overdue":
-      return open.filter((t) => when.get(t.id)!.overdue).sort(byTime);
+      // late ones first; inside each group the user's own order
+      return open.filter((t) => place(t) === "today").sort((a, b) => Number(when.get(b.id)!.overdue) - Number(when.get(a.id)!.overdue));
+    case "later":
+      return open.filter((t) => place(t) === "later").sort(byTime);
+    case "nodate":
+      return open.filter((t) => place(t) === "nodate");
     case "all":
       return open;
     case "completed":
@@ -88,4 +90,36 @@ export function filterTasks(tasks: Task[], view: TaskView, now: number, zone: st
 
 export function taskCounts(tasks: Task[], now: number, zone: string, events: CalendarEvent[]): Record<TaskView, number> {
   return Object.fromEntries(TASK_VIEWS.map((v) => [v, filterTasks(tasks, v, now, zone, events).length])) as Record<TaskView, number>;
+}
+
+export interface TaskGroup {
+  title: string;
+  late?: boolean;
+  tasks: Task[];
+}
+
+/** The headings inside Today (Late, Today) and Tomorrow & later (Tomorrow, This week, Next week, Later). Other lists have none. */
+export function groupTasks(list: Task[], view: TaskView, now: number, zone: string, events: CalendarEvent[]): TaskGroup[] {
+  if (view !== "today" && view !== "later") return [{ title: "", tasks: list }];
+  const when = taskTimes(list, events, now);
+  const d = DateTime.fromMillis(now, { zone });
+  const ends: [string, number][] = [
+    ["Tomorrow", d.plus({ days: 1 }).endOf("day").toMillis()],
+    ["This week", d.endOf("week").toMillis()],
+    ["Next week", d.plus({ weeks: 1 }).endOf("week").toMillis()],
+    ["Later", Infinity],
+  ];
+  const groups: TaskGroup[] = view === "today" ? [{ title: "Late", late: true, tasks: [] }, { title: "Today", tasks: [] }] : ends.map(([title]) => ({ title, tasks: [] }));
+  for (const t of list) {
+    const w = when.get(t.id)!;
+    const i = view === "today" ? (w.overdue ? 0 : 1) : ends.findIndex(([, end]) => (w.at ?? Infinity) <= end);
+    groups[i].tasks.push(t);
+  }
+  return groups.filter((g) => g.tasks.length);
+}
+
+/** How many open tasks are late: shown in red beside Today. */
+export function lateCount(tasks: Task[], now: number, events: CalendarEvent[]): number {
+  const open = tasks.filter((t) => !t.deletedAt && !t.archivedAt && t.status !== "done");
+  return [...taskTimes(open, events, now).values()].filter((w) => w.overdue).length;
 }

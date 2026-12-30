@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.67 (30 December 2026)
+
+**Clearer task lists**
+- Tasks page: To do (Today, Tomorrow & later, No date, All open tasks), Plan (Work order, Calendar) and History (Completed, Archive, Trash; folded until opened). "Tomorrow & later" replaces Upcoming and This Week and has the headings Tomorrow, This week, Next week and Later. Late tasks are at the top of Today, with their number in red in the menu, instead of in a list of their own.
+- Every open task is in exactly one of Today, Tomorrow & later and No date. A late task stays in Today even when new time is reserved for it on a later day. A new task without a date is in No date, no longer in Today.
+- "Queue" is called "Work order" everywhere.
+- Adding a task that belongs in another list says which one, with "Show it".
+- No task is changed by this, and there is no change to the data format.
+
 ## v1.1.66 (29 December 2026)
 
 **Choose the dashboard's two clocks**

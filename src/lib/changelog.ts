@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.67",
+    date: "2026-12-30",
+    title: "Clearer task lists",
+    changes: [
+      "Tasks has three groups. To do: Today (late tasks on top), Tomorrow & later (by week), No date, and All open tasks. Plan: Work order (it was called Queue) and Calendar. History: Completed, Archive and Trash.",
+      "Each open task is in only one of Today, Tomorrow & later and No date, so the numbers add up. Every list says in one line what is in it.",
+      "When a task you add belongs in another list, a message says which one.",
+    ],
+  },
+  {
     version: "1.1.66",
     date: "2026-12-29",
     title: "Choose the dashboard's two clocks",

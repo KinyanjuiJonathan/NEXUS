@@ -200,7 +200,7 @@ export default function Dashboard() {
             icon={<ListTodo size={16} />}
             right={
               <div className="flex items-center gap-1.5">
-                <Segmented size="sm" value={upMode} onChange={setUpMode} options={[{ value: "queue", label: "Queue", title: "In the order it is scheduled; use the arrows to move a task up or down" }, { value: "priority", label: "Priority", title: "Open tasks, most important first" }]} />
+                <Segmented size="sm" value={upMode} onChange={setUpMode} options={[{ value: "queue", label: "Work order", title: "In the order it is scheduled; use the arrows to move a task up or down" }, { value: "priority", label: "Priority", title: "Open tasks, most important first" }]} />
                 <Button size="sm" variant="ghost" onClick={() => ui.setView("tasks")}>All tasks</Button>
               </div>
             }

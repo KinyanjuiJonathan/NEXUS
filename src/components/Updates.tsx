@@ -9,7 +9,7 @@ import { CHANGELOG, versionLabel } from "@/lib/changelog";
 import { REPO_URL, feedbackBody, feedbackTitle, feedbackUrl, isNewer, type FeedbackKind } from "@/lib/updates";
 import { Button, Select, Toggle, cx } from "./ui";
 
-const AREAS = ["", "Dashboard", "Tasks & queue", "Calendar", "Scheduling", "Work clock", "Auto Typer", "Overlay", "Settings", "Installer / update"];
+const AREAS = ["", "Dashboard", "Tasks & work order", "Calendar", "Scheduling", "Work clock", "Auto Typer", "Overlay", "Settings", "Installer / update"];
 
 const AUTO_SECONDS = 30;
 /** Soon after start-up nobody is in the middle of anything yet: updates install after the short notice. */

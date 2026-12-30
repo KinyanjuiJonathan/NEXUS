@@ -314,8 +314,8 @@ export default function SettingsView() {
             <option value="shortest">Shortest estimated time first</option>
             <option value="deadline">Nearest deadline first</option>
           </Select>
-          <Button size="sm" variant="outline" onClick={() => void s.sortQueue()}>Reorganise the queue now</Button>
-          <span className="text-xs text-muted basis-full">Used when NEXUS plans tasks (Auto-plan), pushes unfinished ones forward, and when you reorganise the queue. First in, first out keeps tasks in the order you added them.</span>
+          <Button size="sm" variant="outline" onClick={() => void s.sortQueue()}>Reorganise the work order now</Button>
+          <span className="text-xs text-muted basis-full">Used when NEXUS plans tasks (Auto-plan), pushes unfinished ones forward, and when you reorganise the work order. First in, first out keeps tasks in the order you added them.</span>
         </div>
         <Toggle
           checked={settings.smartProtectFixed}

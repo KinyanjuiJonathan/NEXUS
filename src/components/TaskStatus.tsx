@@ -79,7 +79,7 @@ export function CurrentTaskStatus({ event, task, now, compact }: { event: Calend
         <Button size="sm" variant="ghost" icon={<TimerReset size={13} />} onClick={() => void askExtend(event.id, task.title)} title="Extend: give this task more time; the tasks after it move along" aria-label="Extend this task" className="!px-2">{compact ? null : "Extend"}</Button>
         <Button size="sm" variant="ghost" icon={<CopyPlus size={13} />} onClick={() => void askRepeat(task.id, task.title, false)} title="Repeat: add one more session of this task" aria-label="Repeat this task" className="!px-2" />
         {next.length > 0 && (
-          <Button size="sm" variant="ghost" icon={<Repeat2 size={13} />} onClick={() => void switchTask()} title="Switch: work on another task from the queue now; this one continues afterwards" aria-label="Switch to another task" className="!px-2" />
+          <Button size="sm" variant="ghost" icon={<Repeat2 size={13} />} onClick={() => void switchTask()} title="Switch: work on another planned task now; this one continues afterwards" aria-label="Switch to another task" className="!px-2" />
         )}
       </div>
     </div>

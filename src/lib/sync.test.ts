@@ -7,7 +7,7 @@ import { expandEvents } from "@/lib/schedule";
 import { agenda } from "@/lib/smart/agenda";
 import { queueUnits } from "@/lib/smart/reschedule";
 import { occStatus, snapEdge, snapMove } from "./calendarSnap";
-import { filterTasks, taskCounts } from "./taskViews";
+import { filterTasks, groupTasks, lateCount, taskCounts } from "./taskViews";
 import { hoursFor } from "./workPlan";
 
 const NBO = "Africa/Nairobi";
@@ -48,20 +48,27 @@ describe("task lists", () => {
     const loose = await s().addTask({ title: "No date", reminders: [] }, { autoPlace: false });
     const names = (v: Parameters<typeof filterTasks>[1]) => filterTasks(s().tasks, v, clock.now, NBO, s().events).map((t) => t.title);
 
-    expect(names("upcoming")).toEqual(["Deadline Thursday", "Friday block", "Next week block"]);
-    expect(names("week")).toEqual(["Today block", "Deadline Thursday", "Friday block"]);
-    expect(names("overdue").sort()).toEqual(["Deadline passed", "Missed block"]);
-    expect(names("today").sort()).toEqual(["Deadline passed", "Missed block", "No date", "Today block"]);
+    expect(names("later")).toEqual(["Deadline Thursday", "Friday block", "Next week block"]);
+    expect(names("nodate")).toEqual(["No date"]);
+    expect(names("today").sort()).toEqual(["Deadline passed", "Missed block", "Today block"]);
+    expect(names("today")[2]).toBe("Today block"); // late ones first
+    // every open task is in exactly one of the three lists
+    expect([...names("today"), ...names("later"), ...names("nodate")].sort()).toEqual(names("all").sort());
+    const groups = (v: "today" | "later" | "all") => groupTasks(filterTasks(s().tasks, v, clock.now, NBO, s().events), v, clock.now, NBO, s().events).map((g) => `${g.title}: ${g.tasks.map((t) => t.title).sort().join(", ")}`);
+    expect(groups("today")).toEqual(["Late: Deadline passed, Missed block", "Today: Today block"]);
+    expect(groups("later")).toEqual(["Tomorrow: Deadline Thursday", "This week: Friday block", "Next week: Next week block"]);
+    expect(groups("all")).toHaveLength(1);
+    expect(lateCount(s().tasks, clock.now, s().events)).toBe(2);
     expect(names("all")).toHaveLength(7);
     // without the calendar, the block-only tasks used to vanish from these lists
-    expect(filterTasks(s().tasks, "upcoming", clock.now, NBO).map((t) => t.title)).toEqual(["Deadline Thursday"]);
+    expect(filterTasks(s().tasks, "later", clock.now, NBO).map((t) => t.title)).toEqual(["Deadline Thursday"]);
 
     await s().setTaskDone(today.t.id, true);
     await s().archiveTask(today.t.id, true);
     await s().setTaskDone(friday.t.id, true);
     await s().deleteTask(loose.id);
     const counts = taskCounts(s().tasks, clock.now, NBO, s().events);
-    expect(counts).toMatchObject({ completed: 1, archive: 1, trash: 1, all: 4, upcoming: 2, overdue: 2 });
+    expect(counts).toMatchObject({ completed: 1, archive: 1, trash: 1, all: 4, later: 2, today: 2, nodate: 0 });
     for (const v of Object.keys(counts) as (keyof typeof counts)[]) expect(counts[v]).toBe(filterTasks(s().tasks, v, clock.now, NBO, s().events).length);
 
     await s().restoreTask(loose.id);
@@ -90,7 +97,7 @@ describe("one schedule everywhere", () => {
     // the same order everywhere it is shown
     expect(agenda(s().tasks, s().events, clock.now, { limit: 10 }).filter((i) => i.kind === "flexible").map((i) => i.title)).toEqual(["B", "A", "C"]);
     expect(expandEvents(s().events, at("2026-11-18T00:00"), at("2026-11-19T00:00")).map((o) => o.event.title)).toEqual(["B", "A", "Zoom", "C"]);
-    expect(filterTasks(s().tasks, "week", clock.now, NBO, s().events).map((t) => t.title)).toEqual(["B", "A", "C"]);
+    expect(filterTasks(s().tasks, "today", clock.now, NBO, s().events).map((t) => t.title).sort()).toEqual(["A", "B", "C"]);
     expect(event(zoom.id)).toMatchObject({ startAt: zoom.startAt, endAt: zoom.endAt });
     // no task or block was duplicated
     expect(s().tasks).toHaveLength(3);
@@ -108,7 +115,7 @@ describe("one schedule everywhere", () => {
     expect(queueUnits(again.getState().tasks, again.getState().events, clock.now).map((u) => u.title)).toEqual(["C", "B", "A"]);
 
     // undo puts every block back
-    s().toasts.filter((t) => t.title === "Queue updated").pop()!.action!.run();
+    s().toasts.filter((t) => t.title === "Work order updated").pop()!.action!.run();
     await new Promise((r) => setTimeout(r, 0));
     expect(order()).toEqual(["B", "A", "C"]);
   });

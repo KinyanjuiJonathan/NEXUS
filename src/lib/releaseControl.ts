@@ -75,6 +75,10 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.67": [
+    { id: "task-lists", title: "The new task lists", how: "Open Tasks. The numbers beside Today, Tomorrow & later and No date add up to All open tasks. Late tasks are at the top of Today. Tomorrow & later has headings by week. Press History for Completed, Archive and Trash.", open: "tasks" },
+    { id: "task-added-where", title: "A new task says where it went", how: "In Today, type a task without a date and press Add. If it was not planned for today, a message says which list it is in, and Show it opens that list.", open: "tasks" },
+  ],
   "1.1.66": [
     { id: "dash-clocks", title: "Choose the dashboard's two clocks", how: "On the Dashboard press the place name on a clock and choose another, for example US Eastern. Press the round button between the clocks to swap them. Close and open the Preview: your choice is still there.", open: "dashboard" },
   ],
