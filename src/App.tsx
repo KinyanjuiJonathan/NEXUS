@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useUpdates } from "@/components/Updates";
+import { useAutoSleep } from "@/lib/useAutoSleep";
 import { useReleaseReminder } from "@/components/ReleaseControl";
 import { useArchiveStale, useUsage } from "@/components/Usage";
 import { AmbientLayer, pageMotion, useAmbient } from "@/components/Ambient";
@@ -77,6 +78,7 @@ export default function App() {
   useUsage();
   useArchiveStale();
   useReleaseReminder();
+  useAutoSleep();
   const { theme, reducedMotion, error, idleMinutes, ready } = useNexus((s) => ({ theme: s.settings.theme, reducedMotion: s.settings.reducedMotion, error: s.error, idleMinutes: s.settings.idleMinutes, ready: s.ready }));
   const view = useUI((s) => s.view);
   const ambient = useAmbient();
@@ -197,7 +199,7 @@ export default function App() {
         const started =
           r.ownerKind === "event"
             ? cur.events.some((e) => e.id === r.ownerId && !e.recurrence && e.startAt <= now && e.startAt >= r.fireAt - 60_000)
-            : r.ownerKind === "task" && (cur.settings.activeTaskId === r.ownerId || cur.events.some((e) => e.taskId === r.ownerId && !e.deletedAt && !e.recurrence && e.startAt <= now && e.endAt > now));
+            : r.ownerKind === "task" && (cur.settings.activeTaskId === r.ownerId || cur.settings.secondTaskId === r.ownerId || cur.events.some((e) => e.taskId === r.ownerId && !e.deletedAt && !e.recurrence && e.startAt <= now && e.endAt > now));
         if (started) {
           void cur.dismissReminder(r).catch(() => {});
           cur.dismissToast(t.id);

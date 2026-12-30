@@ -4,7 +4,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { ArrowDownUp, CalendarClock, Check, ChevronDown, ChevronRight, ChevronUp, Flag, GripVertical, ListChecks, Lock, ListTodo, Play, CopyPlus, TimerReset } from "lucide-react";
-import { askExtend, askMoreTime, askRepeat } from "./taskActions";
+import { askStart, askExtend, askMoreTime, askRepeat } from "./taskActions";
 import type { SchedOrder, Task } from "@/data/types";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
@@ -84,7 +84,7 @@ function QueueRow({ row, n, total, now, zone, hour12, task, open: expanded, onTo
       {task && (unit || i.kind === "deadline") && i.status !== "now" && i.start - now > 90_000 && (
         <button
           type="button"
-          onClick={() => void nexus().startTaskNow(task.id)}
+          onClick={() => void askStart(task.id)}
           aria-label={`Start ${task.title} now`}
           title="Start now: it begins in the next minute and the work clock counts. Tasks in the way follow it in order."
           className="shrink-0 h-7 w-7 rounded-lg flex items-center justify-center text-accent bg-[color-mix(in_oklab,var(--accent)_12%,transparent)] hover:bg-accent hover:text-white hover:shadow-[0_0_12px_color-mix(in_oklab,var(--accent)_60%,transparent)] transition"
@@ -118,7 +118,7 @@ function QueueRow({ row, n, total, now, zone, hour12, task, open: expanded, onTo
         {task.notes && <p className="text-[11px] text-muted line-clamp-2 whitespace-pre-line">{task.notes}</p>}
         {unit && (
           <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-            <button type="button" onClick={() => void nexus().startTaskNow(task.id)} title="Start this now. The task under way continues straight after it." className="h-6 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 text-white bg-accent hover:brightness-110"><Play size={11} />Start now</button>
+            <button type="button" onClick={() => void askStart(task.id)} title="Start this now. The task under way continues straight after it." className="h-6 px-2 rounded-lg text-[11px] font-semibold flex items-center gap-1 text-white bg-accent hover:brightness-110"><Play size={11} />Start now</button>
             {SHIFTS.map(([label, ms]) => (
               <button key={label} type="button" onClick={() => void nexus().shiftTask(unit.blocks[0].id, ms)} title={`Move it exactly ${label.replace(/^[+−]/, "")} ${ms > 0 ? "later" : "earlier"}; the tasks after it follow`} className="h-6 px-2 rounded-lg border border-line text-[11px] font-medium text-fg-2 hover:text-accent hover:border-accent transition tabular">{label}</button>
             ))}

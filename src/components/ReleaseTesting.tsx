@@ -3,7 +3,7 @@ import { Bug, CheckCircle2, ClipboardCheck, ExternalLink, FlaskConical, Rocket, 
 import { nexus } from "@/store";
 import { useUI, type View } from "@/store/ui";
 import { appFlavor, openTypingLab, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseReport, setOverlayVisible, type Flavor, type ReleaseRow } from "@/lib/platform";
-import { bundleChecks, bundleOf, checksFor, problemReport, readyToPublish, releaseGate, type CheckAction, type CheckMark, type ReleaseCheck } from "@/lib/releaseControl";
+import { buildOf, isBuilding, bundleChecks, bundleOf, checksFor, problemReport, readyToPublish, releaseGate, type CheckAction, type CheckMark, type ReleaseCheck } from "@/lib/releaseControl";
 import { isNewer } from "@/lib/updates";
 import { formatWithZone } from "@/lib/time";
 import { confirm } from "./Confirm";
@@ -98,6 +98,8 @@ function TestPanel({ onClose }: { onClose: () => void }) {
 
   /** Mark every test build up to this one approved on GitHub. */
   const approveAll = async () => {
+    const cur = (await releaseList()).find((r) => r.tag === TAG);
+    if (cur && __APP_BUILD_NO__ > 0 && (isBuilding(cur.notes) || buildOf(cur.notes) > __APP_BUILD_NO__)) throw new Error(`${__APP_VERSION__} was built again with more changes than this preview has. Open the preview again from Release control in your normal NEXUS.`);
     for (const b of covered.length ? covered : [{ tag: TAG, approved: false }]) if (!b.approved) await releaseApprove(b.tag, true);
   };
   const approve = async () => {

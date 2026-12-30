@@ -4,7 +4,7 @@ resolver = "2"
 
 [package]
 name = "nexus"
-version = "1.1.71"
+version = "1.1.72"
 description = "NEXUS — futuristic AI productivity & time management command center"
 authors = ["NEXUS contributors"]
 
@@ -57,6 +57,8 @@ windows = { version = "0.58", features = [
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_System_SystemInformation",
   "Win32_System_Threading",
+  "Win32_System_Power",
+  "Win32_Security",
   "Win32_Media",
   "Win32_System_RemoteDesktop",
   "Win32_System_DataExchange",

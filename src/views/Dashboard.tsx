@@ -11,7 +11,7 @@ import { suggestNext, openTasks, scoreTask } from "@/lib/assistant";
 import { eventStatus, formatClock, humanDuration, progress, remainingMs, elapsedMs } from "@/lib/countdown";
 import { formatTime, formatWithZone, KENYA_ZONE, zoneAbbr } from "@/lib/time";
 import { DashboardClocks } from "@/components/DualClock";
-import { askMoreTime } from "@/components/taskActions";
+import { askStart, askMoreTime } from "@/components/taskActions";
 import { TimerReset } from "lucide-react";
 import { GettingStarted } from "@/components/GettingStarted";
 import { WorkClockCard } from "@/components/WorkClock";
@@ -19,7 +19,7 @@ import { SystemMonitor } from "@/components/SystemMonitor";
 import { TypeQuestCard } from "@/typequest/NexusCard";
 import { CurrentTaskStatus } from "@/components/TaskStatus";
 import { ScheduleQueue } from "@/components/ScheduleQueue";
-import { currentBlock } from "@/lib/taskClock";
+import { currentBlocks } from "@/lib/taskClock";
 import { AiScheduleButton } from "@/components/AiScheduler";
 import { BarChart } from "@/components/Charts";
 import { TaskRow } from "@/components/TaskRow";
@@ -57,13 +57,17 @@ export default function Dashboard() {
   const next = useMemo(() => nextAppointment(events, now), [events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Important appointments whose time is over and that are not marked done: NEXUS stays on them. */
   const waiting = useMemo(() => importantWaiting(events, tasks, now), [events, tasks, minute]); // eslint-disable-line react-hooks/exhaustive-deps
-  const current = useMemo(() => currentBlock(tasks, events, now), [tasks, events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const running = useMemo(() => currentBlocks(tasks, events, now), [tasks, events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** With two tasks under way, the one shown. */
+  const [shownTask, setShownTask] = useState<string | null>(null);
+  const current = running.find((r) => r.task.id === shownTask) ?? running[0] ?? null;
   const nextTask = next && !next.event.fixed && next.event.taskId ? tasks.find((t) => t.id === next.event.taskId && t.status !== "done" && !t.deletedAt) : undefined;
   const missed = useMemo(() => findMissed(tasks, events, now).slice(0, 4), [tasks, events, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const upNext = useMemo(() => openTasks(tasks).sort((a, b) => scoreTask(b, now) - scoreTask(a, now)).slice(0, 5), [tasks, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const suggestion = useMemo(() => suggestNext(tasks, now), [tasks, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const timer = timers.find((t) => t.state === "running") ?? timers.find((t) => t.state === "paused");
   const active = tasks.find((t) => t.id === settings.activeTaskId);
+  const second = tasks.find((t) => t.id === settings.secondTaskId);
   const ui = useUI.getState();
   const s = nexus();
   const hour = DateTime.fromMillis(now, { zone }).hour;
@@ -91,7 +95,11 @@ export default function Dashboard() {
         <div className="contents">
           {/* Next appointment */}
           <Card>
-            <CardHeader title={waiting.length ? "Important — not done yet" : current ? "Current task" : "Next appointment"} icon={waiting.length ? <TriangleAlert size={16} className="text-warning" /> : <AlarmClock size={16} />} />
+            <CardHeader title={waiting.length ? "Important — not done yet" : running.length > 1 ? "Two tasks" : current ? "Current task" : "Next appointment"} icon={waiting.length ? <TriangleAlert size={16} className="text-warning" /> : <AlarmClock size={16} />} right={running.length > 1 ? (
+              <div className="flex gap-1" role="group" aria-label="Task shown">
+                {running.map((r, i) => <button key={r.task.id} type="button" aria-pressed={r === current} title={r.task.title} aria-label={`Show ${r.task.title}`} onClick={() => setShownTask(r.task.id)} className={cx("h-6 w-6 rounded-lg text-xs font-semibold", r === current ? "bg-accent text-white" : "bg-hover text-fg-2 hover:text-fg")}>{i + 1}</button>)}
+              </div>
+            ) : undefined} />
             <div className="px-5 pb-5">
               {waiting.length > 0 && (
                 <div className="mb-3 space-y-2">
@@ -125,7 +133,7 @@ export default function Dashboard() {
                           variant="primary"
                           className="mt-2"
                           icon={<Play size={13} fill="currentColor" />}
-                          onClick={(e) => { e.stopPropagation(); void s.startTaskNow(nextTask.id); }}
+                          onClick={(e) => { e.stopPropagation(); void askStart(nextTask.id); }}
                           title="Do not wait for its time: start it in the next minute. The work clock counts, and tasks in the way follow in order."
                         >
                           Start now
@@ -164,7 +172,7 @@ export default function Dashboard() {
                   <>
                     <button className="text-sm font-semibold mt-1 text-left hover:text-accent" onClick={() => ui.openTask(suggestion.task.id)}>{suggestion.task.title}</button>
                     <p className="text-xs text-muted mt-0.5">{suggestion.reason}</p>
-                    <Button size="sm" variant="soft" className="mt-2" icon={<Play size={13} />} onClick={() => void s.startTaskNow(suggestion.task.id)} title="Start it now, without waiting for a scheduled time">Start now</Button>
+                    <Button size="sm" variant="soft" className="mt-2" icon={<Play size={13} />} onClick={() => void askStart(suggestion.task.id)} title="Start it now, without waiting for a scheduled time">Start now</Button>
                   </>
                 ) : (
                   <p className="text-sm text-muted mt-1">Inbox zero. Enjoy it.</p>
@@ -210,7 +218,7 @@ export default function Dashboard() {
               <ScheduleQueue now={now} />
             ) : upNext.length ? (
               upNext.map((t) => (
-                <TaskRow key={t.id} task={t} categories={categories} now={now} hour12={settings.hour12} texasZone={settings.texasZone} warnMin={settings.deadlineWarningMin} active={t.id === settings.activeTaskId} />
+                <TaskRow key={t.id} task={t} categories={categories} now={now} hour12={settings.hour12} texasZone={settings.texasZone} warnMin={settings.deadlineWarningMin} active={t.id === settings.activeTaskId || t.id === settings.secondTaskId} />
               ))
             ) : (
               <EmptyState icon={<ListTodo size={22} />} title="No open tasks" body="Press N to add one, or say “Add a task…”" />
@@ -260,7 +268,7 @@ export default function Dashboard() {
               </div>
             ) : (
               <div className="flex flex-col gap-3">
-                <p className="text-sm text-muted">{active ? <>Working on <b className="text-fg">{active.title}</b>.</> : "No timer running."}</p>
+                <p className="text-sm text-muted">{active ? <>Working on <b className="text-fg">{active.title}</b>{second ? <> and <b className="text-fg">{second.title}</b></> : null}.</> : "No timer running."}</p>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="primary" icon={<Target size={14} />} onClick={() => void s.startTimer({ kind: "pomodoro", taskId: settings.activeTaskId })}>Focus {settings.pomodoroFocusMin}m</Button>
                   {active?.estimateMin && <Button size="sm" variant="soft" icon={<Hourglass size={14} />} onClick={() => void s.startTimer({ kind: "countdown", taskId: active.id, minutes: active.estimateMin! })}>Task session {active.estimateMin}m</Button>}

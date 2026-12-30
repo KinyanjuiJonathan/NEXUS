@@ -41,14 +41,26 @@ export type UpdateDecision =
   | { kind: "blocked"; to: string; reason: string };
 
 /**
+ * The build number in a release's notes. From 1.1.72 a version collects changes until it is released:
+ * each time some are added it is built again under the same number, with a higher build.
+ */
+export const buildOf = (notes: string): number => Number(notes.match(/<!-- nexus-build:\s*(\d+)\s*-->/)?.[1] ?? 0);
+/** The files of this version are being replaced right now. */
+export const isBuilding = (notes: string): boolean => /<!-- nexus-building -->/.test(notes);
+/** The same version as this copy, built again since. A copy that does not know its own build is left alone. */
+export function newerBuild(rel: LatestInfo, current: string, build: number): boolean {
+  return build > 0 && rel.version.replace(/^v/i, "") === current.replace(/^v/i, "") && buildOf(rel.notes) > build;
+}
+
+/**
  * What a copy of NEXUS does about the latest full release. `status` is GitHub's word on this
  * copy's own version (asked only when it is ahead of the latest release). NEXUS Preview never
  * updates itself: test builds reach it from the normal NEXUS.
  */
-export function decideUpdate(o: { current: string; latest: LatestInfo | null; status: OwnStatus | null; preview: boolean; schema: number }): UpdateDecision {
+export function decideUpdate(o: { current: string; /** The build number of this copy. */ build?: number; latest: LatestInfo | null; status: OwnStatus | null; preview: boolean; schema: number }): UpdateDecision {
   if (o.preview || !o.latest) return { kind: "none" };
   const to = o.latest.version;
-  if (isNewer(to, o.current)) return { kind: "update", to };
+  if (isNewer(to, o.current) || newerBuild(o.latest, o.current, o.build ?? 0)) return { kind: "update", to };
   if (!isNewer(o.current, to) || !o.status?.withdrawn) return { kind: "none" };
   const target = schemaOf(to, o.latest.notes);
   if (target === null) return { kind: "blocked", to, reason: `The data format of ${to} is not known, so going back could leave NEXUS unable to open your data.` };
@@ -75,6 +87,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.72": [
+    { id: "card-board", title: "The calendar's card board", how: "Open the calendar, Week. Today is the wide column, and the red marker says You are here with the time now. Drag a card into a free slot: it moves there. Drag one onto another day. Press Undo or drag it back. Then try View, Week as, Hour grid.", open: "calendar" },
+    { id: "two-tasks", title: "Two tasks at once", how: "Start a task, then press the play button on another one and choose Both at once. The Dashboard says Two tasks: 1 and 2 choose the one shown. Let a few minutes pass: both count the time. Complete one: the other carries on.", open: "tasks" },
+    { id: "sleep-away", title: "Sleep when away", how: "Under Settings, Startup, tray & sleep, turn on Let the computer sleep when I'm away and choose 10 minutes. Leave the keyboard and mouse alone, with no video playing and nothing planned soon. After 9 minutes a notice appears: move the mouse and it goes away. Leave it again: a minute after the notice the computer sleeps. Wake it: it must not go straight back to sleep.", open: "settings" },
+  ],
   "1.1.71": [
     { id: "release-limit", title: "Updates build up before a release", how: "In your normal NEXUS, once it runs this version, open Settings, About, Release control. Under Next update set how many releases are allowed in how many days. Until then Approve only collects, and you see the date from which you can release. In the Preview, only look at it.", open: "settings" },
   ],

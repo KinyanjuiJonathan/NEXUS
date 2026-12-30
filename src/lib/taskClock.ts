@@ -35,18 +35,36 @@ export function blockClock(e: CalendarEvent, sessions: WorkSession[], now: numbe
 
 const open = (t: Task | undefined): t is Task => !!t && !t.deletedAt && !t.archivedAt && t.status !== "done";
 
-/** The flexible task block that is under way right now, if any. */
-export function currentBlock(tasks: Task[], events: CalendarEvent[], now: number): { event: CalendarEvent; task: Task } | null {
+export interface RunningBlock {
+  event: CalendarEvent;
+  task: Task;
+}
+
+/** At most this many tasks are worked on at the same time. */
+export const MAX_TOGETHER = 2;
+
+/** The flexible task blocks under way right now, one for each task, the one that started first in front. */
+export function currentBlocks(tasks: Task[], events: CalendarEvent[], now: number): RunningBlock[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
-  let best: { event: CalendarEvent; task: Task } | null = null;
+  const best = new Map<string, RunningBlock>();
   for (const e of events) {
     if (e.deletedAt || e.fixed || e.recurrence || !e.taskId || e.startAt > now || e.endAt <= now) continue;
     const task = byId.get(e.taskId);
     if (!open(task)) continue;
-    if (!best || e.startAt < best.event.startAt) best = { event: e, task };
+    const cur = best.get(task.id);
+    if (!cur || e.startAt < cur.event.startAt) best.set(task.id, { event: e, task });
   }
-  return best;
+  return [...best.values()].sort((a, b) => a.event.startAt - b.event.startAt);
 }
+
+/** The same, with tasks started moments ago: a started task's block begins at the next full minute. */
+export function startedBlocks(tasks: Task[], events: CalendarEvent[], now: number, active: (string | null)[]): RunningBlock[] {
+  const running = currentBlocks(tasks, events, now);
+  return [...running, ...currentBlocks(tasks, events, now + 60_000).filter((r) => active.includes(r.task.id) && !running.some((x) => x.task.id === r.task.id))];
+}
+
+/** The flexible task block that is under way right now, if any (the first, when there are two). */
+export const currentBlock = (tasks: Task[], events: CalendarEvent[], now: number): RunningBlock | null => currentBlocks(tasks, events, now)[0] ?? null;
 
 /** working: the clock is counting. away: paused for inactivity. break: paused by hand. off: not clocked in. */
 export type ClockState = "working" | "away" | "break" | "off";

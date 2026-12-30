@@ -35,7 +35,7 @@ export const SETTINGS_GROUPS: TopicGroup[] = [
     topics: [
       { id: "appearance", label: "Appearance", words: "theme dark light 12 24 hour full screen motion animation", now: (s) => `${{ dark: "Dark", light: "Light", system: "Follows Windows" }[s.theme] ?? s.theme}, ${s.hour12 ? "12" : "24"}-hour clock` },
       { id: "ambient", label: "Wallpaper effect", words: "ambient idle pages screensaver", now: (s) => (s.ambient.enabled ? `After ${s.ambient.idleMin} min` : "Off") },
-      { id: "startup", label: "Startup & tray", words: "start with windows autostart minimise close tray", now: () => "Starting with Windows, closing to the tray" },
+      { id: "startup", label: "Startup, tray & sleep", words: "start with windows autostart minimise close tray sleep power save battery charge away", now: (s) => (s.sleepWhenAway.enabled ? `Sleeps after ${s.sleepWhenAway.minutes} min away` : "Starting with Windows, closing to the tray") },
     ],
   },
   {

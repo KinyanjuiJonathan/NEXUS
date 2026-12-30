@@ -205,6 +205,7 @@ export default function OverlayApp() {
 
   const timer = timers.find((t) => t.state === "running") ?? timers.find((t) => t.state === "paused") ?? null;
   const active = tasks.find((t) => t.id === settings.activeTaskId && !t.deletedAt) ?? null;
+  const second = tasks.find((t) => t.id === settings.secondTaskId && !t.deletedAt) ?? null;
   const minute = Math.floor(now / 60_000);
   // The same tasks and calendar entries every other screen reads: an entry goes the moment
   // its task or appointment is deleted, cancelled or completed, in whichever window that happens.
@@ -314,7 +315,7 @@ export default function OverlayApp() {
         </button>
       )}
       <div className="min-w-0 flex-1">
-        <p className="text-[12px] font-medium text-fg truncate">{active?.title ?? timer?.label ?? "No active task"}</p>
+        <p className="text-[12px] font-medium text-fg truncate">{(active && second ? `${active.title} + ${second.title}` : active?.title) ?? timer?.label ?? "No active task"}</p>
         <p className="text-[10px] truncate" style={{ color: activeDl ? URGENCY_COLOR[activeDl.urgency] : "var(--muted)" }}>
           {timer ? `${timer.kind === "stopwatch" ? "elapsed" : timer.state === "paused" ? "paused" : "remaining"}${activeDl && activeDl.urgency !== "none" ? ` · ${activeDl.label}` : ""}` : activeDl && activeDl.urgency !== "none" ? activeDl.label : "Pick a task with ▶ in NEXUS"}
         </p>
@@ -438,7 +439,7 @@ export default function OverlayApp() {
                   {top.map((t) => {
                     const dl = deadlineInfo(t.dueAt, now, settings.deadlineWarningMin);
                     return (
-                      <div key={t.id} className={cx("group flex items-center gap-2 rounded-lg px-1.5 py-1 text-[11px]", t.id === settings.activeTaskId ? "bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]" : "hover:bg-hover")}>
+                      <div key={t.id} className={cx("group flex items-center gap-2 rounded-lg px-1.5 py-1 text-[11px]", t.id === settings.activeTaskId || t.id === settings.secondTaskId ? "bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]" : "hover:bg-hover")}>
                         <button aria-label={`Complete “${t.title}”`} title="Mark complete" onClick={() => completeTask(t.id, t.title)} className="h-4 w-4 rounded-full border-2 border-line-strong hover:border-success hover:bg-success/30 shrink-0 flex items-center justify-center text-success">
                           <Check size={9} strokeWidth={3} className="opacity-30 group-hover:opacity-100" />
                         </button>

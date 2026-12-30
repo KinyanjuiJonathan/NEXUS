@@ -11,6 +11,18 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.72",
+    date: "2026-12-30",
+    title: "The calendar as a card board, and two tasks at once",
+    changes: [
+      "The calendar's week is a board of raised cards, with today lifted out and wider. On top: what is on now, what is next and the free time left today. Drag a card into a free slot or onto another day. The hour grid is still there: View, Week as, Hour grid.",
+      "You are here: a red marker with the time shows the present moment on the board, on the hour grid and in the Agenda.",
+      "Work on two tasks at the same time. When you start a task while another is under way, choose Both at once or Switch. The work clock counts for both, and later tasks wait for both.",
+      "The computer can sleep when you are away, to save power. It is off until you turn it on under Settings, Startup, tray & sleep. A notice comes 1 minute before.",
+      "Release control: new changes are added to the same version until it is released. Only then does the next number begin.",
+    ],
+  },
+  {
     version: "1.1.71",
     date: "2026-12-30",
     title: "Fewer, bigger updates",

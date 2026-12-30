@@ -5,7 +5,7 @@ import { useUI } from "@/store/ui";
 import { appFlavor, native, openExternal, previewOpen, releaseKeyClear, releaseKeySet, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseRollBack, releaseWithdraw, type ReleaseRow } from "@/lib/platform";
 import { checkForUpdate } from "./Updates";
 import { formatWithZone } from "@/lib/time";
-import { bundleOf, fallbacks, releaseGate, upTo, type ReleaseLimit } from "@/lib/releaseControl";
+import { buildOf, isBuilding, bundleOf, fallbacks, releaseGate, upTo, type ReleaseLimit } from "@/lib/releaseControl";
 import { confirm } from "./Confirm";
 import { Button, Input, cx, Toggle } from "./ui";
 
@@ -140,6 +140,14 @@ export function ReleaseControl() {
   const atOnce = onApprove && gate.open;
   const withdrawn = (rows ?? []).filter((r) => r.withdrawn).slice(0, 4);
 
+  /** The version may have been built again since this list was read: approve and release only what is shown. */
+  const unchanged = async (r: ReleaseRow) => {
+    const cur = (await releaseList()).find((x) => x.tag === r.tag);
+    if (cur && buildOf(cur.notes) === buildOf(r.notes) && !isBuilding(cur.notes)) return;
+    await load();
+    throw new Error(`${version(r.tag)} was built again with more changes. Preview it once more, then approve it.`);
+  };
+
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
     setBusy(id);
     try {
@@ -185,6 +193,7 @@ export function ReleaseControl() {
     await act(
       `approve-${r.tag}`,
       async () => {
+        await unchanged(r);
         for (const b of list) if (!b.approved) await releaseApprove(b.tag, true);
         if (atOnce) await releasePublish(r.tag);
       },
@@ -203,7 +212,7 @@ export function ReleaseControl() {
       body: `${gate.open ? "" : `You set at most ${limit.max} release${limit.max === 1 ? "" : "s"} every ${limit.days} day${limit.days === 1 ? "" : "s"}, so the next one is due from ${opens}. Do this only for a fix that cannot wait: the ${limit.days} day${limit.days === 1 ? "" : "s"} then start again from now. `}${bundle.included.length > 1 ? `One update with every change in ${names(bundle.included)}. ` : ""}${EVERYONE} You can go back afterwards.`,
       confirmLabel: gate.open ? "Release" : "Release now anyway",
     });
-    if (ok) await act(`release-${t.tag}`, () => releasePublish(t.tag), `${version(t.tag)} is released: every copy moves to it`);
+    if (ok) await act(`release-${t.tag}`, async () => { await unchanged(t); await releasePublish(t.tag); }, `${version(t.tag)} is released: every copy moves to it`);
   };
 
   const withdraw = async (r: ReleaseRow) => {
@@ -283,16 +292,16 @@ export function ReleaseControl() {
             {waiting.length > 0 && (
               <div className="rounded-lg border border-line p-3 flex flex-col gap-2">
                 <p className="text-xs text-muted leading-relaxed">
-                  Each test build holds every change before it, so trying the newest one in the preview tries them all, and approving a build approves the ones before it. Everyone always moves to the newest version you approved; builds after it keep waiting here.
+                  New changes are added to the same version until you release it; only then does the next number begin. Each time some are added it is built again, with a higher build number, and has to be approved again.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {bundle.target && (
-                    <Button size="sm" variant={gate.open ? "primary" : "ghost"} icon={<Rocket size={13} />} disabled={!!busy} onClick={() => void release()}>
+                    <Button size="sm" variant={gate.open ? "primary" : "ghost"} icon={<Rocket size={13} />} disabled={!!busy || isBuilding(bundle.target.notes)} onClick={() => void release()}>
                       {busy?.startsWith("release-") ? "Releasing…" : gate.open ? `Release ${version(bundle.target.tag)} to everyone` : "Urgent fix: release now"}
                     </Button>
                   )}
                   {bundle.newest && (
-                    <Button size="sm" variant="outline" icon={<Eye size={13} />} disabled={!!busy || !bundle.newest.previewUrl || bundle.newest.previewSha256.length !== 64} onClick={() => void preview(bundle.newest!)} title="Install NEXUS Preview with a copy of your data and try every change in this update for real">
+                    <Button size="sm" variant="outline" icon={<Eye size={13} />} disabled={!!busy || isBuilding(bundle.newest.notes) || !bundle.newest.previewUrl || bundle.newest.previewSha256.length !== 64} onClick={() => void preview(bundle.newest!)} title="Install NEXUS Preview with a copy of your data and try every change in this update for real">
                       {busy === `preview-${bundle.newest.tag}` ? "Preparing…" : "Preview the whole update"}
                     </Button>
                   )}
@@ -304,12 +313,13 @@ export function ReleaseControl() {
                 <div className="flex flex-wrap items-center gap-2">
                   {r.approved ? <CheckCircle2 size={15} className="text-success" /> : <Circle size={15} className="text-muted" />}
                   <b className="text-sm">{version(r.tag)}</b>
-                  <span className={cx("text-[10.5px] px-2 h-5 inline-flex items-center rounded-full font-semibold", r.approved ? "bg-[color-mix(in_oklab,var(--success)_16%,transparent)] text-success" : "bg-[color-mix(in_oklab,var(--accent)_16%,transparent)] text-accent")}>{r.approved ? "approved" : "waiting"}</span>
+                  <span className={cx("text-[10.5px] px-2 h-5 inline-flex items-center rounded-full font-semibold", r.approved ? "bg-[color-mix(in_oklab,var(--success)_16%,transparent)] text-success" : "bg-[color-mix(in_oklab,var(--accent)_16%,transparent)] text-accent")}>{isBuilding(r.notes) ? "being built" : r.approved ? "approved" : "waiting"}</span>
+                  {buildOf(r.notes) > 0 && <span className="text-[11px] text-muted tabular">build {buildOf(r.notes)}</span>}
                   <span className="text-[11px] text-muted">{day(r.publishedAt)}</span>
                 </div>
                 <Notes row={r} />
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant={r.approved ? "ghost" : "outline"} icon={r.approved ? <Undo2 size={13} /> : <CheckCircle2 size={13} />} disabled={!!busy} onClick={() => void (r.approved ? unapprove(r) : approve(r))}>
+                  <Button size="sm" variant={r.approved ? "ghost" : "outline"} icon={r.approved ? <Undo2 size={13} /> : <CheckCircle2 size={13} />} disabled={!!busy || isBuilding(r.notes)} onClick={() => void (r.approved ? unapprove(r) : approve(r))}>
                     {r.approved ? "Take back approval" : atOnce ? "Approve and release" : "Approve"}
                   </Button>
                   {r !== bundle.newest && (

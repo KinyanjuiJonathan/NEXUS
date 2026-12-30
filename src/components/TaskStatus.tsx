@@ -1,11 +1,11 @@
-import { CheckCircle2, CopyPlus, LogIn, Play, Repeat2, TimerReset } from "lucide-react";
+import { CheckCircle2, CopyPlus, LogIn, Play, Layers2, Repeat2, TimerReset } from "lucide-react";
 import { askExtend, askRepeat } from "./taskActions";
 import { queueUnits } from "@/lib/smart/reschedule";
 import { choose } from "./Confirm";
 import type { CalendarEvent, Task } from "@/data/types";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
-import { AWAY_MIN, blockClock, clockState, countableMs, type ClockState } from "@/lib/taskClock";
+import { AWAY_MIN, blockClock, clockState, countableMs, type ClockState, MAX_TOGETHER, currentBlocks } from "@/lib/taskClock";
 import { hoursMinutes } from "@/lib/countdown";
 import { formatTime } from "@/lib/time";
 import { confirmComplete } from "./complete";
@@ -40,18 +40,19 @@ export function CurrentTaskStatus({ event, task, now, compact }: { event: Calend
   const tone = TONE[state];
   const s = nexus();
   const { tasks, events } = useNexus((st) => ({ tasks: st.tasks, events: st.events }));
-  const next = queueUnits(tasks, events, now).filter((u) => u.taskId !== task.id).slice(0, 4);
-  const switchTask = async () => {
+  const next = queueUnits(tasks, events, now).filter((u) => u.taskId !== task.id).slice(0, 5);
+  const running = currentBlocks(tasks, events, now).length;
+  const pickTask = async (together: boolean) => {
     const pick = await choose({
-      title: "Switch to another task",
+      title: together ? "Work on one more task at the same time" : "Switch to another task",
       body: (
-        <>
+        together ? <>Pick a task to work on together with <b className="text-fg">“{task.title}”</b>. The work clock counts for both.</> : <>
           Pick the task to work on now. <b className="text-fg">“{task.title}”</b> keeps the time already clocked and continues straight after it; later tasks move along in the same order.
         </>
       ),
       choices: next.map((u) => ({ value: u.taskId, label: u.title.length > 26 ? `${u.title.slice(0, 25)}…` : u.title, variant: "soft" as const })),
     });
-    if (pick) await s.startTaskNow(pick);
+    if (pick) await (together ? s.startAlongside(pick) : s.startTaskNow(pick));
   };
   return (
     <div className="flex flex-col min-w-0">
@@ -78,8 +79,11 @@ export function CurrentTaskStatus({ event, task, now, compact }: { event: Calend
         <Button size="sm" variant="outline" icon={<CheckCircle2 size={13} />} onClick={() => void confirmComplete(task.id)}>Complete</Button>
         <Button size="sm" variant="ghost" icon={<TimerReset size={13} />} onClick={() => void askExtend(event.id, task.title)} title="Extend: give this task more time; the tasks after it move along" aria-label="Extend this task" className="!px-2">{compact ? null : "Extend"}</Button>
         <Button size="sm" variant="ghost" icon={<CopyPlus size={13} />} onClick={() => void askRepeat(task.id, task.title, false)} title="Repeat: add one more session of this task" aria-label="Repeat this task" className="!px-2" />
+        {next.length > 0 && running < MAX_TOGETHER && (
+          <Button size="sm" variant="ghost" icon={<Layers2 size={13} />} onClick={() => void pickTask(true)} title="Two at once: work on one more task at the same time" aria-label="Work on one more task at the same time" className="!px-2" />
+        )}
         {next.length > 0 && (
-          <Button size="sm" variant="ghost" icon={<Repeat2 size={13} />} onClick={() => void switchTask()} title="Switch: work on another planned task now; this one continues afterwards" aria-label="Switch to another task" className="!px-2" />
+          <Button size="sm" variant="ghost" icon={<Repeat2 size={13} />} onClick={() => void pickTask(false)} title="Switch: work on another planned task now; this one continues afterwards" aria-label="Switch to another task" className="!px-2" />
         )}
       </div>
     </div>

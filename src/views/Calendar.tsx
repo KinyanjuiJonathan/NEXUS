@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import { hoursMinutes } from "@/lib/countdown";
 import { motion } from "framer-motion";
@@ -22,6 +22,7 @@ import { PRIORITY_META } from "@/components/meta";
 import { confirmComplete } from "@/components/complete";
 import { AiScheduleButton } from "@/components/AiScheduler";
 import { autoBadge, moveHistory } from "@/lib/smart/format";
+import { CardBoard } from "@/components/CardBoard";
 import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, unscheduledOpenTasks } from "@/lib/calendarTasks";
 
 type Mode = "day" | "week" | "month" | "agenda";
@@ -598,6 +599,9 @@ function TimeGrid({
                 {HOUR_PX >= 120 && [0.25, 0.75].map((q) => <div key={q} className="absolute right-2 text-[9px] text-muted/40 tabular -translate-y-1/2" style={{ top: (h + q) * HOUR_PX }}>:{q === 0.25 ? "15" : "45"}</div>)}
               </div>
             ))}
+            {!live && now >= days[0] && now < DateTime.fromMillis(days[days.length - 1], { zone }).plus({ days: 1 }).toMillis() && (
+              <div className="absolute right-0.5 -translate-y-1/2 z-20 cb-now-label tabular !text-[9.5px] !px-1" style={{ top: nowTop }} title="You are here: the time now">{formatTime(now, zone, hour12)}</div>
+            )}
             {live && (() => {
               // the time under the dragged block's top edge, on the hour rail
               const ds = DateTime.fromMillis(drag!.kind === "resize-end" ? live.end : live.start, { zone });
@@ -770,6 +774,15 @@ function TimeGrid({
   );
 }
 
+/** "You are here" between the entries of today. */
+function NowRow({ now, zone, hour12 }: { now: number; zone: string; hour12: boolean }) {
+  return (
+    <div className="cb-now" aria-label={`You are here: ${formatTime(now, zone, hour12)}`}>
+      <span className="cal-now-dot h-2 w-2 rounded-full shrink-0" /><span className="cb-now-label tabular">{formatTime(now, zone, hour12)}</span><span className="cb-now-line" />
+    </div>
+  );
+}
+
 /** A plain list: what is overdue, then every day with something on it. */
 function AgendaList({ from, zone, events, tasks, allTasks, now, hour12, match, matchTask }: { from: number; zone: string; events: CalendarEvent[]; tasks: Task[]; allTasks: Task[]; now: number; hour12: boolean; match: (o: Occurrence) => boolean; matchTask: (t: Task) => boolean }) {
   const ui = useUI.getState();
@@ -826,12 +839,16 @@ function AgendaList({ from, zone, events, tasks, allTasks, now, hour12, match, m
               </div>
               <div className="flex flex-col gap-1 min-w-0">
                 {g.due.map((t) => <TaskChip key={t.id} task={t} now={now} zone={zone} hour12={hour12} />)}
-                {g.occ.map((o) => {
+                {g.occ.map((o, i) => {
+                  // the present moment, before the first entry still to come
+                  const here = isToday && o.start > now && (i === 0 || g.occ[i - 1].start <= now);
                   const task = o.event.taskId ? byTask.get(o.event.taskId) : undefined;
                   const status = occStatus(o, task, now);
                   const color = status === "done" ? "var(--muted)" : status === "overdue" ? "var(--danger)" : status === "now" ? "var(--success)" : o.event.color ?? "var(--accent)";
                   return (
-                    <div key={o.event.id + o.start} className="group flex items-center gap-2.5 rounded-xl border border-line px-3 py-1.5 min-w-0 hover:border-[color-mix(in_oklab,var(--accent)_45%,var(--border))] transition-colors" style={{ borderLeft: `3px ${o.event.fixed ? "solid" : "dashed"} ${color}` }}>
+                    <Fragment key={o.event.id + o.start}>
+                    {here && <NowRow now={now} zone={zone} hour12={hour12} />}
+                    <div className="group flex items-center gap-2.5 rounded-xl border border-line px-3 py-1.5 min-w-0 hover:border-[color-mix(in_oklab,var(--accent)_45%,var(--border))] transition-colors" style={{ borderLeft: `3px ${o.event.fixed ? "solid" : "dashed"} ${color}` }}>
                       <span className="w-[124px] shrink-0 text-[11px] tabular text-fg-2">{formatTime(o.start, zone, hour12)} – {formatTime(o.end, zone, hour12)}</span>
                       {o.event.fixed ? <Lock size={12} className="shrink-0 text-fg-2" aria-label="Fixed appointment" /> : <CalendarClock size={12} className="shrink-0 text-accent" aria-label="Flexible task" />}
                       <button type="button" className={cx("min-w-0 flex-1 text-left text-sm font-medium truncate hover:text-accent", status === "done" && "line-through text-muted")} onClick={() => ui.openEvent(o.event.id, undefined, o.seriesStart)}>{o.event.title}</button>
@@ -840,8 +857,10 @@ function AgendaList({ from, zone, events, tasks, allTasks, now, hour12, match, m
                         <button type="button" onClick={() => void confirmComplete(task.id)} title="Mark the task complete" aria-label={`Mark “${task.title}” complete`} className="h-6 w-6 shrink-0 rounded-lg flex items-center justify-center text-muted hover:text-success hover:bg-hover opacity-0 group-hover:opacity-100 focus:opacity-100 transition"><Check size={14} /></button>
                       )}
                     </div>
+                    </Fragment>
                   );
                 })}
+                {isToday && !g.occ.some((o) => o.start > now) && <NowRow now={now} zone={zone} hour12={hour12} />}
               </div>
             </section>
           );
@@ -977,6 +996,23 @@ export default function Calendar() {
       /* not essential */
     }
   };
+  /** The week as cards, or on the hour grid. */
+  const [weekAs, setWeekAsState] = useState<"cards" | "hours">(() => {
+    try {
+      return localStorage.getItem("nexus.cal.week") === "hours" ? "hours" : "cards";
+    } catch {
+      return "cards";
+    }
+  });
+  const setWeekAs = (v: "cards" | "hours") => {
+    setWeekAsState(v);
+    try {
+      localStorage.setItem("nexus.cal.week", v);
+    } catch {
+      /* not essential */
+    }
+  };
+  const cards = mode === "week" && weekAs === "cards";
   /** Which way the last step went, so the new days slide in from that side. */
   const [dir, setDir] = useState(0);
   const categories = useNexus((s) => s.categories);
@@ -1101,7 +1137,13 @@ export default function Calendar() {
                     { value: "texas", label: `Texas ${zoneAbbr(settings.texasZone, now)}`, title: settings.texasZone },
                   ]}
                 />
-                {(mode === "day" || mode === "week") && (
+                {mode === "week" && (
+                  <>
+                    <MenuLabel>Week as</MenuLabel>
+                    <Segmented size="sm" value={weekAs} onChange={setWeekAs} options={[{ value: "cards", label: "Cards" }, { value: "hours", label: "Hour grid" }]} />
+                  </>
+                )}
+                {(mode === "day" || mode === "week") && !cards && (
                   <>
                     <MenuLabel>Zoom</MenuLabel>
             <div className="flex items-center h-8 rounded-lg border border-line overflow-hidden" role="group" aria-label="Zoom">
@@ -1117,7 +1159,7 @@ export default function Calendar() {
                 <MenuItem icon={<CalendarClock size={14} />} onClick={() => { close(); useUI.getState().openRoutine(true); }}>Daily routine</MenuItem>
                 <MenuLabel>Legend</MenuLabel>
                 <Legend />
-                <p className="text-[11px] text-muted leading-snug mt-1">Times in <b>{zone}</b>; lit bands are your working hours. Drag a block to move it; drag its top or bottom edge to change its length (hold <b>Alt</b> for exact minutes, Esc cancels). Ctrl + wheel zooms. Keys: T today, D/W/M views, ←/→ step, / search.</p>
+                <p className="text-[11px] text-muted leading-snug mt-1">{cards ? <>Times in <b>{zone}</b>. Drag a card into a free slot, or onto another day: it keeps its time of day, or takes the first free slot. Click a card to open it.</> : <>Times in <b>{zone}</b>; lit bands are your working hours. Drag a block to move it; drag its top or bottom edge to change its length (hold <b>Alt</b> for exact minutes, Esc cancels). Ctrl + wheel zooms.</>} Keys: T today, D/W/M views, ←/→ step, / search.</p>
                 {unscheduled > 0 && (
                   <button type="button" onClick={() => useUI.getState().setView("tasks")} className="text-[11px] text-accent hover:underline text-left mt-1">
                     {unscheduled} task{unscheduled === 1 ? "" : "s"} without a date {unscheduled === 1 ? "is" : "are"} in the To-Do list →
@@ -1151,6 +1193,14 @@ export default function Calendar() {
         <MonthGrid month={anchor} zone={zone} events={filtering ? events.filter((e) => expandEvents([e], rangeStart, rangeEnd).some(match)) : events} tasks={shownTasks} now={now} hour12={settings.hour12} onOpenDay={(d) => { setAnchor(d); setMode("day"); }} />
       ) : mode === "agenda" ? (
         <AgendaList from={anchor} zone={zone} events={events} tasks={shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} match={match} matchTask={matchTask} />
+      ) : cards ? (
+        <CardBoard
+          days={days} zone={zone} occ={occ} events={events} tasks={shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} match={match} toNow={toNow}
+          dragType={DRAG_TYPE}
+          onMove={(o, start, end) => commitMove(o, start, end, zone, settings.hour12)}
+          onTaskToDay={(id, day) => moveTaskToDay(id, day, zone, settings.hour12)}
+          renderTask={(t) => <TaskChip task={t} now={now} zone={zone} hour12={settings.hour12} />}
+        />
       ) : (
         <TimeGrid days={days} zone={zone} occ={occ} tasks={shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
       )}

@@ -1,7 +1,32 @@
 import { nexus } from "@/store";
+import { MAX_TOGETHER, startedBlocks } from "@/lib/taskClock";
 import { choose } from "./Confirm";
 
 const MIN = 60_000;
+
+/** Start a task now. When one is already under way, ask: both at the same time, or this one instead. */
+export async function askStart(taskId: string) {
+  const s = nexus();
+  const under = startedBlocks(s.tasks, s.events, Date.now(), [s.settings.activeTaskId, s.settings.secondTaskId]);
+  const already = under.some((r) => r.task.id === taskId);
+  const running = under.filter((r) => r.task.id !== taskId);
+  const task = s.tasks.find((t) => t.id === taskId);
+  if (already || !running.length || !task) return void (await s.startTaskNow(taskId));
+  const names = running.map((r) => `“${r.task.title}”`).join(" and ");
+  const full = running.length >= MAX_TOGETHER;
+  const pick = await choose({
+    title: `Start “${task.title}” now?`,
+    body: (
+      <>
+        You are working on <b className="text-fg">{names}</b>. {full ? "Two tasks at a time is the most." : <><b className="text-fg">Both at once</b> keeps it going, and the work clock counts for both.</>} <b className="text-fg">Switch</b> starts this one, and {full ? "they continue" : "it continues"} afterwards with the time still needed.
+      </>
+    ),
+    choices: [...(full ? [] : [{ value: "both", label: "Both at once", variant: "primary" as const }]), { value: "switch", label: "Switch", variant: full ? ("primary" as const) : ("soft" as const) }],
+  });
+  if (pick === "both") await s.startAlongside(taskId);
+  if (pick === "switch") await s.startTaskNow(taskId);
+}
+
 
 /** Ask how much more (or less) time a task's block should get, and change it. */
 export async function askExtend(eventId: string, title: string) {

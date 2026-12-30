@@ -2,6 +2,17 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.72 (30 December 2026)
+
+**The calendar as a card board, and two tasks at once**
+- Calendar, Week: a board of raised cards. Today is lifted out and wider; past days are dimmed. On top are Now (with Done and Postpone), Next, and the free time left today. Free slots sit between today's cards: drop a card in one, or click it to add something. A card dropped on another day keeps its time of day, or takes the first free slot it fits in. Fixed, important and repeating entries ask before they move, as before.
+- The hour grid is kept for the Day view, and for the week under View, Week as, Hour grid. Search, filters, time zones, the routine, Month and Agenda work as before.
+- You are here: a red marker with the time shows the present moment on the board, on the hour grid and in the Agenda.
+- Two tasks at the same time: starting a task while another is under way asks "Both at once" or "Switch". Both show on the Dashboard (1 and 2 choose the one shown), in the overlay and on the calendar. Time on the work clock counts towards each task, and once in the day's total. Later tasks wait for both, and the automatic rescheduler does not pull the two apart. Two is the most.
+- Settings, Startup, tray & sleep: "Let the computer sleep when I'm away", off by default, after 10 minutes to 2 hours. A notice comes 1 minute before, and any key or mouse movement stops it. The computer stays awake while the Auto Typer is typing, a timer is running, another program (a video, a call) asks for it, an appointment is under way, or something is planned in the next 15 minutes. A sleeping computer shows no reminders.
+- One version collects every change until it is released. A test build can be built again under the same number with a higher build number, which takes back its approval. Release control shows the build, and does not approve or release one that was built again since the list was read. Copies on an earlier build of the same version are offered the newer one.
+- No change to the data format.
+
 ## v1.1.71 (30 December 2026)
 
 **Fewer, bigger updates**

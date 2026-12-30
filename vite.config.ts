@@ -8,11 +8,13 @@ import pkg from "./package.json";
 const host = process.env.TAURI_DEV_HOST;
 // Which build this is: the commit it was made from (set by CI) and the day it was built.
 const commit = (process.env.GITHUB_SHA ?? "").slice(0, 7) || "local";
+// Which build of a version this is: a version collects changes until it is released, and each rebuild has a higher number.
+const buildNo = Number(process.env.GITHUB_RUN_NUMBER) || 0;
 const builtOn = new Date().toISOString().slice(0, 10);
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(commit), __APP_BUILT_ON__: JSON.stringify(builtOn) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __APP_BUILD__: JSON.stringify(commit), __APP_BUILD_NO__: JSON.stringify(buildNo), __APP_BUILT_ON__: JSON.stringify(builtOn) },
   resolve: { alias: { "@": path.resolve(__dirname, "src") } },
   clearScreen: false,
   server: {

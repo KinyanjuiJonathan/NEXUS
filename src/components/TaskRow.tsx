@@ -1,3 +1,4 @@
+import { askStart } from "./taskActions";
 import { memo } from "react";
 import { motion } from "framer-motion";
 import { Archive, ArchiveRestore, CalendarArrowUp, CalendarCheck, Check, Clock, CopyPlus, TimerReset, GripVertical, ListChecks, Lock, Pause, Play, Repeat, RotateCcw, Trash2, TriangleAlert, Undo2 } from "lucide-react";
@@ -142,7 +143,7 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
         ) : (
           <>
             {!done && (
-              <IconButton label={active ? "Stop working on this" : "Start now: it is moved to begin within the next minute"} active={active} onClick={() => void (active ? s.setActiveTask(null) : s.startTaskNow(t.id))}>
+              <IconButton label={active ? "Stop working on this" : "Start now: it is moved to begin within the next minute"} active={active} onClick={() => void (active ? s.stopTask(t.id) : askStart(t.id))}>
                 {active ? <Pause size={15} /> : <Play size={15} />}
               </IconButton>
             )}

@@ -1,3 +1,4 @@
+import { DEFAULT_SLEEP, normalizeSleep } from "@/lib/autoSleep";
 import { normalizeClocks } from "@/lib/dashClocks";
 import { createStore } from "zustand/vanilla";
 import { DateTime } from "luxon";
@@ -27,7 +28,7 @@ import * as cd from "@/lib/countdown";
 import { reminderForTimer, remindersForEvent, remindersForTask } from "@/lib/reminders";
 import { activeSession, openPause } from "@/lib/work";
 import { anchored, freeFrom, nextFree, planPullForward, planBulk, planDisplaced, planMerges, planQueueOrder, planRipple, planUnfinished, queueUnits, sortedQueue, type BulkTarget, type Move, type RescheduleSettings, type UnitPlan } from "@/lib/smart/reschedule";
-import { blockClock, currentBlock, unclockedMs } from "@/lib/taskClock";
+import { blockClock, currentBlock, currentBlocks, startedBlocks, MAX_TOGETHER, unclockedMs } from "@/lib/taskClock";
 import { dayKey, prunePlans, workHours, type DayPlan } from "@/lib/workPlan";
 import { closeStraySessions } from "@/lib/work";
 import { DEFAULT_AMBIENT, normalizeAmbient } from "@/lib/ambient";
@@ -82,6 +83,8 @@ export const DEFAULT_SETTINGS: Settings = {
   deadlineWarningMin: 60,
   calendarDisplayZone: "local",
   activeTaskId: null,
+  secondTaskId: null,
+  sleepWhenAway: DEFAULT_SLEEP,
   overlayMode: "standard",
   overlayOpacity: 0.86,
   overlayPinned: true,
@@ -298,6 +301,10 @@ export interface NexusState {
   setTaskMinutes(taskId: string, minutes: number): Promise<boolean>;
   /** Start this queued task now. The task under way gives up its place: what is left of it follows straight after. */
   startTaskNow(taskId: string): Promise<boolean>;
+  /** Start a task now next to the one under way: both are worked on at the same time, and what follows waits for both. */
+  startAlongside(taskId: string): Promise<boolean>;
+  /** Stop working on one task; a second one carries on. */
+  stopTask(taskId: string): Promise<void>;
   /** Reorganise the queue by a scheduling order (the one in Settings when none is given). */
   sortQueue(order?: SchedOrder): Promise<boolean>;
   /** Say when you intend to work on a day (ISO date in the home zone): hours, a day off, or null to forget the answer. */
@@ -345,6 +352,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
   s.archiveRules = normalizeArchiveRules(raw.archiveRules);
+  s.sleepWhenAway = normalizeSleep(raw.sleepWhenAway);
   s.releaseLimit = normalizeReleaseLimit(raw.releaseLimit);
   if (!s.taskDelays || typeof s.taskDelays !== "object" || Array.isArray(s.taskDelays)) s.taskDelays = {};
   if (s.overlayFace !== "tasks" && s.overlayFace !== "typer") s.overlayFace = "tasks";
@@ -823,6 +831,16 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       return moves.length;
     };
 
+    /** This task is no longer worked on; a second one carries on as the only one. */
+    const stopWorkingOn = async (taskId: string) => {
+      const { activeTaskId, secondTaskId } = get().settings;
+      if (secondTaskId === taskId) await get().setSetting("secondTaskId", null);
+      else if (activeTaskId === taskId) {
+        await get().setSetting("activeTaskId", secondTaskId);
+        if (secondTaskId) await get().setSetting("secondTaskId", null);
+      }
+    };
+
     /** Put the stored events back exactly as they were in `before` (undo of a bulk change). */
     const restoreEvents = async (before: CalendarEvent[]) => {
       const was = new Map(before.map((e) => [e.id, e]));
@@ -1142,7 +1160,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           [cur.dueAt != null ? (ts <= cur.dueAt ? "on time" : `${humanDuration(ts - cur.dueAt)} late`) : "", cur.spentMs ? `${humanDuration(cur.spentMs)} tracked` : ""].filter(Boolean).join(" · "),
           cur.id,
         );
-        if (get().settings.activeTaskId === taskId) await get().setActiveTask(null);
+        await stopWorkingOn(taskId);
         // Recurring task → spawn the next instance.
         await spawnNext(cur, ts);
       },
@@ -1155,7 +1173,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         await saveTask({ ...cur, deletedAt: now(), updatedAt: now() });
         for (const e of blocksOf(taskId)) if (!e.deletedAt) await removeBlock(e, "task-deleted");
         get().log("task_deleted", cur.title, scope === "occurrence" && cur.recurrence ? "This occurrence only" : "", cur.id);
-        if (get().settings.activeTaskId === taskId) await get().setActiveTask(null);
+        await stopWorkingOn(taskId);
         get().toast({
           kind: "info",
           title: "Task moved to Trash",
@@ -1193,7 +1211,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         if (archived) {
           // it leaves the calendar too; time already past stays there as a record
           for (const e of blocksOf(taskId)) if (!e.deletedAt && !e.recurrence && e.endAt > ts) await removeBlock(e, "task-archived");
-          if (get().settings.activeTaskId === taskId) await get().setActiveTask(null);
+          await stopWorkingOn(taskId);
         } else {
           await restoreBlocks(taskId, "task-archived");
           // brought back on purpose: its delays and its age start over
@@ -1207,7 +1225,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const ids = new Set(get().tasks.map((t) => t.id));
         if (Object.keys(s.taskDelays).some((k) => !ids.has(k))) await get().setSetting("taskDelays", Object.fromEntries(Object.entries(s.taskDelays).filter(([k]) => ids.has(k))));
         const found = get().tasks.flatMap((t) => {
-          const reason = staleReason(t, get().events, s.taskDelays[t.id], s.archiveRules, now(), s.activeTaskId);
+          const reason = staleReason(t, get().events, s.taskDelays[t.id], s.archiveRules, now(), s.secondTaskId === t.id ? t.id : s.activeTaskId);
           return reason ? [{ t, reason }] : [];
         });
         if (!found.length) return 0;
@@ -1258,6 +1276,8 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
 
       async setActiveTask(taskId) {
         await get().setSetting("activeTaskId", taskId);
+        // one task chosen by itself: the second one is no longer worked on
+        if (get().settings.secondTaskId) await get().setSetting("secondTaskId", null);
         if (taskId) {
           const t = get().tasks.find((x) => x.id === taskId);
           if (t && t.status === "todo") await saveTask({ ...t, status: "in_progress", updatedAt: now() });
@@ -1924,9 +1944,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const s = get().settings;
         const before = get().events;
         const delay = s.taskDelays[taskId] ?? null;
-        const wasActive = s.activeTaskId === taskId;
+        const wasActive = s.activeTaskId === taskId || s.secondTaskId === taskId;
+        const active = { first: s.activeTaskId, second: s.secondTaskId };
         let created: CalendarEvent | null = null;
-        if (wasActive) await get().setActiveTask(null);
+        if (wasActive) await stopWorkingOn(taskId);
         const [first, ...rest] = plan.blocks;
         if (first) {
           const clocks = plan.blocks.map((e) => blockClock(e, get().workSessions, ts));
@@ -1965,7 +1986,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
               await restoreEvents(before);
               const t = get().tasks.find((x) => x.id === taskId);
               if (t) await saveTask({ ...t, dueAt: task.dueAt, status: task.status, updatedAt: now() });
-              if (wasActive) await get().setActiveTask(taskId);
+              if (wasActive) {
+                await get().setSetting("activeTaskId", active.first);
+                await get().setSetting("secondTaskId", active.second);
+              }
               await setDelay(taskId, delay);
             })(),
           },
@@ -2018,10 +2042,11 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt && t.status !== "done");
         if (!task) return false;
         const before = get().events;
-        const cur = currentBlock(get().tasks, before, ts);
-        if (cur && cur.task.id === taskId) {
+        const running = currentBlocks(get().tasks, before, ts);
+        const cur = running[0] ?? null;
+        if (running.some((r) => r.task.id === taskId)) {
           await startClock();
-          return true; // already the task under way
+          return true; // already under way
         }
         const unit = queueUnits(get().tasks, before, ts).find((u) => u.taskId === taskId);
         // It starts in the next minute, exactly: no working hours, no "next free slot".
@@ -2040,26 +2065,78 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         // only fixed appointments are stepped over by what follows; the hour of the day does not matter
         const anyTime = { ...get().slotSettings(), routine: undefined };
         const queue = new Set(get().events.filter(flexibleBlock).map((x) => x.id));
-        if (cur) {
-          // what is left of the task that was under way follows straight after, with its clocked time kept
-          const c = blockClock(cur.event, get().workSessions, ts);
+        let free = to.end;
+        for (const r of running) {
+          // what is left of each task that was under way follows straight after, with its clocked time kept
+          const c = blockClock(r.event, get().workSessions, ts);
           const rest = Math.max(15 * 60_000, Math.ceil(c.remainingMs / 300_000) * 300_000);
-          const at = freeFrom(get().events, ts, anyTime, to.end, rest, queue);
-          const sched = cur.event.sched ?? {};
-          const history = [...(sched.history ?? []), { at: ts, from: [cur.event.startAt, cur.event.endAt] as [number, number], to: [at.start, at.end] as [number, number], reason: "queue" as const }].slice(-20);
-          const parked = { ...cur.event, startAt: at.start, endAt: at.end, sched: { ...sched, workedMs: c.workedMs, targetMs: c.targetMs, creditedTo: null, history, attention: null }, updatedAt: ts };
+          const at = freeFrom(get().events, ts, anyTime, free, rest, queue);
+          const { parallel: _, ...sched } = r.event.sched ?? {};
+          const history = [...(sched.history ?? []), { at: ts, from: [r.event.startAt, r.event.endAt] as [number, number], to: [at.start, at.end] as [number, number], reason: "queue" as const }].slice(-20);
+          const parked = { ...r.event, startAt: at.start, endAt: at.end, sched: { ...sched, workedMs: c.workedMs, targetMs: c.targetMs, creditedTo: null, history, attention: null }, updatedAt: ts };
           await saveEvent(parked);
           last = parked;
+          free = at.end;
         }
         // everything that was in the way follows in the same order (first in, first out)
-        await ripple({ ...last, startAt: to.start }, last, before, true, true, [first.id]);
+        await ripple({ ...last, startAt: to.start }, last, before, true, true, [first.id, ...running.map((r) => r.event.id)]);
         await get().setActiveTask(taskId);
         await startClock();
-        get().log("task_rescheduled", task.title, cur ? `Started now in place of “${cur.task.title}”` : "Started now", taskId);
-        announce(cur ? `Now working on “${task.title}”` : `“${task.title}” starts now`, before, cur ? `“${cur.task.title}” continues afterwards with the time it still needs.` : "The work clock is counting.");
+        get().log("task_rescheduled", task.title, cur ? `Started now in place of ${running.map((r) => `“${r.task.title}”`).join(" and ")}` : "Started now", taskId);
+        announce(cur ? `Now working on “${task.title}”` : `“${task.title}” starts now`, before, cur ? `${running.map((r) => `“${r.task.title}”`).join(" and ")} ${running.length > 1 ? "continue" : "continues"} afterwards with the time still needed.` : "The work clock is counting.");
         if (!describeChanges(before).length) get().toast({ kind: "success", title: `“${task.title}” starts now`, body: "The work clock is counting.", ttl: 5000 });
         return true;
       },
+
+      async startAlongside(taskId) {
+        const ts = now();
+        const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt && !t.archivedAt && t.status !== "done");
+        if (!task) return false;
+        const before = get().events;
+        const running = startedBlocks(get().tasks, before, ts, [get().settings.activeTaskId, get().settings.secondTaskId]);
+        if (!running.length) return get().startTaskNow(taskId);
+        if (running.some((r) => r.task.id === taskId)) return true;
+        if (running.length >= MAX_TOGETHER) return false;
+        const first = running[0];
+        const unit = queueUnits(get().tasks, before, ts).find((u) => u.taskId === taskId);
+        const start = Math.max(first.event.startAt, Math.floor(ts / 60_000) * 60_000);
+        const to = { start, end: start + (unit?.durationMs ?? Math.max(15, task.estimateMin ?? 30) * 60_000) };
+        let id2: string;
+        if (unit) {
+          await applyUnits([{ taskId, title: unit.title, parts: [{ eventId: unit.blocks[0].id, from: { start: unit.blocks[0].startAt, end: unit.blocks[0].endAt }, to }], merged: unit.blocks.slice(1).map((b) => b.id) }], "queue");
+          id2 = unit.blocks[0].id;
+        } else id2 = (await get().addEvent({ title: task.title, startAt: to.start, endAt: to.end, taskId, tz: get().settings.homeZone, fixed: false, reminders: [], sched: { origin: "user" } })).id;
+        const block = get().events.find((e) => e.id === id2)!;
+        const paired = { ...block, sched: { ...(block.sched ?? {}), parallel: true }, updatedAt: ts };
+        await saveEvent(paired);
+        await ripple(paired, paired, before, true, true, [first.event.id]);
+        await get().setActiveTask(first.task.id);
+        await get().setSetting("secondTaskId", taskId);
+        if (task.status === "todo") await saveTask({ ...get().tasks.find((t) => t.id === taskId)!, status: "in_progress", updatedAt: now() });
+        await startClock();
+        const moved = describeChanges(before).length - (unit ? 1 : 0);
+        get().log("task_rescheduled", task.title, `Started together with “${first.task.title}”`, taskId);
+        get().toast({
+          kind: "success",
+          title: "Working on two tasks",
+          body: `“${first.task.title}” and “${task.title}”. Time on the work clock counts for both.${moved > 0 ? ` ${moved} other task${moved === 1 ? "" : "s"} moved to make room.` : ""}`,
+          action: {
+            label: "Undo",
+            run: () => void (async () => {
+              if (!unit) await saveEvent({ ...get().events.find((e) => e.id === id2)!, deletedAt: now(), updatedAt: now() });
+              else await saveEvent({ ...before.find((e) => e.id === id2)!, updatedAt: now() });
+              await restoreEvents(before);
+              const t = get().tasks.find((x) => x.id === taskId);
+              if (t && t.status !== "done") await saveTask({ ...t, status: task.status, updatedAt: now() });
+              await stopWorkingOn(taskId);
+            })(),
+          },
+          ttl: 10_000,
+        });
+        return true;
+      },
+
+      stopTask: (taskId) => stopWorkingOn(taskId),
 
       async sortQueue(order) {
         const o = order ?? get().settings.schedOrder;

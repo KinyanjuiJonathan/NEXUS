@@ -92,10 +92,12 @@ pub fn bundle_notes(parts: &[(String, String)]) -> String {
     for (tag, notes) in parts.iter().rev() {
         out.push_str(&format!("### {tag}\n\n{}\n\n", clean(notes)));
     }
-    let marker = newest.find("<!-- nexus-schema:").and_then(|i| newest[i..].find("-->").map(|j| newest[i..i + j + 3].to_string()));
-    match marker {
-        Some(m) => out.push_str(&m),
-        None => out = out.trim_end().to_string(),
+    // the data format and the build number stay readable for every copy
+    let markers: Vec<&str> = ["<!-- nexus-schema:", "<!-- nexus-build:"].iter().filter_map(|m| newest.find(m).and_then(|i| newest[i..].find("-->").map(|j| &newest[i..i + j + 3]))).collect();
+    if markers.is_empty() {
+        out = out.trim_end().to_string();
+    } else {
+        out.push_str(&markers.join("\n"));
     }
     out
 }

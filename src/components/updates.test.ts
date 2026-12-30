@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** How a copy follows the approved versions. This copy is 1.1.62 throughout. */
 vi.stubGlobal("__APP_VERSION__", "1.1.62");
+vi.stubGlobal("__APP_BUILD_NO__", 200);
 type Rel = { version: string; prerelease: boolean; notes: string; installerUrl: string; installerSha256: string; url: string };
 const rel = (version: string, prerelease = false): Rel => ({ version, prerelease, notes: "<!-- nexus-schema: 6 -->", installerUrl: "https://x/setup.exe", installerSha256: "a".repeat(64), url: "" });
 const world = { stable: rel("v1.1.60"), test: null as Rel | null, withdrawn: false, idle: 0 };
@@ -100,5 +101,30 @@ describe("following the newest approved version", () => {
     await (await fresh())(false);
     await vi.advanceTimersByTimeAsync(31_000);
     expect(calls).toEqual(["install v1.1.63"]);
+  });
+
+  const built = (r: Rel, n: number, more = "") => ({ ...r, notes: `${r.notes}\n<!-- nexus-build: ${n} -->${more}` });
+
+  it("the same version built again is offered to a copy on an earlier build, once for each build", async () => {
+    const check = await fresh();
+    world.test = built(rel("v1.1.62", true), 200);
+    await check(false);
+    expect(toasts).toHaveLength(0);
+    world.test = built(rel("v1.1.62", true), 201, "\n<!-- nexus-building -->"); // its files are being replaced
+    await check(false);
+    expect(toasts).toHaveLength(0);
+    world.test = built(rel("v1.1.62", true), 201);
+    await check(false);
+    await check(false);
+    expect(toasts.map((t) => t.title)).toEqual(["NEXUS 1.1.62 (test build) is available"]);
+    world.test = built(rel("v1.1.62", true), 202);
+    await check(false);
+    expect(toasts).toHaveLength(2);
+  });
+
+  it("a copy on an early build moves to the released one of the same version", async () => {
+    world.stable = built(rel("v1.1.62"), 203);
+    await (await fresh())(false);
+    expect(calls).toEqual(["download v1.1.62"]);
   });
 });

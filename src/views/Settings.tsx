@@ -1,3 +1,4 @@
+import { SLEEP_CHOICES } from "@/lib/autoSleep";
 import { useEffect, useState, type ReactNode, createContext, useContext } from "react";
 import { CalendarCheck, Clock, Sparkles, Wand2, Bell, Brain, Database, Download, Gamepad2, Globe, Info, Keyboard, Mic, Monitor, Moon, PanelTop, Play, Power, RefreshCw, Shield, Sun, Target, Upload } from "lucide-react";
 import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
@@ -496,10 +497,18 @@ export default function SettingsView() {
         <Button variant="ghost" size="sm" className="self-start" icon={<RefreshCw size={13} />} onClick={() => void saveShortcuts(DEFAULT_SHORTCUTS)}>Reset to defaults</Button>
       </Section>
 
-      <Section id="startup" title="Startup & tray" icon={<Power size={16} />}>
+      <Section id="startup" title="Startup, tray & sleep" icon={<Power size={16} />}>
         <Toggle checked={autostart && !preview} disabled={!native || preview} onChange={async (v) => { try { await setAutostart(v); setAuto(v); } catch (e) { s.toast({ kind: "error", title: "Couldn't change startup setting", body: String(e) }); } }} label="Launch NEXUS when Windows starts" description={preview ? "Off in NEXUS Preview: it is only for trying a test build." : "Starts quietly in the tray so reminders and the overlay are always available."} />
         <Toggle checked={settings.startMinimized} onChange={(v) => set("startMinimized", v)} label="Start minimized to tray (when launched at startup)" />
         <Toggle checked={settings.closeToTray} onChange={(v) => set("closeToTray", v)} label="Closing the window keeps NEXUS running in the tray" description="Recommended — reminders need NEXUS running. Quit from the tray menu." />
+        <Toggle checked={settings.sleepWhenAway.enabled} onChange={(v) => set("sleepWhenAway", { ...settings.sleepWhenAway, enabled: v })} label="Let the computer sleep when I'm away" description="Off unless you turn it on. You get a 1-minute notice first, and any key or mouse movement keeps it awake. It never sleeps while the Auto Typer is typing, a timer is running, a video or call is on, or something is planned in the next 15 minutes. A sleeping computer shows no reminders." />
+        {settings.sleepWhenAway.enabled && (
+          <Field label="Sleep after">
+            <Select value={settings.sleepWhenAway.minutes} onChange={(e) => set("sleepWhenAway", { ...settings.sleepWhenAway, minutes: Number(e.target.value) })}>
+              {[...new Set([...SLEEP_CHOICES, settings.sleepWhenAway.minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} minutes without activity</option>)}
+            </Select>
+          </Field>
+        )}
       </Section>
 
       <Section id="voice" title="Voice input" icon={<Mic size={16} />}>

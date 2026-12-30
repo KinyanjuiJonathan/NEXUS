@@ -159,6 +159,15 @@ if (typeof window !== "undefined") {
  * Seconds since the last keyboard/mouse input anywhere in Windows. In a plain
  * browser only input inside this page can be seen, so it's an approximation.
  */
+/** Whether another program (a video, a call, a download) keeps the PC awake. */
+export async function keptAwake(): Promise<boolean> {
+  return native ? invokeSafe<boolean>("power_kept_awake") : false;
+}
+/** Put the PC to sleep. On most PCs this returns once it is awake again. */
+export async function sleepNow(): Promise<void> {
+  if (native) await invokeSafe("power_sleep");
+}
+
 export async function idleSeconds(): Promise<number> {
   if (native) {
     const v = await invokeSafe<number | null>("idle_seconds").catch(() => null);

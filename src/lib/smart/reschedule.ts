@@ -457,7 +457,10 @@ export function sortedQueue(tasks: Task[], events: CalendarEvent[], now: number,
  */
 export function planRipple(tasks: Task[], events: CalendarEvent[], now: number, s: RescheduleSettings, changedId: string, to: Interval, fromStart: number, opts: { anyTime?: boolean; keep?: string[] } = {}): Move[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
+  // Two tasks worked on at the same time overlap on purpose: changing one does not push the other away.
+  const together = !!events.find((e) => e.id === changedId)?.sched?.parallel;
   const after = events
+    .filter((e) => !(e.startAt <= now + 60_000 && (together || e.sched?.parallel)))
     // `keep`: blocks that were just placed on purpose and must stay exactly where they are
     .filter((e) => e.id !== changedId && !opts.keep?.includes(e.id) && !e.deletedAt && !anchored(e) && !e.recurrence && !!e.taskId && openTask(byId.get(e.taskId)) && e.endAt > now && e.startAt >= Math.min(fromStart, to.start))
     .sort((a, b) => a.startAt - b.startAt);

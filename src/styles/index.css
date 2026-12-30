@@ -498,3 +498,29 @@ html.overlay body {
 .we-nw, .we-ne, .we-sw, .we-se { width: 10px; height: 10px; }
 .we-nw { top: 0; left: 0; cursor: nwse-resize; } .we-se { bottom: 0; right: 0; cursor: nwse-resize; }
 .we-ne { top: 0; right: 0; cursor: nesw-resize; } .we-sw { bottom: 0; left: 0; cursor: nesw-resize; }
+
+/* ---- calendar: the Card board week (1.1.72) */
+.cb-panel { border-radius: 16px; padding: 10px 14px 12px; min-width: 0; background: color-mix(in oklab, var(--accent) 7%, var(--bg-2)); border: 1px solid var(--border-strong); box-shadow: 0 5px 0 color-mix(in oklab, var(--accent) 10%, var(--cb-edge)), 0 14px 26px -16px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.cb-eyebrow { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.cb-btn { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 8px; font-size: 11px; font-weight: 600; border: 1px solid var(--border-strong); color: var(--text-2); white-space: nowrap; transition: color 0.15s, border-color 0.15s; }
+.cb-btn:hover { color: var(--accent); border-color: var(--accent); }
+:root { --cb-edge: #aeb9cb; --cb-face: white; --cb-mix: 24%; }
+.dark { --cb-edge: #03060d; --cb-face: var(--bg-2); --cb-mix: 42%; }
+.cb-day { border-radius: 16px; border: 1px solid var(--border); background: color-mix(in oklab, var(--text) 2%, transparent); transition: background-color 0.15s, border-color 0.15s; }
+.cb-today { background: color-mix(in oklab, var(--accent) 7%, var(--bg-2)); border-color: color-mix(in oklab, var(--accent) 45%, transparent); box-shadow: 0 6px 0 color-mix(in oklab, var(--accent) 14%, var(--cb-edge)), 0 22px 40px -22px color-mix(in oklab, var(--accent) 60%, transparent); margin-bottom: 7px; }
+.cb-past .cb-card, .cb-past header { opacity: 0.62; }
+.cb-card { border-radius: 12px; padding: 8px 10px 9px; min-width: 0; cursor: grab; color: var(--text); background: linear-gradient(180deg, color-mix(in oklab, white 7%, color-mix(in oklab, var(--c) var(--cb-mix), var(--cb-face))), color-mix(in oklab, var(--c) var(--cb-mix), var(--cb-face)) 60%); box-shadow: 0 5px 0 color-mix(in oklab, var(--c) 34%, var(--cb-edge)), 0 12px 18px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16); margin-bottom: 5px; transition: transform 0.16s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.16s; }
+.cb-card:hover { transform: translateY(-2px); box-shadow: 0 7px 0 color-mix(in oklab, var(--c) 34%, var(--cb-edge)), 0 18px 24px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.cb-card:active { transform: translateY(3px); box-shadow: 0 2px 0 color-mix(in oklab, var(--c) 34%, var(--cb-edge)); }
+.cb-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.cb-card.cb-flat { --cb-mix: 13%; box-shadow: 0 2px 0 color-mix(in oklab, var(--c) 14%, var(--cb-edge)); margin-bottom: 2px; }
+.cb-card.cb-live { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cb-card.cb-late { outline: 1.5px solid var(--danger); outline-offset: 0; }
+.cb-slot { display: flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border-radius: 12px; border: 1.5px dashed color-mix(in oklab, var(--success) 45%, transparent); color: var(--success); font-size: 11px; font-weight: 500; min-width: 0; transition: background-color 0.15s, border-color 0.15s; }
+.cb-slot:hover, .cb-slot.cb-over { background: color-mix(in oklab, var(--success) 12%, transparent); border-color: var(--success); }
+.cb-day.cb-over { background: color-mix(in oklab, var(--accent) 13%, transparent); border-color: var(--accent); }
+.cb-routine { display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 10.5px; border-left: 2px solid var(--c); color: color-mix(in oklab, var(--c) 60%, var(--text)); min-width: 0; }
+.cb-now { display: flex; align-items: center; gap: 6px; padding: 1px 2px; }
+.cb-now-label { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--danger); color: var(--bg); }
+.cb-now-line { flex: 1; height: 2px; border-radius: 2px; background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+@media (prefers-reduced-motion: reduce) { .cb-card { transition: none; } .cb-card:hover, .cb-card:active { transform: none; } }

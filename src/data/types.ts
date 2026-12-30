@@ -1,3 +1,4 @@
+import type { SleepRule } from "@/lib/autoSleep";
 import type { TyperOptions } from "@/lib/typer/engine";
 import type { WorkPlans, WorkWeek } from "@/lib/workPlan";
 import type { Routine } from "@/lib/routine";
@@ -152,6 +153,8 @@ export interface SchedMeta {
   doneAt?: number | null;
   /** Total time the task was given (kept when what is left is moved to a shorter block). */
   targetMs?: number;
+  /** Started alongside another task: the two are worked on at the same time. 1.1.72. */
+  parallel?: boolean;
   /** Time already clocked on it in earlier blocks, plus time counted by hand. */
   workedMs?: number;
   /** Time before this instant with no clock-in has already been counted by hand. */
@@ -351,6 +354,10 @@ export interface Settings {
   deadlineWarningMin: number;
   calendarDisplayZone: "local" | "kenya" | "texas";
   activeTaskId: string | null;
+  /** A second task worked on at the same time. 1.1.72. */
+  secondTaskId: string | null;
+  /** Let the PC sleep after a while with nobody there. 1.1.72. */
+  sleepWhenAway: SleepRule;
   overlayMode: OverlayMode;
   overlayOpacity: number;
   overlayPinned: boolean;

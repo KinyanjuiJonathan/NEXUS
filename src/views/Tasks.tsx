@@ -300,7 +300,7 @@ export default function Tasks() {
                 {groups.map((g) => (
                   <Fragment key={g.title}>
                     {heading(g)}
-                    {g.tasks.map((t) => <SortableRow key={t.id} task={t} active={t.id === settings.activeTaskId} {...rowProps} />)}
+                    {g.tasks.map((t) => <SortableRow key={t.id} task={t} active={t.id === settings.activeTaskId || t.id === settings.secondTaskId} {...rowProps} />)}
                   </Fragment>
                 ))}
               </div>
@@ -312,7 +312,7 @@ export default function Tasks() {
               <Fragment key={g.title}>
                 {heading(g)}
                 <AnimatePresence initial={false}>
-                  {g.tasks.map((t) => <TaskRow key={t.id} task={t} active={t.id === settings.activeTaskId} {...rowProps} />)}
+                  {g.tasks.map((t) => <TaskRow key={t.id} task={t} active={t.id === settings.activeTaskId || t.id === settings.secondTaskId} {...rowProps} />)}
                 </AnimatePresence>
               </Fragment>
             ))}

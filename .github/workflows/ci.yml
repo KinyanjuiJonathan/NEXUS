@@ -81,12 +81,40 @@ jobs:
           $log = Get-Content CHANGELOG.md -Raw
           $m = [regex]::Match($log, "(?ms)^## v$([regex]::Escape($version)) [^\n]*\n(.*?)(?=^## v|\z)")
           $part = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "See CHANGELOG.md for what changed." }
-          $body = "$part`n`nInstall over your current version: your tasks, schedule, history and settings are kept.`n`n<!-- nexus-schema: $schema -->"
+          $body = "$part`n`nInstall over your current version: your tasks, schedule, history and settings are kept.`n`n<!-- nexus-schema: $schema -->`n<!-- nexus-build: $env:GITHUB_RUN_NUMBER -->"
+          # While the files of a test build are being made or replaced, a marker keeps it from being approved.
+          $first = "$body`n<!-- nexus-building -->"
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP "notes.md"), $body)
+          [IO.File]::WriteAllText((Join-Path $env:RUNNER_TEMP "notes-building.md"), $first)
           $delim = "NOTES_$([guid]::NewGuid().ToString('N'))"
           Add-Content -Path $env:GITHUB_OUTPUT -Value "body<<$delim"
           Add-Content -Path $env:GITHUB_OUTPUT -Value $body
           Add-Content -Path $env:GITHUB_OUTPUT -Value $delim
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "building<<$delim"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $first
+          Add-Content -Path $env:GITHUB_OUTPUT -Value $delim
           Write-Host "Notes for v$version (data format $schema): $($part.Length) characters"
+      - name: Same version, new build
+        # A version collects changes until it is released: "publish" with a version that is still a test build builds it
+        # again under the same number. Its title is reset, which takes back an approval given to the earlier build.
+        # A version that is already out, or was withdrawn, is never touched: this step then stops the build.
+        if: ${{ inputs.publish }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v$((Get-Content package.json -Raw | ConvertFrom-Json).version)"
+          $found = gh release view $tag --json isPrerelease,isDraft,name --repo "${{ github.repository }}" 2>&1 | Out-String
+          if ($LASTEXITCODE -ne 0) {
+            if ($found -notmatch "release not found") { throw "The release could not be looked up: $found" }
+            Write-Host "$tag is new."
+            exit 0
+          }
+          $rel = $found | ConvertFrom-Json
+          if (-not $rel.isPrerelease) { throw "$tag is already released. Give the changes the next version number." }
+          if ($rel.name -match "\(withdrawn\)") { throw "$tag was withdrawn. Give the changes the next version number." }
+          if ("${{ inputs.prerelease }}" -ne "true") { throw "$tag is a test build: it is released from Release control in NEXUS, not from here." }
+          gh release edit $tag --title "NEXUS $tag" --notes-file (Join-Path $env:RUNNER_TEMP "notes-building.md") --repo "${{ github.repository }}"
       - name: Build NSIS + MSI installers
         uses: tauri-apps/tauri-action@v0
         env:
@@ -101,7 +129,7 @@ jobs:
           # Installing a release over an older version keeps the user's data (it lives in %APPDATA%, not in the program folder).
           tagName: ${{ inputs.publish && 'v__VERSION__' || (startsWith(github.ref, 'refs/tags/v') && github.ref_name || '') }}
           releaseName: ${{ inputs.publish && 'NEXUS v__VERSION__' || (startsWith(github.ref, 'refs/tags/v') && format('NEXUS {0}', github.ref_name) || '') }}
-          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseBody: ${{ inputs.publish && inputs.prerelease && steps.notes.outputs.building || steps.notes.outputs.body }}
           releaseDraft: ${{ !inputs.publish }}
           prerelease: ${{ inputs.publish && inputs.prerelease || false }}
       - name: Publish the installer's checksum
@@ -142,6 +170,18 @@ jobs:
           [IO.File]::WriteAllText("$dest.sha256", "$hash  $name`n")
           gh release upload "v$version" $dest "$dest.sha256" --clobber --repo "${{ github.repository }}"
           Write-Host "Published $name ($hash)"
+      - name: The test build is complete
+        # Every file is in place: the tag moves to this commit and the marker that kept it from being approved goes.
+        # It stays a test build; only Release control in NEXUS releases it.
+        if: ${{ inputs.publish && inputs.prerelease }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v$((Get-Content package.json -Raw | ConvertFrom-Json).version)"
+          gh api -X PATCH "repos/${{ github.repository }}/git/refs/tags/$tag" -f "sha=$env:GITHUB_SHA" -F force=true | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "The tag could not be moved to this build." }
+          gh release edit $tag --notes-file (Join-Path $env:RUNNER_TEMP "notes.md") --repo "${{ github.repository }}"
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:

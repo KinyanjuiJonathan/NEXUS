@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Download, FlaskConical, MessageSquarePlus, RefreshCw } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { appFlavor, installUpdate, latestRelease, native, openExternal, openTypingLab, releaseStatus, idleSeconds, runStagedUpdate, stageUpdate, unstageUpdate, type ReleaseInfo, type VersionStatus } from "@/lib/platform";
-import { decideUpdate } from "@/lib/releaseControl";
+import { buildOf, decideUpdate, isBuilding, newerBuild } from "@/lib/releaseControl";
 import { isBusy, useTyper } from "@/lib/typer/controller";
 import { ReleaseControl } from "./ReleaseControl";
 import { CHANGELOG, versionLabel } from "@/lib/changelog";
@@ -37,8 +37,11 @@ let pending: string | null = null;
 const later = new Map<string, number>();
 const offered = new Set<string>();
 
+/** A version can be built again with more changes: each build is asked about once. */
+const keyOf = (rel: ReleaseInfo) => `${rel.version}+${buildOf(rel.notes)}`;
+const fresher = (rel: ReleaseInfo) => isNewer(rel.version, __APP_VERSION__) || newerBuild(rel, __APP_VERSION__, __APP_BUILD_NO__);
 const putOff = (rel: ReleaseInfo) => {
-  later.set(rel.version, Date.now() + LATER_MS);
+  later.set(keyOf(rel), Date.now() + LATER_MS);
   pending = null;
   void unstageUpdate().catch(() => {});
 };
@@ -46,7 +49,7 @@ const putOff = (rel: ReleaseInfo) => {
 /** At start-up, and when going back from a withdrawn version: install after a short notice, unless the user says Later. */
 function installSoon(rel: ReleaseInfo, name: string, goingBack: boolean) {
   const s = nexus();
-  pending = rel.version;
+  pending = keyOf(rel);
   let cancelled = false;
   const id = s.toast({
     kind: goingBack ? "warning" : "info",
@@ -74,7 +77,7 @@ function installSoon(rel: ReleaseInfo, name: string, goingBack: boolean) {
  */
 async function installWhenAway(rel: ReleaseInfo, name: string) {
   const s = nexus();
-  pending = rel.version;
+  pending = keyOf(rel);
   try {
     await stageUpdate(rel);
   } catch {
@@ -121,7 +124,7 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
   try {
     let rel = await latestRelease(s.settings.updateTestBuilds);
     let status: VersionStatus | null | undefined;
-    if (rel?.prerelease && !isNewer(rel.version, __APP_VERSION__)) {
+    if (rel?.prerelease && !fresher(rel)) {
       // This copy is on the newest test build, or ahead of it. If its own version was withdrawn, it
       // follows the version everyone runs, like every other copy.
       status = await releaseStatus(`v${__APP_VERSION__}`).catch(() => null);
@@ -135,30 +138,30 @@ export async function checkForUpdate(report: boolean): Promise<ReleaseInfo | nul
       s.toast({
         kind: "info",
         title: `${name} is available`,
-        body: `You have ${__APP_VERSION__}. ${r.prerelease ? "This is a test build: only you are offered it. " : ""}${direct ? "Install now downloads it, checks it and updates NEXUS without the installer's questions." : "Installing the new version over this one keeps your data."} Your tasks, history and settings are kept.`,
+        body: `You have ${__APP_VERSION__}${newerBuild(r, __APP_VERSION__, __APP_BUILD_NO__) ? `, build ${__APP_BUILD_NO__}; this is build ${buildOf(r.notes)} of the same version, with more changes` : ""}. ${r.prerelease ? "This is a test build: only you are offered it. " : ""}${direct ? "Install now downloads it, checks it and updates NEXUS without the installer's questions." : "Installing the new version over this one keeps your data."} Your tasks, history and settings are kept.`,
         action: direct ? { label: "Install now", run: () => void install(r, name) } : { label: "Open download page", run: page },
         keep: true,
         ttl: 0,
       });
     // a test build (only with "Get test builds" on) is offered, never installed by itself
     if (rel?.prerelease) {
-      if (isNewer(rel.version, __APP_VERSION__)) {
-        if (report || !offered.has(rel.version)) offer(rel);
-        offered.add(rel.version);
+      if (fresher(rel) && !isBuilding(rel.notes)) {
+        if (report || !offered.has(keyOf(rel))) offer(rel);
+        offered.add(keyOf(rel));
         return rel;
       }
     } else {
       const ahead = !!rel && isNewer(__APP_VERSION__, rel.version);
       if (ahead && status === undefined) status = await releaseStatus(`v${__APP_VERSION__}`).catch(() => null);
-      const d = decideUpdate({ current: __APP_VERSION__, latest: rel ? { version: rel.version, notes: rel.notes } : null, status: status ?? null, preview: false, schema: flavor.schema });
-      const waiting = !!rel && !report && (pending === rel.version || (later.get(rel.version) ?? 0) > Date.now());
+      const d = decideUpdate({ current: __APP_VERSION__, build: __APP_BUILD_NO__, latest: rel ? { version: rel.version, notes: rel.notes } : null, status: status ?? null, preview: false, schema: flavor.schema });
+      const waiting = !!rel && !report && (pending === keyOf(rel) || (later.get(keyOf(rel)) ?? 0) > Date.now());
       if (waiting) return rel;
       if (rel && d.kind === "update") {
         if (direct && s.settings.updateAuto && !report) {
           if (performance.now() < STARTUP_MS) installSoon(rel, name, false);
           else await installWhenAway(rel, name);
-        } else if (report || !offered.has(rel.version)) {
-          offered.add(rel.version);
+        } else if (report || !offered.has(keyOf(rel))) {
+          offered.add(keyOf(rel));
           offer(rel);
         }
         return rel;
