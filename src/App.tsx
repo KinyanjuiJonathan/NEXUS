@@ -17,6 +17,7 @@ import { CommandPalette } from "@/components/CommandBar";
 import { SmartReschedule } from "@/components/SmartReschedule";
 import { AutoPlanDialog } from "@/components/AutoPlanDialog";
 import { RescheduleAllDialog } from "@/components/RescheduleAll";
+import { PostponeDialog } from "@/components/Postpone";
 import { WorkPlanDialog } from "@/components/WorkPlan";
 import { TimeHoursDialog } from "@/components/TimeHours";
 import { RoutineDialog } from "@/components/Routine";
@@ -206,7 +207,7 @@ export default function App() {
         // First use of the day: ask when the user intends to work (not on top of another dialog).
         const st = nexus();
         const u = useUI.getState();
-        const busy = u.workPlan || u.timeHours || u.routine || u.taskEditor.open || u.eventEditor.open || u.command.open || u.autoPlan || u.rescheduleAll || !!u.reschedule;
+        const busy = u.workPlan || u.timeHours || u.routine || u.taskEditor.open || u.eventEditor.open || u.command.open || u.autoPlan || u.rescheduleAll || !!u.postpone || !!u.reschedule;
         // Sleep time with the computer still in use: one reminder a night.
         const sleep = st.ready ? routineNow(now, st.settings.routine, "sleep") : null;
         const w = activeSession(st.workSessions);
@@ -386,6 +387,7 @@ export default function App() {
         <SmartReschedule />
         <AutoPlanDialog />
         <RescheduleAllDialog />
+        <PostponeDialog />
         <WorkPlanDialog />
         <TimeHoursDialog />
         <RoutineDialog />

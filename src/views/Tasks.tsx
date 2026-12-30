@@ -150,7 +150,7 @@ export default function Tasks() {
     }
   };
 
-  const rowProps = { categories, now, hour12: settings.hour12, texasZone: settings.texasZone, warnMin: settings.deadlineWarningMin };
+  const rowProps = { categories, now, hour12: settings.hour12, texasZone: settings.texasZone, warnMin: settings.deadlineWarningMin, canPostpone: view === "today" };
 
   const inHistory = HISTORY.some((v) => v.id === view);
   const showHistory = historyOpen || inHistory;

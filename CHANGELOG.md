@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.68 (30 December 2026)
+
+**Postpone a task from Today**
+- "Postpone" on every task in Today, late ones included: Later today, Tomorrow, Next week (from Monday), or a chosen date and time. The first three use the first free working time and show it before you choose; a chosen time is used exactly, and flexible tasks there make room.
+- The time reserved for the task moves with it (parts planned for later days stay), time already clocked is kept, and a due time that would pass first moves along. A task under way stops being active. Undo restores all of it.
+- Moving to a later day counts towards the archive limit, as before. When this one would reach it, the window says so and offers to keep the task on the list.
+- A repeating task can be skipped to its next date instead. Fixed and important appointments are never moved: the window says to change them on the calendar.
+- No change to the data format.
+
 ## v1.1.67 (30 December 2026)
 
 **Clearer task lists**

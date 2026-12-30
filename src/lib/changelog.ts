@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.68",
+    date: "2026-12-30",
+    title: "Postpone a task from Today",
+    changes: [
+      "Every task in Today has a Postpone button: later today, tomorrow, next week, or a date and time you choose. Each choice shows the exact time it would get. Its time on the calendar moves too, and Undo puts everything back.",
+      "When a postponement would send the task to the Archive, the window says so first, and you can keep it on your list.",
+    ],
+  },
+  {
     version: "1.1.67",
     date: "2026-12-30",
     title: "Clearer task lists",

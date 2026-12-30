@@ -50,6 +50,12 @@ export function noteMove(cur: TaskDelay | undefined, from: number, to: number, n
   return null;
 }
 
+/** Whether putting this task off to a later day now would reach the limit and send it to the Archive. */
+export function willArchive(delay: TaskDelay | undefined, rules: ArchiveRules, now: number, zone: string): boolean {
+  const days = delay?.days ?? [];
+  return rules.enabled && days.length + (days.includes(dayOf(now, zone)) ? 0 : 1) >= rules.postponed;
+}
+
 /** Why a task should be archived now, or null to leave it. */
 export function staleReason(t: Task, blocks: CalendarEvent[], delay: TaskDelay | undefined, rules: ArchiveRules, now: number, activeTaskId: string | null): string | null {
   if (!rules.enabled || t.deletedAt || t.archivedAt || t.status === "done" || t.recurrence || t.id === activeTaskId) return null;

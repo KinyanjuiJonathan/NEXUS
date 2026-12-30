@@ -75,6 +75,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.68": [
+    { id: "postpone", title: "Postpone a task", how: "Under Tasks, Today, press Postpone on a task. Each choice shows the exact new time. Choose Tomorrow: the task leaves Today and appears under Tomorrow & later, and on the calendar. Press Undo in the message: it is back where it was.", open: "tasks" },
+  ],
   "1.1.67": [
     { id: "task-lists", title: "The new task lists", how: "Open Tasks. The numbers beside Today, Tomorrow & later and No date add up to All open tasks. Late tasks are at the top of Today. Tomorrow & later has headings by week. Press History for Completed, Archive and Trash.", open: "tasks" },
     { id: "task-added-where", title: "A new task says where it went", how: "In Today, type a task without a date and press Add. If it was not planned for today, a message says which list it is in, and Show it opens that list.", open: "tasks" },

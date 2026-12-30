@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { motion } from "framer-motion";
-import { Archive, ArchiveRestore, CalendarCheck, Check, Clock, CopyPlus, TimerReset, GripVertical, ListChecks, Lock, Pause, Play, Repeat, RotateCcw, Trash2, TriangleAlert, Undo2 } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarArrowUp, CalendarCheck, Check, Clock, CopyPlus, TimerReset, GripVertical, ListChecks, Lock, Pause, Play, Repeat, RotateCcw, Trash2, TriangleAlert, Undo2 } from "lucide-react";
 import type { Category, Task } from "@/data/types";
 import { deadlineInfo, spentVsEstimate, humanDuration } from "@/lib/countdown";
 import { formatWithZone, KENYA_ZONE, formatTime, zoneAbbr } from "@/lib/time";
@@ -48,9 +48,11 @@ interface Props {
   active: boolean;
   dragHandle?: React.HTMLAttributes<HTMLButtonElement>;
   compact?: boolean;
+  /** Show the Postpone button (the Today list). */
+  canPostpone?: boolean;
 }
 
-export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12, texasZone, warnMin, active, dragHandle, compact }: Props) {
+export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12, texasZone, warnMin, active, dragHandle, compact, canPostpone }: Props) {
   const s = nexus();
   const delay = useNexus((st) => st.settings.taskDelays[t.id]);
   const done = t.status === "done";
@@ -126,6 +128,11 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
         )}
         {!compact && t.subtasks.length > 0 && !done && <ProgressBar value={subDone / t.subtasks.length} className="mt-2 max-w-[240px] !h-1" />}
       </button>
+      {canPostpone && !done && !t.deletedAt && !t.archivedAt && (
+        <button type="button" onClick={() => useUI.getState().openPostpone(t.id)} aria-label={`Postpone ${t.title}`} title="Do this later: today, tomorrow, next week or a time you choose" className="order-last shrink-0 self-center inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-line text-xs font-medium text-fg-2 hover:text-accent hover:border-accent transition">
+          <CalendarArrowUp size={13} /> Postpone
+        </button>
+      )}
       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         {t.deletedAt ? (
           <>

@@ -22,6 +22,9 @@ interface UIState {
   reschedule: MissedItem | null;
   autoPlan: boolean;
   rescheduleAll: boolean;
+  /** The task being put off, while its dialog is open. */
+  postpone: string | null;
+  openPostpone(taskId: string | null): void;
   /** "When do you intend to work?" dialog, and until when it should not open by itself. */
   workPlan: boolean;
   workPlanSnooze: number;
@@ -80,6 +83,8 @@ export const useUI = create<UIState>((set) => ({
   autoPlan: false,
   openAutoPlan: (autoPlan) => set({ autoPlan }),
   rescheduleAll: false,
+  postpone: null,
+  openPostpone: (postpone) => set({ postpone }),
   workPlan: false,
   workPlanSnooze: 0,
   timeHours: false,

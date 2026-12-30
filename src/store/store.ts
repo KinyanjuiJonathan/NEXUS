@@ -37,6 +37,7 @@ import type { Interval } from "@/lib/schedule";
 import { planTasks, type PlanBlock, type PlanOptions, type PlanResult } from "@/lib/planner";
 import { humanDuration } from "@/lib/countdown";
 import { formatTime, formatWithZone } from "@/lib/time";
+import { heldBlock, planPostpone, type PostponePlan, type PostponeTo } from "@/lib/smart/postpone";
 import { DEFAULT_ARCHIVE_RULES, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
 import type { SchedOrder } from "@/data/types";
 
@@ -280,6 +281,13 @@ export interface NexusState {
    * (a task with no block gets one starting now). It stops being overdue and what follows moves along.
    */
   giveMoreTime(taskId: string, byMs: number): Promise<boolean>;
+  /** Where postponing a task would put it, for the choices in the dialog. Null: no such time, or its time is fixed. */
+  postponePlan(taskId: string, target: PostponeTo): PostponePlan | null;
+  /**
+   * Put one task off. Its time today moves (with its due time, when that would pass first) and it is no longer
+   * under way. A later day counts as a postponement; `keep` starts that count again, so it is not archived for it.
+   */
+  postponeTask(taskId: string, target: PostponeTo, keep?: boolean): Promise<boolean>;
   /** Set how long a task takes. The time reserved for it on the schedule is lengthened or shortened to match, so the task and its block always say the same. */
   setTaskMinutes(taskId: string, minutes: number): Promise<boolean>;
   /** Start this queued task now. The task under way gives up its place: what is left of it follows straight after. */
@@ -1821,6 +1829,72 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const moved = describeChanges(before);
         get().log("task_rescheduled", task.title, `Given ${humanDuration(byMs)} from ${formatWithZone(to.start, s.homeZone, s.hour12)}`, taskId);
         get().toast({ kind: "success", title: `${humanDuration(byMs)} reserved from now`, body: `“${task.title}” runs until ${formatTime(to.end, s.homeZone, s.hour12)} and is no longer overdue.${moved.length ? `\n${moved.length} later task${moved.length === 1 ? "" : "s"} moved along.` : ""}`, ttl: 9000 });
+        return true;
+      },
+
+      postponePlan(taskId, target) {
+        const s = get().settings;
+        const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt && !t.archivedAt && t.status !== "done");
+        if (!task || task.recurrence || heldBlock(taskId, get().events, now())) return null;
+        return planPostpone(task, get().events, get().workSessions, now(), get().slotSettings(), s.homeZone, target, s.autoPlaceNewTasks);
+      },
+
+      async postponeTask(taskId, target, keep = false) {
+        if (target.mode === "at" && target.at <= now()) return false;
+        const plan = get().postponePlan(taskId, target);
+        const task = get().tasks.find((t) => t.id === taskId);
+        if (!plan || !task) return false;
+        const ts = now();
+        const s = get().settings;
+        const before = get().events;
+        const delay = s.taskDelays[taskId] ?? null;
+        const wasActive = s.activeTaskId === taskId;
+        let created: CalendarEvent | null = null;
+        if (wasActive) await get().setActiveTask(null);
+        const [first, ...rest] = plan.blocks;
+        if (first) {
+          const clocks = plan.blocks.map((e) => blockClock(e, get().workSessions, ts));
+          const worked = clocks.reduce((n, c) => n + c.workedMs, 0);
+          const sched = first.sched ?? {};
+          const history = [...(sched.history ?? []), { at: ts, from: [first.startAt, first.endAt] as [number, number], to: [plan.to.start, plan.to.end] as [number, number], reason: "queue" as const }].slice(-20);
+          await saveEvent({
+            ...first,
+            title: rest.length ? task.title : first.title,
+            startAt: plan.to.start,
+            endAt: plan.to.end,
+            sched: { ...sched, ...(worked > 0 ? { workedMs: worked, targetMs: clocks.reduce((n, c) => n + c.targetMs, 0), creditedTo: null } : {}), origin: "user", moves: 0, history, attention: null },
+            updatedAt: ts,
+          });
+          for (const e of rest) await saveEvent({ ...e, deletedAt: ts, updatedAt: ts, sched: { ...(e.sched ?? {}), removed: "merged" } });
+        } else if (plan.reserve) {
+          created = await get().addEvent({ title: task.title, startAt: plan.to.start, endAt: plan.to.end, taskId, tz: s.homeZone, fixed: false, reminders: [], sched: { origin: "user", moves: 0 } });
+        }
+        const is = get().events.find((e) => e.id === (first?.id ?? created?.id));
+        if (is && target.mode === "at") await ripple(first ?? is, is, before, true);
+        const cur = get().tasks.find((t) => t.id === taskId)!;
+        await saveTask({ ...cur, dueAt: plan.dueAt, status: "todo", updatedAt: ts });
+        if (keep) await setDelay(taskId, { days: [], keptAt: ts });
+        else await noteDelay(taskId, plan.from, plan.to.start);
+        const when = formatWithZone(plan.to.start, s.homeZone, s.hour12);
+        const moved = describeChanges(before).length - (first ? 1 : 0);
+        get().log("task_rescheduled", task.title, `Postponed → ${when}`, taskId);
+        get().toast({
+          kind: "success",
+          title: `Postponed: ${task.title}`,
+          body: `${plan.reserve ? "Now planned for" : "Now due"} ${when}.${plan.reserve && task.dueAt != null && plan.dueAt !== task.dueAt ? " Its due time moved with it." : ""}${moved > 0 ? ` ${moved} other task${moved === 1 ? "" : "s"} moved to make room.` : ""}`,
+          action: {
+            label: "Undo",
+            run: () => void (async () => {
+              if (created) await saveEvent({ ...created, deletedAt: now(), updatedAt: now() });
+              await restoreEvents(before);
+              const t = get().tasks.find((x) => x.id === taskId);
+              if (t) await saveTask({ ...t, dueAt: task.dueAt, status: task.status, updatedAt: now() });
+              if (wasActive) await get().setActiveTask(taskId);
+              await setDelay(taskId, delay);
+            })(),
+          },
+          ttl: 12_000,
+        });
         return true;
       },
 
