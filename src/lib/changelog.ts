@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.70",
+    date: "2026-12-30",
+    title: "How long the computer is on but idle",
+    changes: [
+      "The Work clock shows today's idle time beside the time worked: the computer was on, but nobody used the keyboard or mouse. It counts whether or not you are clocked in. Sleep and switched-off time are not counted.",
+      "Press it to see when it was idle, how long the computer was on, and the last 7 days.",
+    ],
+  },
+  {
     version: "1.1.69",
     date: "2026-12-30",
     title: "Create tasks from JSON or Excel",

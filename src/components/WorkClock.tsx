@@ -8,6 +8,9 @@ import { formatClock, hoursMinutes as humanDuration } from "@/lib/countdown";
 import { formatTime } from "@/lib/time";
 import { Button, Card, cx } from "./ui";
 import { useUI } from "@/store/ui";
+import { native } from "@/lib/platform";
+import { pcTotals } from "@/lib/pcTime";
+import { usePcTime } from "./usePcTime";
 import { dayKey, hoursFor, workHours } from "@/lib/workPlan";
 
 /** Work clock state for any component. */
@@ -26,7 +29,7 @@ export function useWorkClock() {
  * and resumes by itself from keyboard/mouse activity; the buttons are for
  * taking a break or ending the day by hand.
  */
-export function WorkClockCard({ className }: { className?: string }) {
+export function WorkClockCard({ className, onIdle }: { className?: string; onIdle?: () => void }) {
   const { now, active, pause, todayMs, sessionMs, settings, sessions, dayStart } = useWorkClock();
   const s = nexus();
   const idleToday = useMemo(
@@ -37,13 +40,20 @@ export function WorkClockCard({ className }: { className?: string }) {
   // hours and minutes large, seconds small
   const sec = Math.floor(todayMs / 1000);
   const clock = { hm: `${Math.floor(sec / 3600)}:${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}`, s: String(sec % 60).padStart(2, "0") };
+  // the computer was on but nobody used it, whether or not the clock was running
+  const pcDays = usePcTime(2);
+  const pc = useMemo(() => pcTotals(pcDays, dayStart, dayStart + 36 * 3600_000), [pcDays, dayStart]);
+  const idleMin = Math.floor(pc.idleMs / 60_000);
+  const idleHint = native
+    ? `Computer idle today: ${humanDuration(pc.idleMs)} of the ${humanDuration(pc.onMs)} it was on. Idle means on, with no keyboard or mouse input. Press for details.`
+    : "Computer idle time is counted in the NEXUS desktop app";
   // what the tooltip spells out; the card shows only the two that matter at a glance
   const details = [
     active ? `Clocked in since ${formatTime(active.startedAt, settings.homeZone, settings.hour12)}` : "Not clocked in",
     active && sessionMs !== todayMs ? `This session: ${humanDuration(sessionMs)}` : "",
     idleToday > 60_000 ? `Away ${humanDuration(idleToday)} (not counted)` : "",
   ].filter(Boolean);
-  const summary = [active ? `since ${formatTime(active.startedAt, settings.homeZone, settings.hour12)}` : "", idleToday > 60_000 ? `away ${humanDuration(idleToday)}` : ""].filter(Boolean).join(" · ") || "ready when you are";
+  const summary = [active ? `since ${formatTime(active.startedAt, settings.homeZone, settings.hour12)}` : ""].filter(Boolean).join(" · ") || "ready when you are";
   const held = settings.workAuto && settings.workAutoHoldDay === DateTime.fromMillis(now, { zone: settings.homeZone }).toISODate();
   const working = !!active && !pause;
   const status = !active
@@ -72,12 +82,26 @@ export function WorkClockCard({ className }: { className?: string }) {
         </span>
       </div>
       <div className="px-5 pt-2.5 pb-4 flex flex-col gap-2 flex-1">
-        <div className="flex items-baseline gap-2 min-w-0">
-          <div className="font-mono tabular font-semibold leading-none whitespace-nowrap" aria-label={`${formatClock(todayMs)} worked today`}>
-            <span className="text-[34px]">{clock.hm}</span>
-            <span className="text-[15px] text-muted">:{clock.s}</span>
+        {/* one line of a fixed height: worked, and beside it the computer's idle time */}
+        <div className="flex items-center h-[34px] min-w-0">
+          <div className="min-w-0 flex items-baseline gap-1.5">
+            <div className="font-mono tabular font-semibold leading-none whitespace-nowrap" aria-label={`${formatClock(todayMs)} worked today`}>
+              <span className="text-[28px]">{clock.hm}</span>
+              <span className="text-[13px] text-muted">:{clock.s}</span>
+            </div>
+            <span className="text-[11px] text-muted truncate">worked</span>
           </div>
-          <span className="text-xs text-muted truncate">worked today</span>
+          <button
+            type="button"
+            onClick={onIdle}
+            disabled={!onIdle}
+            title={idleHint}
+            aria-label={idleHint}
+            className="ml-auto shrink-0 flex items-baseline gap-1.5 border-l border-line pl-3 rounded-r-lg enabled:hover:text-accent"
+          >
+            <span className="font-mono tabular font-semibold leading-none text-[18px] text-warning">{native ? `${Math.floor(idleMin / 60)}:${String(idleMin % 60).padStart(2, "0")}` : "–:––"}</span>
+            <span className="text-[11px] text-muted">idle</span>
+          </button>
         </div>
         {/* one quiet line instead of a column of details; the full breakdown is in the tooltip */}
         <div className="flex items-center gap-2 text-[11px] text-muted tabular min-w-0" title={details.join("\n")}>

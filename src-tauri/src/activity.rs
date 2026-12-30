@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 
 use nexus_core::activity::{Sample, Tracker};
 use nexus_core::now_ms;
+use nexus_core::pctime::{self, PcTime};
 use serde::Serialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -43,11 +44,13 @@ pub struct ActivitySnapshot {
 pub struct ActivityState {
     threshold_ms: AtomicU64,
     snapshot: Mutex<ActivitySnapshot>,
+    /// How long the PC was on and idle today, saved with every heartbeat.
+    pc: Mutex<PcTime>,
 }
 
 impl ActivityState {
     pub fn new() -> Self {
-        Self { threshold_ms: AtomicU64::new(DEFAULT_THRESHOLD_MS), snapshot: Mutex::new(ActivitySnapshot::default()) }
+        Self { threshold_ms: AtomicU64::new(DEFAULT_THRESHOLD_MS), snapshot: Mutex::new(ActivitySnapshot::default()), pc: Mutex::new(PcTime::default()) }
     }
 }
 
@@ -73,14 +76,39 @@ fn sample(_check_lock: bool, _was_locked: bool) -> Option<(u64, bool)> {
 
 /// Remember that NEXUS was running and watching at this moment.
 pub fn beat(app: &AppHandle) {
+    let changed = app.state::<ActivityState>().pc.lock().ok().and_then(|mut p| p.take_changed());
     if let Ok(store) = app.state::<AppState>().store() {
         let _ = store.set_setting(HEARTBEAT_KEY, &json!(now_ms()));
+        if let Some(day) = changed {
+            let _ = store.put_record(pctime::KIND, &json!(day));
+        }
     };
+}
+
+/// What was stored for today before a restart; days older than a year or so go.
+fn resume_pc_time(app: &AppHandle) {
+    let today = pctime::day_id(now_ms());
+    let stored = app.state::<AppState>().store().ok().and_then(|store| {
+        let _ = store.prune_records(pctime::KIND, &pctime::oldest_id(now_ms()));
+        store.list_records_from(pctime::KIND, &today).ok()
+    });
+    let day = stored.unwrap_or_default().into_iter().filter_map(|v| serde_json::from_value::<pctime::Day>(v).ok()).find(|d| d.id == today);
+    if let (Some(day), Ok(mut pc)) = (day, app.state::<ActivityState>().pc.lock()) {
+        pc.resume(day);
+    };
+}
+
+/// The on and idle spans of the last `days` days, today's up to the last half minute.
+#[tauri::command]
+pub fn pc_time(app: AppHandle, days: i64) -> Result<Vec<serde_json::Value>, String> {
+    let from = pctime::day_id(now_ms() - days.clamp(1, pctime::KEEP_DAYS) * 86_400_000);
+    app.state::<AppState>().store().map_err(|e| e.to_string())?.list_records_from(pctime::KIND, &from).map_err(|e| e.to_string())
 }
 
 pub fn start(app: AppHandle) {
     let spawned = std::thread::Builder::new().name("nexus-activity".into()).spawn(move || {
         let started = Instant::now();
+        resume_pc_time(&app);
         let mut tracker = Tracker::new(DEFAULT_THRESHOLD_MS, LONG_IDLE_MS);
         let mut locked = false;
         let mut tick: u32 = 0;
@@ -93,7 +121,12 @@ pub fn start(app: AppHandle) {
             let state = app.state::<ActivityState>();
             if let Some((idle_ms, now_locked)) = sample(tick.is_multiple_of(2), locked) {
                 locked = now_locked;
-                tracker.set_threshold(state.threshold_ms.load(Ordering::Relaxed));
+                let threshold = state.threshold_ms.load(Ordering::Relaxed);
+                tracker.set_threshold(threshold);
+                let finished = state.pc.lock().ok().and_then(|mut p| p.feed(now_ms(), idle_ms, threshold));
+                if let (Some(day), Ok(store)) = (finished, app.state::<AppState>().store()) {
+                    let _ = store.put_record(pctime::KIND, &json!(day));
+                }
                 let events = tracker.feed(Sample { now_ms: now_ms(), mono_ms: started.elapsed().as_millis() as u64, idle_ms, locked });
                 if let Ok(mut snap) = state.snapshot.lock() {
                     *snap = ActivitySnapshot {

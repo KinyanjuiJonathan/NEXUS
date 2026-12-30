@@ -144,7 +144,7 @@ export default function Insights() {
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
         <Stat label="Estimate accuracy" value={ins.estimate.bias == null ? "—" : `${Math.round(ins.estimate.bias * 100)}%`} icon={<Target size={18} />} sub={ins.estimate.bias == null ? "Need tracked tasks with estimates" : "actual ÷ estimated time"} />
         <Stat label="Work sessions" value={ins.sessions.count} icon={<Clock size={18} />} sub={ins.sessions.count ? `avg ${humanDuration(ins.sessions.avgMin * 60_000)}` : undefined} />
-        <Stat label="Idle not counted" value={humanDuration(ins.sessions.idlePausedMin * 60_000)} icon={<Gauge size={18} />} sub={`${ins.sessions.autoPauses} auto-pauses`} />
+        <Stat label="Away while clocked in" value={humanDuration(ins.sessions.idlePausedMin * 60_000)} icon={<Gauge size={18} />} sub={`${ins.sessions.autoPauses} auto-pauses`} />
         <Stat label="Completion streak" value={`${ins.streak} day${ins.streak === 1 ? "" : "s"}`} icon={<Flame size={18} />} tone="var(--warning)" />
       </div>
     </div>

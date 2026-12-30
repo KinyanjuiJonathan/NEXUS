@@ -1,3 +1,4 @@
+import type { PcDay } from "./pcTime";
 import { isTauri } from "@/data/backend";
 import type { OverlayMode, Shortcuts } from "@/data/types";
 import type { StartupStatus } from "@/lib/startup";
@@ -138,6 +139,11 @@ export async function activityState(): Promise<ActivitySnapshot | null> {
 /** Tell the monitor how long without input counts as away. */
 export async function activityConfigure(idleSeconds: number) {
   if (native) await invokeSafe("activity_configure", { idleSeconds: Math.round(idleSeconds) }).catch(() => {});
+}
+
+/** How long the PC was on and idle in the last `days` days; empty in a plain browser. */
+export async function pcTime(days: number): Promise<PcDay[]> {
+  return native ? invokeSafe<PcDay[]>("pc_time", { days }) : [];
 }
 
 // ---------------------------------------------------------------- idle detection

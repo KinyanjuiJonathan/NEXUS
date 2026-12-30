@@ -75,6 +75,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.70": [
+    { id: "idle-time", title: "Computer idle time", how: "On the Dashboard, look at the Work clock: the idle time is on the right of its big number. Leave the keyboard and mouse alone for three minutes: it grows by about three. Press it for the times and the last 7 days. If you can, let the PC sleep for a few minutes: that time must not be added.", open: "dashboard" },
+  ],
   "1.1.69": [
     { id: "json-tasks", title: "Tasks from JSON", how: "Under Tasks press JSON / Excel, then Copy JSON form. Paste it into Notepad, fill in a title and a due date, copy it, and paste it into the Quick add line. A window shows the task: press Add. Then press Undo in the message.", open: "tasks" },
     { id: "excel-tasks", title: "Tasks from Excel", how: "Press Copy Excel headings and paste into cell A1 in Excel. Fill in two or three rows, copy them together with the headings, and paste into Quick add. Check the dates in the list before you press Add.", open: "tasks" },

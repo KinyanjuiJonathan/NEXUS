@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { DateTime } from "luxon";
-import { CalendarCheck, Check, CheckCircle2, Flame, ListTodo, Lock, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
+import { CalendarCheck, Check, CheckCircle2, Flame, Hourglass, ListTodo, Lock, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
 import type { Task } from "@/data/types";
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
@@ -8,18 +8,23 @@ import { useNow } from "@/lib/ticker";
 import { completedToday, dayBounds, focusToday, overdueTasks, todayTasks } from "@/lib/stats";
 import { humanDuration } from "@/lib/countdown";
 import { formatTime, formatWithZone } from "@/lib/time";
+import { pcDaily } from "@/lib/pcTime";
+import { hoursMinutes } from "@/lib/countdown";
+import { BarChart } from "./Charts";
+import { usePcTime } from "./usePcTime";
 import { dayLabel } from "@/lib/smart/format";
 import { PRIORITY_META } from "./meta";
 import { confirmComplete } from "./complete";
 import { Badge, Button, EmptyState, Modal, cx } from "./ui";
 
-export type StatKind = "today" | "completed" | "overdue" | "focus";
+export type StatKind = "today" | "completed" | "overdue" | "focus" | "idle";
 
 const META: Record<StatKind, { title: string; icon: React.ReactNode }> = {
   today: { title: "Tasks today", icon: <ListTodo size={18} /> },
   completed: { title: "Completed today", icon: <CheckCircle2 size={18} /> },
   overdue: { title: "Overdue", icon: <TriangleAlert size={18} /> },
   focus: { title: "Focus time today", icon: <Flame size={18} /> },
+  idle: { title: "Computer idle time", icon: <Hourglass size={18} /> },
 };
 
 /**
@@ -33,6 +38,8 @@ export function StatDetails({ kind, onClose }: { kind: StatKind | null; onClose:
   const zone = settings.homeZone;
   const h12 = settings.hour12;
   const ui = useUI.getState();
+  const pcDays = usePcTime(9, kind === "idle");
+  const idle = useMemo(() => pcDaily(pcDays, 7, now, zone), [pcDays, now, zone]);
   const open = (t: Task) => {
     onClose();
     ui.openTask(t.id);
@@ -174,7 +181,38 @@ export function StatDetails({ kind, onClose }: { kind: StatKind | null; onClose:
     );
   }
 
-  const count = kind === "today" ? today.length : kind === "completed" ? done.length : kind === "overdue" ? overdue.length : sessions.length;
+  if (kind === "idle") {
+    const t = idle[idle.length - 1];
+    const spells = [...t.spells].filter((x) => x.end - x.start >= 60_000).sort((a, b) => b.end - b.start - (a.end - a.start)).slice(0, 8);
+    body = t.onMs ? (
+      <div className="flex flex-col gap-4">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {([["Computer on", hoursMinutes(t.onMs)], ["Idle", hoursMinutes(t.idleMs)], ["Share idle", `${Math.round((t.idleMs / t.onMs) * 100)}%`]] as const).map(([l, v]) => (
+            <div key={l} className="rounded-xl bg-hover px-3 py-2.5"><div className="text-lg font-semibold tabular">{v}</div><div className="text-[11px] text-muted">{l}</div></div>
+          ))}
+        </div>
+        {spells.length > 0 && (
+          <div>
+            <h3 className="text-xs font-semibold text-fg-2 mb-1.5">Longest idle times today</h3>
+            <ul className="flex flex-col divide-y divide-[var(--border)] rounded-xl border border-line">
+              {spells.map((x) => (
+                <li key={x.start} className="flex items-center justify-between px-3 py-2 text-sm tabular"><span className="text-fg-2">{formatTime(x.start, zone, h12)} – {now - x.end < 60_000 ? "now" : formatTime(x.end, zone, h12)}</span><b className="font-semibold">{hoursMinutes(x.end - x.start)}</b></li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <div>
+          <h3 className="text-xs font-semibold text-fg-2 mb-1.5">Last 7 days</h3>
+          <BarChart caption="Computer idle hours per day" unit="h idle" color="var(--warning)" height={110} data={idle.map((d) => ({ label: DateTime.fromMillis(d.day, { zone }).toFormat("ccc"), value: Math.round((d.idleMs / 3600_000) * 10) / 10, sub: `${DateTime.fromMillis(d.day, { zone }).toFormat("ccc d LLL")} · on ${hoursMinutes(d.onMs)}` }))} />
+        </div>
+        <p className="text-[11px] text-muted leading-relaxed">Idle: the computer is on, but the keyboard and mouse were not used for {settings.idleMinutes} minute{settings.idleMinutes === 1 ? "" : "s"} or more. That includes a locked screen, and also a video or a call you only watch. Time asleep, switched off, or with NEXUS closed is not counted.</p>
+      </div>
+    ) : (
+      <EmptyState icon={<Hourglass size={22} />} title="Nothing recorded yet" body="NEXUS counts from now on, while it is running, also from the tray." />
+    );
+  }
+
+  const count = kind === "idle" ? hoursMinutes(idle[idle.length - 1].idleMs) : kind === "today" ? today.length : kind === "completed" ? done.length : kind === "overdue" ? overdue.length : sessions.length;
   return (
     <Modal
       open={!!kind}

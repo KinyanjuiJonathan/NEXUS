@@ -302,6 +302,7 @@ pub fn run() {
             typer::typer_status,
             activity::activity_state,
             activity::activity_configure,
+            activity::pc_time,
             relay::relay_point,
             relay::relay_clipboard,
             relay::relay_copy,

@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.70 (30 December 2026)
+
+**How long the computer is on but idle**
+- The Work clock card shows today's computer idle time beside the time worked; the card keeps its size. Pressing it shows the time on, the share idle, the longest idle times today and the last 7 days.
+- Idle: no keyboard or mouse input for as long as the work clock's inactivity limit (1 minute unless changed), counted from the last input. A locked screen counts. Sleep, hibernation, switched off, and time while NEXUS is closed do not. Clocked in or not makes no difference.
+- Recorded on this PC only, for 400 days, by the Windows part, so it is right while the window is minimised or in the tray.
+- Insights: "Idle not counted" is now called "Away while clocked in", because that is what it measures.
+- No change to the data format.
+
 ## v1.1.69 (30 December 2026)
 
 **Create tasks from JSON or Excel**

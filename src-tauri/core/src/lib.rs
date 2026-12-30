@@ -9,6 +9,7 @@ pub mod migrations;
 pub mod models;
 pub mod ocrprep;
 pub mod openai;
+pub mod pctime;
 pub mod perf;
 pub mod recovery;
 pub mod typequest;
@@ -217,6 +218,22 @@ impl Store {
             out.push(serde_json::from_str(&row?)?);
         }
         Ok(out)
+    }
+
+    /// The records of one kind whose id is `from` or later.
+    pub fn list_records_from(&self, kind: &str, from: &str) -> Result<Vec<Value>> {
+        let mut stmt = self.conn.prepare("SELECT data FROM records WHERE kind = ?1 AND id >= ?2 ORDER BY id")?;
+        let rows = stmt.query_map([kind, from], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(serde_json::from_str(&row?)?);
+        }
+        Ok(out)
+    }
+
+    /// Remove the records of one kind whose id comes before `id`.
+    pub fn prune_records(&self, kind: &str, id: &str) -> Result<usize> {
+        Ok(self.conn.execute("DELETE FROM records WHERE kind = ?1 AND id < ?2", params![kind, id])?)
     }
 
     /// Insert or replace one record. The record must carry a non-empty string `id`.
