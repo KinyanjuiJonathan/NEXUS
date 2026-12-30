@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.73",
+    date: "2026-12-30",
+    title: "A calmer Today list",
+    changes: [
+      "Tasks, Today: Postpone appears when you point at a task, beside Archive and Delete.",
+    ],
+  },
+  {
     version: "1.1.72",
     date: "2026-12-30",
     title: "The calendar as a card board, and two tasks at once",

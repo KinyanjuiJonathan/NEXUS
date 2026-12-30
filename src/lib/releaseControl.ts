@@ -87,6 +87,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.73": [
+    { id: "postpone-hover", title: "Postpone appears on hover", how: "Under Tasks, Today, no row shows Postpone until you point at it. Then its icon is beside Archive and Delete. Press it: the choices open as before.", open: "tasks" },
+  ],
   "1.1.72": [
     { id: "card-board", title: "The calendar's card board", how: "Open the calendar, Week. Today is the wide column, and the red marker says You are here with the time now. Drag a card into a free slot: it moves there. Drag one onto another day. Press Undo or drag it back. Then try View, Week as, Hour grid.", open: "calendar" },
     { id: "two-tasks", title: "Two tasks at once", how: "Start a task, then press the play button on another one and choose Both at once. The Dashboard says Two tasks: 1 and 2 choose the one shown. Let a few minutes pass: both count the time. Complete one: the other carries on.", open: "tasks" },

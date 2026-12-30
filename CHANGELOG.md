@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.73 (30 December 2026)
+
+**A calmer Today list**
+- Tasks, Today: Postpone is an icon beside Archive and Delete, shown when you point at a task (or reach it with the Tab key).
+- No change to the data format.
+
 ## v1.1.72 (30 December 2026)
 
 **The calendar as a card board, and two tasks at once**

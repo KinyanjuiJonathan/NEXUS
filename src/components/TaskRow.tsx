@@ -129,11 +129,6 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
         )}
         {!compact && t.subtasks.length > 0 && !done && <ProgressBar value={subDone / t.subtasks.length} className="mt-2 max-w-[240px] !h-1" />}
       </button>
-      {canPostpone && !done && !t.deletedAt && !t.archivedAt && (
-        <button type="button" onClick={() => useUI.getState().openPostpone(t.id)} aria-label={`Postpone ${t.title}`} title="Do this later: today, tomorrow, next week or a time you choose" className="order-last shrink-0 self-center inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-line text-xs font-medium text-fg-2 hover:text-accent hover:border-accent transition">
-          <CalendarArrowUp size={13} /> Postpone
-        </button>
-      )}
       <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
         {t.deletedAt ? (
           <>
@@ -148,6 +143,7 @@ export const TaskRow = memo(function TaskRow({ task: t, categories, now, hour12,
               </IconButton>
             )}
             <IconButton label={done ? "Repeat: do this task again" : "Repeat: add one more session"} onClick={() => void askRepeat(t.id, t.title, done)}><CopyPlus size={15} /></IconButton>
+            {canPostpone && !done && !t.archivedAt && <IconButton label="Postpone: do this later today, tomorrow, next week or at a time you choose" onClick={() => useUI.getState().openPostpone(t.id)}><CalendarArrowUp size={15} /></IconButton>}
             {!t.archivedAt && <IconButton label="Archive: take it off the lists and the calendar" onClick={() => void s.archiveTask(t.id, true)}><Archive size={15} /></IconButton>}
             {t.archivedAt && <IconButton label="Unarchive" onClick={() => void s.archiveTask(t.id, false)}><ArchiveRestore size={15} /></IconButton>}
             {!done && dl.urgency === "overdue" && (
