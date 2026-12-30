@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ChevronDown, Circle, Eye, KeyRound, Package, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Circle, Eye, Hourglass, KeyRound, Package, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
 import { nexus, useNexus } from "@/store";
-import { native, openExternal, previewOpen, releaseKeyClear, releaseKeySet, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseRollBack, releaseWithdraw, type ReleaseRow } from "@/lib/platform";
+import { useUI } from "@/store/ui";
+import { appFlavor, native, openExternal, previewOpen, releaseKeyClear, releaseKeySet, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseRollBack, releaseWithdraw, type ReleaseRow } from "@/lib/platform";
 import { checkForUpdate } from "./Updates";
-import { bundleOf, fallbacks, upTo } from "@/lib/releaseControl";
+import { formatWithZone } from "@/lib/time";
+import { bundleOf, fallbacks, releaseGate, upTo, type ReleaseLimit } from "@/lib/releaseControl";
 import { confirm } from "./Confirm";
 import { Button, Input, cx, Toggle } from "./ui";
 
@@ -24,6 +26,22 @@ function Notes({ row }: { row: ReleaseRow }) {
         <ChevronDown size={12} className={cx("transition", open && "rotate-180")} /> {open ? "Hide what changed" : "What changed"}
       </button>
       {open && <pre className="mt-1.5 max-h-[260px] overflow-auto scroll-y whitespace-pre-wrap text-[12px] leading-relaxed text-fg-2 font-sans rounded-lg bg-hover p-3">{text}</pre>}
+    </div>
+  );
+}
+
+/** The manager's own brake: how many releases may go out in how many days. */
+function LimitSetting({ limit }: { limit: ReleaseLimit }) {
+  const set = (x: Partial<ReleaseLimit>) => void nexus().setSetting("releaseLimit", { ...limit, ...x });
+  const num = (k: "max" | "days", top: number, label: string) => (
+    <Input type="number" min={1} max={top} value={limit[k]} disabled={!limit.enabled} aria-label={label} className="!w-16 !h-7 text-center" onChange={(e) => set({ [k]: Math.min(top, Math.max(1, Math.round(Number(e.target.value)) || 1)) })} />
+  );
+  return (
+    <div className="flex flex-col gap-1">
+      <Toggle checked={limit.enabled} onChange={(v) => set({ enabled: v })} label="Let updates build up before a release" description="Approved versions wait and go out together as one update." />
+      <div className={cx("flex flex-wrap items-center gap-2 text-xs text-fg-2", !limit.enabled && "opacity-50")}>
+        At most {num("max", 20, "Releases allowed")} release{limit.max === 1 ? "" : "s"} every {num("days", 90, "Days")} day{limit.days === 1 ? "" : "s"}
+      </div>
     </div>
   );
 }
@@ -86,7 +104,8 @@ function Connect({ onDone }: { onDone: () => void }) {
  * roll back to.
  */
 export function ReleaseControl() {
-  const atOnce = useNexus((s) => s.settings.releaseOnApprove);
+  const { onApprove, limit, zone, hour12 } = useNexus((s) => ({ onApprove: s.settings.releaseOnApprove, limit: s.settings.releaseLimit, zone: s.settings.homeZone, hour12: s.settings.hour12 }));
+  const [allBuilds, setAllBuilds] = useState(false);
   const [connected, setConnected] = useState<boolean | null>(null);
   const [rows, setRows] = useState<ReleaseRow[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -115,6 +134,10 @@ export function ReleaseControl() {
   const latest = bundle.latest;
   const waiting = [...bundle.builds].reverse();
   const earlier = fallbacks(rows ?? []).slice(0, 6);
+  const gate = releaseGate(rows ?? [], limit, Date.now());
+  const opens = gate.nextAt != null ? formatWithZone(gate.nextAt, zone, hour12) : "";
+  /** Approving releases too, unless the limit says to wait. */
+  const atOnce = onApprove && gate.open;
   const withdrawn = (rows ?? []).filter((r) => r.withdrawn).slice(0, 4);
 
   const act = async (id: string, run: () => Promise<unknown>, done: string) => {
@@ -165,7 +188,7 @@ export function ReleaseControl() {
         for (const b of list) if (!b.approved) await releaseApprove(b.tag, true);
         if (atOnce) await releasePublish(r.tag);
       },
-      atOnce ? `${version(r.tag)} is approved and released: every copy moves to it` : `${version(r.tag)} is approved. Release it when you're ready`,
+      atOnce ? `${version(r.tag)} is approved and released: every copy moves to it` : gate.open ? `${version(r.tag)} is approved. Release it when you're ready` : `${version(r.tag)} is approved. It waits for the next release, from ${opens}`,
     );
   };
   const unapprove = (r: ReleaseRow) => act(`approve-${r.tag}`, () => releaseApprove(r.tag, false), `Approval of ${version(r.tag)} taken back`);
@@ -175,9 +198,10 @@ export function ReleaseControl() {
     const t = bundle.target;
     if (!t) return;
     const ok = await confirm({
-      title: `Release ${version(t.tag)} to everyone?`,
-      body: `${bundle.included.length > 1 ? `One update with every change in ${names(bundle.included)}. ` : ""}${EVERYONE} You can go back afterwards.`,
-      confirmLabel: "Release",
+      title: gate.open ? `Release ${version(t.tag)} to everyone?` : `Release ${version(t.tag)} before your limit ends?`,
+      danger: !gate.open,
+      body: `${gate.open ? "" : `You set at most ${limit.max} release${limit.max === 1 ? "" : "s"} every ${limit.days} day${limit.days === 1 ? "" : "s"}, so the next one is due from ${opens}. Do this only for a fix that cannot wait: the ${limit.days} day${limit.days === 1 ? "" : "s"} then start again from now. `}${bundle.included.length > 1 ? `One update with every change in ${names(bundle.included)}. ` : ""}${EVERYONE} You can go back afterwards.`,
+      confirmLabel: gate.open ? "Release" : "Release now anyway",
     });
     if (ok) await act(`release-${t.tag}`, () => releasePublish(t.tag), `${version(t.tag)} is released: every copy moves to it`);
   };
@@ -246,7 +270,15 @@ export function ReleaseControl() {
               <p className="text-[10px] uppercase tracking-widest text-muted">Next update</p>
               {bundle.builds.length > 0 && <span className="text-[11px] text-muted">{bundle.approved} of {bundle.builds.length} approved</span>}
             </div>
-            <Toggle checked={atOnce} onChange={(v) => void nexus().setSetting("releaseOnApprove", v)} label="Release to everyone as soon as I approve" description="On: approving a version sends it to every copy. Off: approved versions wait until you press Release." />
+            <LimitSetting limit={limit} />
+            <Toggle checked={onApprove} onChange={(v) => void nexus().setSetting("releaseOnApprove", v)} label="Release to everyone as soon as I approve" description={limit.enabled ? "On: approving sends it out at once when your limit allows it; if not, it waits and NEXUS reminds you. Off: approved versions wait until you press Release." : "On: approving a version sends it to every copy. Off: approved versions wait until you press Release."} />
+            {!gate.open && (
+              <div role="status" className="rounded-lg border border-[color-mix(in_oklab,var(--warning)_40%,transparent)] px-3 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                <Hourglass size={14} className="text-warning shrink-0" />
+                <span className="text-fg-2"><b className="text-fg">Building up: {bundle.included.length} approved so far.</b> You can release from {opens}.</span>
+                <span className="text-muted basis-full">Last release: {version(gate.recent[0].tag)}, {formatWithZone(gate.recent[0].at, zone, hour12)}. Going back to an earlier version is always possible.</span>
+              </div>
+            )}
             {waiting.length === 0 && <p className="text-xs text-muted">No test builds. When I publish one, it appears here.</p>}
             {waiting.length > 0 && (
               <div className="rounded-lg border border-line p-3 flex flex-col gap-2">
@@ -255,8 +287,8 @@ export function ReleaseControl() {
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {bundle.target && (
-                    <Button size="sm" variant="primary" icon={<Rocket size={13} />} disabled={!!busy} onClick={() => void release()}>
-                      {busy?.startsWith("release-") ? "Releasing…" : `Release ${version(bundle.target.tag)} to everyone`}
+                    <Button size="sm" variant={gate.open ? "primary" : "ghost"} icon={<Rocket size={13} />} disabled={!!busy} onClick={() => void release()}>
+                      {busy?.startsWith("release-") ? "Releasing…" : gate.open ? `Release ${version(bundle.target.tag)} to everyone` : "Urgent fix: release now"}
                     </Button>
                   )}
                   {bundle.newest && (
@@ -267,7 +299,7 @@ export function ReleaseControl() {
                 </div>
               </div>
             )}
-            {waiting.map((r) => (
+            {(allBuilds ? waiting : waiting.slice(0, 5)).map((r) => (
               <div key={r.tag} className={cx("rounded-lg border p-3 flex flex-col gap-2", r.approved ? "border-[color-mix(in_oklab,var(--success)_45%,transparent)]" : "border-[color-mix(in_oklab,var(--accent)_45%,transparent)] bg-[color-mix(in_oklab,var(--accent)_6%,transparent)]")}>
                 <div className="flex flex-wrap items-center gap-2">
                   {r.approved ? <CheckCircle2 size={15} className="text-success" /> : <Circle size={15} className="text-muted" />}
@@ -289,6 +321,7 @@ export function ReleaseControl() {
                 </div>
               </div>
             ))}
+            {waiting.length > 5 && <Button size="sm" variant="ghost" className="self-start" onClick={() => setAllBuilds(!allBuilds)}>{allBuilds ? "Show only the newest 5" : `Show all ${waiting.length} builds`}</Button>}
             {waiting.length > 1 && (
               <p className="text-[11px] text-muted leading-relaxed">Withdrawing a test build hides it, but its change is still inside the builds after it. To leave a change out of the update, ask for it to be taken out; a new test build then replaces it.</p>
             )}
@@ -332,4 +365,35 @@ export function ReleaseControl() {
       )}
     </div>
   );
+}
+
+/** On the PC that publishes: say once, for each version, when the limit has passed and approved updates can go out. */
+export function useReleaseReminder() {
+  const ready = useNexus((s) => s.ready);
+  useEffect(() => {
+    if (!ready || !native) return;
+    const look = async () => {
+      const { releaseLimit, releaseReminded } = nexus().settings;
+      if (!releaseLimit.enabled || (await appFlavor())?.preview || !(await releaseKeyStatus())) return;
+      const rows = await releaseList();
+      const { target, included } = bundleOf(rows);
+      if (!target || target.tag === releaseReminded || !releaseGate(rows, releaseLimit, Date.now()).open) return;
+      await nexus().setSetting("releaseReminded", target.tag);
+      nexus().toast({
+        kind: "info",
+        title: `${included.length} approved update${included.length === 1 ? " is" : "s are"} ready to release`,
+        body: `Your limit allows a release now. ${version(target.tag)} brings everything you approved.`,
+        action: { label: "Open Release control", run: () => { useUI.getState().setView("settings"); useUI.getState().openSettings("about"); } },
+        keep: true,
+        ttl: 0,
+      });
+    };
+    const quiet = () => void look().catch(() => {});
+    const first = setTimeout(quiet, 90_000);
+    const again = setInterval(quiet, 60 * 60_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(again);
+    };
+  }, [ready]);
 }

@@ -3,8 +3,9 @@ import { Bug, CheckCircle2, ClipboardCheck, ExternalLink, FlaskConical, Rocket, 
 import { nexus } from "@/store";
 import { useUI, type View } from "@/store/ui";
 import { appFlavor, openTypingLab, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseReport, setOverlayVisible, type Flavor, type ReleaseRow } from "@/lib/platform";
-import { bundleChecks, bundleOf, checksFor, problemReport, readyToPublish, type CheckAction, type CheckMark, type ReleaseCheck } from "@/lib/releaseControl";
+import { bundleChecks, bundleOf, checksFor, problemReport, readyToPublish, releaseGate, type CheckAction, type CheckMark, type ReleaseCheck } from "@/lib/releaseControl";
 import { isNewer } from "@/lib/updates";
+import { formatWithZone } from "@/lib/time";
 import { confirm } from "./Confirm";
 import { Button, Modal, Textarea, cx } from "./ui";
 
@@ -72,6 +73,7 @@ function TestPanel({ onClose }: { onClose: () => void }) {
     });
   }, []);
   const bundle = rows ? bundleOf(rows) : null;
+  const gate = releaseGate(rows ?? [], nexus().settings.releaseLimit, Date.now());
   const groups = bundle ? bundleChecks(__APP_VERSION__, bundle.latest?.tag ?? null) : [{ version: __APP_VERSION__, checks: checksFor(__APP_VERSION__) }];
   // ids are made unique per version, since versions can reuse one
   const checks: ReleaseCheck[] = groups.flatMap((g) => g.checks.map((c) => ({ ...c, id: g.version === __APP_VERSION__ ? c.id : `${g.version}:${c.id}` })));
@@ -164,10 +166,11 @@ function TestPanel({ onClose }: { onClose: () => void }) {
           <span className="text-xs text-muted tabular">{done} of {checks.length} checked</span>
           <div className="ml-auto flex flex-wrap gap-2">
             <Button variant="ghost" icon={<Bug size={14} />} disabled={busy || !report || !key} onClick={() => void send()}>Report problem</Button>
-            <Button variant={isNewest ? "outline" : "primary"} icon={<CheckCircle2 size={14} />} disabled={busy || !ready || !key} onClick={() => void approve()}>Approve</Button>
-            {isNewest && <Button variant="primary" icon={<Rocket size={14} />} disabled={busy || !ready || !key} onClick={() => void publish()}>Approve and release now</Button>}
+            <Button variant={isNewest && gate.open ? "outline" : "primary"} icon={<CheckCircle2 size={14} />} disabled={busy || !ready || !key} onClick={() => void approve()}>Approve</Button>
+            {isNewest && gate.open && <Button variant="primary" icon={<Rocket size={14} />} disabled={busy || !ready || !key} onClick={() => void publish()}>Approve and release now</Button>}
           </div>
         </div>
+        {key && !gate.open && <p className="text-[11px] text-muted">Your limit lets the next release go out from {formatWithZone(gate.nextAt!, nexus().settings.homeZone, nexus().settings.hour12)}. Approve this now and it goes out with that one.</p>}
         {key === false && <p className="text-[11px] text-warning">Connect release control first: in your normal NEXUS, Settings → About → I publish NEXUS updates.</p>}
         {key && !ready && checks.length > 0 && <p className="text-[11px] text-muted">Approve unlocks when every check is marked ✓ Works. Approving collects this in the next update; release it now, or later from Release control together with more changes.</p>}
       </div>

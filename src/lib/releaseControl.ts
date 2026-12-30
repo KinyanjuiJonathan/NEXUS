@@ -75,6 +75,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.71": [
+    { id: "release-limit", title: "Updates build up before a release", how: "In your normal NEXUS, once it runs this version, open Settings, About, Release control. Under Next update set how many releases are allowed in how many days. Until then Approve only collects, and you see the date from which you can release. In the Preview, only look at it.", open: "settings" },
+  ],
   "1.1.70": [
     { id: "idle-time", title: "Computer idle time", how: "On the Dashboard, look at the Work clock: the idle time is on the right of its big number. Leave the keyboard and mouse alone for three minutes: it grows by about three. Press it for the times and the last 7 days. If you can, let the PC sleep for a few minutes: that time must not be added.", open: "dashboard" },
   ],
@@ -240,4 +243,43 @@ export function bundleChecks(current: string, latestTag: string | null): { versi
     .filter((v) => v === cur || (isNewer(cur, v) && (!latestTag || isNewer(v, latestTag))))
     .sort((a, b) => (isNewer(a, b) ? 1 : isNewer(b, a) ? -1 : 0))
     .map((version) => ({ version, checks: RELEASE_CHECKS[version] }));
+}
+
+// ---------------------------------------------------------------- how often updates go out
+
+/** The manager's own limit: at most `max` releases in any `days` days, so updates build up in between. 1.1.71. */
+export interface ReleaseLimit {
+  enabled: boolean;
+  max: number;
+  days: number;
+}
+export const DEFAULT_RELEASE_LIMIT: ReleaseLimit = { enabled: true, max: 1, days: 7 };
+export function normalizeReleaseLimit(raw: Partial<ReleaseLimit> | undefined): ReleaseLimit {
+  const n = (v: unknown, d: number, top: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(top, Math.max(1, Math.round(v))) : d);
+  return { enabled: raw?.enabled !== false, max: n(raw?.max, DEFAULT_RELEASE_LIMIT.max, 20), days: n(raw?.days, DEFAULT_RELEASE_LIMIT.days, 90) };
+}
+
+/** When a version went to everyone; null when it never did. Before 1.1.71 only the day it was built is known. */
+export function releasedAt(r: ReleaseRow): number | null {
+  const m = r.notes.match(/<!-- nexus-released:\s*(\d+)\s*-->/);
+  if (m) return Number(m[1]);
+  const built = Date.parse(r.publishedAt);
+  return !r.prerelease && Number.isFinite(built) ? built : null;
+}
+
+export interface ReleaseGate {
+  open: boolean;
+  /** When the next release is allowed, while closed. */
+  nextAt: number | null;
+  /** Releases that count now, newest first. A withdrawn one does not count, so its replacement can go out. */
+  recent: { tag: string; at: number }[];
+}
+export function releaseGate(rows: ReleaseRow[], limit: ReleaseLimit, now: number): ReleaseGate {
+  const span = limit.days * 86_400_000;
+  const recent = rows
+    .filter((r) => !r.withdrawn)
+    .flatMap((r) => { const at = releasedAt(r); return at != null && at > now - span ? [{ tag: r.tag, at: Math.min(at, now) }] : []; })
+    .sort((a, b) => b.at - a.at);
+  if (!limit.enabled || recent.length < limit.max) return { open: true, nextAt: null, recent };
+  return { open: false, nextAt: recent[limit.max - 1].at + span, recent };
 }

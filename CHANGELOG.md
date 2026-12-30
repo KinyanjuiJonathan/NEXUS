@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.71 (30 December 2026)
+
+**Fewer, bigger updates**
+- Release control: "Let updates build up before a release", at most N releases every D days (1 every 7 to begin with; up to 20 and 90). While the limit holds, approving only collects, also with "Release to everyone as soon as I approve" on and in NEXUS Preview, and the date of the next possible release is shown. When it comes, the PC that publishes is told once.
+- "Urgent fix: release now" goes past the limit after a confirmation. Going back to an earlier version is never limited, and a withdrawn release does not count, so its replacement can go out.
+- The moment of a release is noted, hidden, in its GitHub notes, so every PC with release control counts the same. For releases before this version, the day they were built is used.
+- Release control reads the last 100 versions (30 before), so a long build-up is released with all its notes. It lists the newest five test builds, with the rest behind a button.
+- No change to the data format.
+
 ## v1.1.70 (30 December 2026)
 
 **How long the computer is on but idle**

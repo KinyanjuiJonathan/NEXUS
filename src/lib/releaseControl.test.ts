@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RELEASE_CHECKS, checksFor, decideUpdate, problemReport, readyToPublish, schemaOf } from "./releaseControl";
+import { RELEASE_CHECKS, checksFor, decideUpdate, problemReport, readyToPublish, schemaOf, DEFAULT_RELEASE_LIMIT, normalizeReleaseLimit, releaseGate } from "./releaseControl";
 import { bundleChecks, bundleOf, fallbacks, upTo } from "./releaseControl";
 
 const latest = (version: string, notes = "") => ({ version, notes });
@@ -95,5 +95,34 @@ describe("bundles", () => {
   it("the preview's checklist covers every version after the latest release, up to its own", () => {
     expect(bundleChecks("1.1.55", "v1.1.52").map((g) => g.version)).toEqual(["1.1.53", "1.1.54", "1.1.55"]);
     expect(bundleChecks("1.1.55", "v1.1.55").map((g) => g.version)).toEqual(["1.1.55"]);
+  });
+});
+
+describe("the limit on how often updates go out", () => {
+  const D = 86_400_000;
+  const now = Date.parse("2026-12-30T09:00:00Z");
+  const r = (tag: string, x: { built?: number; released?: number; pre?: boolean; withdrawn?: boolean } = {}) =>
+    ({ tag, name: tag, notes: `Notes${x.released != null ? `\n<!-- nexus-released: ${now - x.released * D} -->` : ""}`, publishedAt: new Date(now - (x.built ?? 0) * D).toISOString(), url: "", prerelease: !!x.pre, withdrawn: !!x.withdrawn, approved: false, latest: false, schema: 6, previewUrl: "", previewSha256: "" });
+  const limit = { enabled: true, max: 1, days: 7 };
+
+  it("waits the whole period after the last release, counted from when it went out", () => {
+    // built 9 days ago, released 2 days ago
+    const g = releaseGate([r("v1.1.9", { built: 0, pre: true }), r("v1.1.8", { built: 9, released: 2 })], limit, now);
+    expect(g).toMatchObject({ open: false, nextAt: now + 5 * D });
+    expect(releaseGate([r("v1.1.8", { built: 9, released: 7 })], limit, now).open).toBe(true);
+    // before 1.1.71 only the day it was built is known
+    expect(releaseGate([r("v1.1.8", { built: 3 })], limit, now).nextAt).toBe(now + 4 * D);
+  });
+  it("allows as many as were set, and opens when the oldest that counts drops out", () => {
+    const rows = [r("v1.1.9", { released: 1 }), r("v1.1.8", { released: 3 }), r("v1.1.7", { released: 5 })];
+    expect(releaseGate(rows, { ...limit, max: 4 }, now).open).toBe(true);
+    expect(releaseGate(rows, { ...limit, max: 3 }, now)).toMatchObject({ open: false, nextAt: now + 2 * D });
+    expect(releaseGate(rows, { ...limit, max: 2 }, now).nextAt).toBe(now + 4 * D);
+  });
+  it("does not hold back the replacement of a withdrawn release, nor anything when it is off", () => {
+    expect(releaseGate([r("v1.1.9", { released: 0, pre: true, withdrawn: true })], limit, now).open).toBe(true);
+    expect(releaseGate([r("v1.1.9", { released: 0 })], { ...limit, enabled: false }, now).open).toBe(true);
+    expect(normalizeReleaseLimit({ max: 0, days: 500 })).toEqual({ enabled: true, max: 1, days: 90 });
+    expect(normalizeReleaseLimit(undefined)).toEqual(DEFAULT_RELEASE_LIMIT);
   });
 });

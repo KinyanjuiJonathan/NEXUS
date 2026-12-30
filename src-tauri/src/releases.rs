@@ -166,7 +166,7 @@ pub async fn public_releases(page: u32) -> Result<Value, String> {
 async fn list(base: &str, key: Option<&str>) -> Result<Vec<ReleaseRow>, String> {
     let latest = github(base, reqwest::Method::GET, "/releases/latest", key, None).await.ok();
     let latest = latest.as_ref().and_then(|v| v["tag_name"].as_str()).unwrap_or_default().to_string();
-    let all = github(base, reqwest::Method::GET, "/releases?per_page=30", key, None).await?;
+    let all = github(base, reqwest::Method::GET, "/releases?per_page=100", key, None).await?;
     let mut rows: Vec<ReleaseRow> = all
         .as_array()
         .map(|a| a.iter().filter(|r| !r["draft"].as_bool().unwrap_or(true) && is_version_tag(r["tag_name"].as_str().unwrap_or_default())).map(|r| row(r, &latest)).collect())
@@ -203,7 +203,7 @@ async fn bundle(base: &str, key: &str, tag: &str) -> Vec<(String, String)> {
     let Some(top) = version_key(tag) else { return vec![] };
     let latest = github(base, reqwest::Method::GET, "/releases/latest", Some(key), None).await.ok();
     let floor = latest.as_ref().and_then(|v| version_key(v["tag_name"].as_str().unwrap_or_default()));
-    let Ok(all) = github(base, reqwest::Method::GET, "/releases?per_page=30", Some(key), None).await else { return vec![] };
+    let Ok(all) = github(base, reqwest::Method::GET, "/releases?per_page=100", Some(key), None).await else { return vec![] };
     let mut parts: Vec<([u64; 4], String, String)> = all
         .as_array()
         .into_iter()
@@ -219,6 +219,17 @@ async fn bundle(base: &str, key: &str, tag: &str) -> Vec<(String, String)> {
     parts.into_iter().map(|(_, t, n)| (t, n)).collect()
 }
 
+const RELEASED: &str = "<!-- nexus-released:";
+
+/// `notes` with the moment of the release at the end, replacing an earlier one.
+fn released_notes(notes: &str, at: i64) -> String {
+    let plain = match notes.find(RELEASED) {
+        Some(i) => format!("{}{}", &notes[..i], notes[i..].find("-->").map_or("", |j| &notes[i + j + 3..])),
+        None => notes.to_string(),
+    };
+    format!("{}\n{RELEASED} {at} -->", plain.trim_end())
+}
+
 async fn publish(base: &str, key: &str, tag: &str) -> Result<(), String> {
     let rel = by_tag(base, tag, Some(key)).await?;
     let id = rel["id"].as_u64().ok_or("That release has no id on GitHub.")?;
@@ -226,9 +237,10 @@ async fn publish(base: &str, key: &str, tag: &str) -> Result<(), String> {
     let mut patch = json!({ "prerelease": false, "make_latest": "true", "name": name });
     // Several test builds released together: the notes every copy sees list them all.
     let parts = bundle(base, key, tag).await;
-    if parts.len() > 1 && parts.last().is_some_and(|p| p.0 == tag) {
-        patch["body"] = json!(bundle_notes(&parts));
-    }
+    let notes = if parts.len() > 1 && parts.last().is_some_and(|p| p.0 == tag) { bundle_notes(&parts) } else { rel["body"].as_str().unwrap_or_default().to_string() };
+    // GitHub keeps only the day the test build was made, so the moment it went to everyone is noted here:
+    // the limit on how often updates go out counts from it, on every PC with release control.
+    patch["body"] = json!(released_notes(&notes, nexus_core::now_ms()));
     github(base, reqwest::Method::PATCH, &format!("/releases/{id}"), Some(key), Some(patch)).await?;
     Ok(())
 }
@@ -511,7 +523,7 @@ mod tests {
     fn the_list_marks_the_latest_test_builds_withdrawn_versions_and_previews() {
         let (base, _) = serve(|_, path| match path {
             "/releases/latest" => (200, release(1, "v1.1.47", "NEXUS v1.1.47", false, "")),
-            "/releases?per_page=30" => (200, format!("[{},{},{}]", release(3, "v1.1.51", "NEXUS v1.1.51", true, &schema_marker(6)), release(2, "v1.1.49", "NEXUS v1.1.49 (withdrawn)", true, ""), release(1, "v1.1.47", "NEXUS v1.1.47", false, ""))),
+            "/releases?per_page=100" => (200, format!("[{},{},{}]", release(3, "v1.1.51", "NEXUS v1.1.51", true, &schema_marker(6)), release(2, "v1.1.49", "NEXUS v1.1.49 (withdrawn)", true, ""), release(1, "v1.1.47", "NEXUS v1.1.47", false, ""))),
             _ => (404, "{}".into()),
         });
         let rows = run(list(&base, Some("k"))).expect("a list");
@@ -531,7 +543,9 @@ mod tests {
         run(publish(&base, "k", "v1.1.51")).expect("published");
         let seen = seen.lock().expect("log");
         let patch: Value = serde_json::from_str(&seen.iter().find(|(m, _, _)| m == "PATCH").expect("a PATCH").2).expect("json");
-        assert_eq!(patch, json!({ "prerelease": false, "make_latest": "true", "name": "NEXUS v1.1.51" }));
+        assert_eq!((&patch["prerelease"], &patch["make_latest"], &patch["name"]), (&json!(false), &json!("true"), &json!("NEXUS v1.1.51")));
+        assert!(patch["body"].as_str().is_some_and(|b| b.contains(RELEASED)));
+        assert_eq!(released_notes(&released_notes("Hi\n<!-- nexus-schema: 6 -->", 5), 7), "Hi\n<!-- nexus-schema: 6 -->\n<!-- nexus-released: 7 -->");
     }
 
     #[test]
@@ -539,7 +553,7 @@ mod tests {
         let (base, seen) = serve(|method, path| match (method, path) {
             ("GET", "/releases/tags/v1.1.56") => (200, release(6, "v1.1.56", "NEXUS v1.1.56 (approved)", true, &format!("Fourth\n{}", schema_marker(6)))),
             ("GET", "/releases/latest") => (200, release(2, "v1.1.53", "NEXUS v1.1.53", false, "")),
-            ("GET", "/releases?per_page=30") => (200, format!("[{},{},{},{},{}]",
+            ("GET", "/releases?per_page=100") => (200, format!("[{},{},{},{},{}]",
                 release(6, "v1.1.56", "NEXUS v1.1.56 (approved)", true, &format!("Fourth\n{}", schema_marker(6))),
                 release(5, "v1.1.55", "NEXUS v1.1.55 (approved)", true, "Third"),
                 release(4, "v1.1.54", "NEXUS v1.1.54 (withdrawn)", true, "Dropped"),
@@ -556,7 +570,8 @@ mod tests {
         let body = patch["body"].as_str().expect("combined notes");
         assert!(body.contains("### v1.1.56") && body.contains("### v1.1.55"));
         assert!(!body.contains("Dropped") && !body.contains("Already out") && !body.contains("Older"));
-        assert!(body.ends_with(&schema_marker(6)));
+        assert_eq!(schema_of("v1.1.56", body), Some(6));
+        assert!(body.contains(RELEASED));
     }
 
     #[test]

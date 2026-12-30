@@ -39,6 +39,7 @@ import { humanDuration } from "@/lib/countdown";
 import { formatTime, formatWithZone } from "@/lib/time";
 import type { ImportedTask } from "@/lib/taskImport";
 import { heldBlock, planPostpone, type PostponePlan, type PostponeTo } from "@/lib/smart/postpone";
+import { DEFAULT_RELEASE_LIMIT, normalizeReleaseLimit } from "@/lib/releaseControl";
 import { DEFAULT_ARCHIVE_RULES, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
 import type { SchedOrder } from "@/data/types";
 
@@ -58,6 +59,8 @@ export const DEFAULT_SETTINGS: Settings = {
   updateAuto: true,
   updateTestBuilds: false,
   releaseOnApprove: true,
+  releaseLimit: DEFAULT_RELEASE_LIMIT,
+  releaseReminded: null,
   usageDay: null,
   archiveRules: DEFAULT_ARCHIVE_RULES,
   taskDelays: {},
@@ -342,6 +345,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
   s.archiveRules = normalizeArchiveRules(raw.archiveRules);
+  s.releaseLimit = normalizeReleaseLimit(raw.releaseLimit);
   if (!s.taskDelays || typeof s.taskDelays !== "object" || Array.isArray(s.taskDelays)) s.taskDelays = {};
   if (s.overlayFace !== "tasks" && s.overlayFace !== "typer") s.overlayFace = "tasks";
   if (s.typer.newline !== "enter" && s.typer.newline !== "shift") s.typer = { ...s.typer, newline: "enter" };

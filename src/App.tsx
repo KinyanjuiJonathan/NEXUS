@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useUpdates } from "@/components/Updates";
+import { useReleaseReminder } from "@/components/ReleaseControl";
 import { useArchiveStale, useUsage } from "@/components/Usage";
 import { AmbientLayer, pageMotion, useAmbient } from "@/components/Ambient";
 import { formatTime } from "@/lib/time";
@@ -75,6 +76,7 @@ export default function App() {
   useUpdates();
   useUsage();
   useArchiveStale();
+  useReleaseReminder();
   const { theme, reducedMotion, error, idleMinutes, ready } = useNexus((s) => ({ theme: s.settings.theme, reducedMotion: s.settings.reducedMotion, error: s.error, idleMinutes: s.settings.idleMinutes, ready: s.ready }));
   const view = useUI((s) => s.view);
   const ambient = useAmbient();

@@ -1,6 +1,7 @@
 import type { TyperOptions } from "@/lib/typer/engine";
 import type { WorkPlans, WorkWeek } from "@/lib/workPlan";
 import type { Routine } from "@/lib/routine";
+import type { ReleaseLimit } from "@/lib/releaseControl";
 import type { ArchiveRules, TaskDelays } from "@/lib/staleTasks";
 import type { AmbientSettings } from "@/lib/ambient";
 
@@ -310,6 +311,10 @@ export interface Settings {
   updateTestBuilds: boolean;
   /** Release control: approving a version sends it to everyone straight away (true) or holds it until Release is pressed. 1.1.63. */
   releaseOnApprove: boolean;
+  /** Release control: how often updates may go to everyone. 1.1.71. */
+  releaseLimit: ReleaseLimit;
+  /** The version the manager was last told is ready to go out. */
+  releaseReminded: string | null;
   /** The last day (UTC) this PC was counted. */
   usageDay: string | null;
   /** When tasks that wait too long are archived. 1.1.63. */

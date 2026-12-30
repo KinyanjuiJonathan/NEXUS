@@ -11,6 +11,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.71",
+    date: "2026-12-30",
+    title: "Fewer, bigger updates",
+    changes: [
+      "Release control has a limit: at most so many releases in so many days (one every 7 days to begin with). Approved versions build up in between and go out as one update. An urgent fix can still go out at once.",
+    ],
+  },
+  {
     version: "1.1.70",
     date: "2026-12-30",
     title: "How long the computer is on but idle",
