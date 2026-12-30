@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Download, RefreshCw, Users as UsersIcon } from "lucide-react";
+import { ClipboardCopy, Download, ExternalLink, RefreshCw, Users as UsersIcon } from "lucide-react";
 import { confirm } from "@/components/Confirm";
 import { Button, Card, CardHeader, Field, Input } from "@/components/ui";
-import { native, usageConnect, usageDisconnect, usageDownloads, usageStats, type Downloads, type UsageStats } from "@/lib/platform";
+import { copyText, native, openExternal, usageConnect, usageDisconnect, usageDownloads, usageFinish, usageSetup, usageStats, type Downloads, type UsageStats } from "@/lib/platform";
 import { Figure } from "./parts";
 
 const label = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
@@ -47,7 +47,7 @@ function Shares({ rows, total }: { rows: { name: string; pcs: number }[]; total:
   );
 }
 
-export function UsersView({ stats }: { stats: UsageStats }) {
+export function UsersView({ stats, tests }: { stats: UsageStats; /** Versions that are only test builds. */ tests?: ReadonlySet<string> }) {
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="px-5 pb-5 flex flex-col gap-5">
@@ -62,7 +62,7 @@ export function UsersView({ stats }: { stats: UsageStats }) {
         <Bars rows={fillDays(stats.daily, 30, today)} unit="PCs" />
       </section>
       <div className="grid md:grid-cols-3 gap-6">
-        <section><h4 className="text-[11px] uppercase tracking-[0.12em] font-semibold text-muted mb-2">Version (last 30 days)</h4><Shares total={stats.month} rows={stats.versions.map((v) => ({ name: v.version, pcs: v.pcs }))} /></section>
+        <section><h4 className="text-[11px] uppercase tracking-[0.12em] font-semibold text-muted mb-2">Version (last 30 days)</h4><Shares total={stats.month} rows={stats.versions.map((v) => ({ name: tests?.has(v.version) ? `${v.version} (test build, not released)` : v.version, pcs: v.pcs }))} /></section>
         <section><h4 className="text-[11px] uppercase tracking-[0.12em] font-semibold text-muted mb-2">Windows (last 30 days)</h4><Shares total={stats.month} rows={stats.windows.map((v) => ({ name: v.windows, pcs: v.pcs }))} /></section>
         <section>
           <h4 className="text-[11px] uppercase tracking-[0.12em] font-semibold text-muted mb-2">New PCs by week</h4>
@@ -74,53 +74,91 @@ export function UsersView({ stats }: { stats: UsageStats }) {
   );
 }
 
-export function DownloadsView({ rows }: { rows: Downloads[] }) {
+export function DownloadsView({ rows: every }: { rows: Downloads[] }) {
+  // what users got; a test build is only on the PCs that try it
+  const rows = every.filter((r) => !r.test);
+  const tests = every.filter((r) => r.test);
   const [all, setAll] = useState(false);
   const total = rows.reduce((n, r) => n + r.count, 0);
   return (
     <div className="px-5 pb-5 flex flex-col gap-4">
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
         <Figure label="All downloads" value={String(total)} />
-        {rows[0] && <Figure label={`Newest, ${rows[0].version}`} value={String(rows[0].count)} />}
+        {rows[0] && <Figure label={`Newest released, ${rows[0].version}`} value={String(rows[0].count)} />}
       </div>
       <Shares total={Math.max(1, ...rows.map((r) => r.count))} rows={(all ? rows : rows.slice(0, 6)).map((r) => ({ name: `${r.version} · ${label(r.day)}`, pcs: r.count }))} />
       {rows.length > 6 && <Button size="sm" variant="ghost" className="self-start" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${rows.length} versions`}</Button>}
+      {tests.length > 0 && <p className="text-xs text-fg-2">Not counted above, because they are not released: {tests.map((t) => `${t.version} (${t.count})`).join(", ")}.</p>}
       <p className="text-[11px] text-muted leading-relaxed">Every time an installer was fetched from GitHub. A PC that updates itself is counted again for each version, and so are tests, so this is always higher than the number of PCs. NEXUS Preview is left out.</p>
     </div>
   );
 }
 
 /** Downloads come from GitHub's public numbers, so they show without the manager code. */
-function DownloadsCard() {
-  const [rows, setRows] = useState<Downloads[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const load = () => {
-    setError(null);
-    usageDownloads().then(setRows).catch((e) => setError(e instanceof Error ? e.message : String(e)));
-  };
-  useEffect(() => {
-    if (native) load();
-  }, []);
+function DownloadsCard({ rows, error, load }: { rows: Downloads[] | null; error: string | null; load: () => void }) {
   return (
     <Card>
-      <CardHeader title="Downloads" icon={<Download size={16} />} subtitle="How often each version was downloaded" right={<Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} disabled={!native} onClick={load}>Refresh</Button>} />
+      <CardHeader title="Downloads" icon={<Download size={16} />} subtitle="How often each released version was downloaded" right={<Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} disabled={!native} onClick={load}>Refresh</Button>} />
       {error ? <p role="alert" className="px-5 pb-5 text-sm text-danger">{error}</p> : rows ? <DownloadsView rows={rows} /> : <p className="px-5 pb-5 text-sm text-muted">{native ? "Reading the numbers…" : "This works in the NEXUS desktop app."}</p>}
     </Card>
   );
 }
 
-/** How many PCs use NEXUS. Needs the manager code from Supabase, asked for once. */
+const SQL_EDITOR = "https://supabase.com/dashboard/project/ekkngafwlvmyqwrgwxtn/sql/new";
+
+/** Letting this computer read the totals: it makes its own code, so there is nothing to look up or type. */
+function ConnectUsers({ busy, run }: { busy: boolean; run: (work: () => Promise<UsageStats | null>) => Promise<void> }) {
+  const [copied, setCopied] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [own, setOwn] = useState(false);
+  const [code, setCode] = useState("");
+  const copy = async () => {
+    setProblem(null);
+    try {
+      await copyText(await usageSetup());
+      setCopied(true);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    }
+  };
+  const step = "h-6 w-6 shrink-0 rounded-full bg-hover text-xs font-semibold flex items-center justify-center";
+  return (
+    <div className="px-5 pb-5 flex flex-col gap-4 max-w-xl">
+      <p className="text-sm text-fg-2">This is the manager&apos;s computer, so it makes its own code. You only need to tell Supabase about it, once.</p>
+      <ol className="flex flex-col gap-3 text-sm">
+        <li className="flex items-center gap-3"><span className={step}>1</span><Button size="sm" variant={copied ? "soft" : "primary"} disabled={!native} icon={<ClipboardCopy size={13} />} onClick={() => void copy()}>{copied ? "Copied" : "Copy the setup text"}</Button></li>
+        <li className="flex items-center gap-3"><span className={step}>2</span><Button size="sm" variant="outline" icon={<ExternalLink size={13} />} onClick={() => void openExternal(SQL_EDITOR)}>Open Supabase</Button><span className="text-xs text-muted">Paste it there and press Run.</span></li>
+        <li className="flex items-center gap-3"><span className={step}>3</span><Button size="sm" variant="outline" disabled={busy || !native} onClick={() => void run(usageFinish)}>{busy ? "Checking…" : "Show the numbers"}</Button></li>
+      </ol>
+      {problem && <p role="alert" className="text-sm text-danger">{problem}</p>}
+      <p className="text-[11px] text-muted leading-relaxed">The text sets up the counting and holds only a fingerprint of the code; the code itself stays in the Windows Credential Manager on this PC. Counts already collected are kept. A manager code from before stops working.</p>
+      {!own ? <button type="button" className="self-start text-xs text-accent hover:underline" onClick={() => setOwn(true)}>I already have a manager code</button> : (
+        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void run(() => usageConnect(code)).then(() => setCode("")); }}>
+          <Field label="Manager code" hint="The 64 characters Supabase showed after you ran nexus-users.sql."><Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          <Button type="submit" size="sm" variant="outline" className="self-start" disabled={busy || !native || code.trim().length < 32}>Use this code</Button>
+        </form>
+      )}
+      {!native && <p className="text-xs text-muted">This works in the NEXUS desktop app.</p>}
+    </div>
+  );
+}
+
+/** How many PCs use NEXUS. */
 export function UsersTab() {
   const [stats, setStats] = useState<UsageStats | null | undefined>(undefined);
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [rows, setRows] = useState<Downloads[] | null>(null);
+  const [rowsError, setRowsError] = useState<string | null>(null);
+  const loadRows = () => {
+    setRowsError(null);
+    usageDownloads().then(setRows).catch((e) => setRowsError(e instanceof Error ? e.message : String(e)));
+  };
   const run = async (work: () => Promise<UsageStats | null>) => {
     setBusy(true);
     setError(null);
     try {
       setStats(await work());
-      setCode("");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setStats((s) => s ?? null);
@@ -129,11 +167,12 @@ export function UsersTab() {
     }
   };
   useEffect(() => {
+    if (native) loadRows();
     if (native) void run(usageStats);
     else setStats(null);
   }, []);
   const disconnect = async () => {
-    if (!(await confirm({ title: "Remove the manager code from this PC?", body: "The counting goes on. To see the numbers again you need the code.", confirmLabel: "Remove" }))) return;
+    if (!(await confirm({ title: "Remove the manager code from this PC?", body: "The counting goes on. To see the numbers again, set this computer up once more.", confirmLabel: "Remove" }))) return;
     await usageDisconnect().catch((e) => setError(String(e)));
     setStats(null);
   };
@@ -143,16 +182,10 @@ export function UsersTab() {
       <CardHeader title="Users" icon={<UsersIcon size={16} />} subtitle="How many PCs use NEXUS" right={stats ? <span className="flex gap-1"><Button size="sm" variant="ghost" icon={<RefreshCw size={13} />} disabled={busy} onClick={() => void run(usageStats)}>Refresh</Button><Button size="sm" variant="ghost" onClick={() => void disconnect()}>Disconnect</Button></span> : undefined} />
       {error && <p role="alert" className="px-5 pb-3 text-sm text-danger">{error}</p>}
       {stats === undefined && !error && <p className="px-5 pb-5 text-sm text-muted">Reading the numbers…</p>}
-      {stats && <UsersView stats={stats} />}
-      {stats === null && (
-        <form className="px-5 pb-5 flex flex-col gap-3 max-w-xl" onSubmit={(e) => { e.preventDefault(); void run(() => usageConnect(code)); }}>
-          <Field label="Manager code" hint="The 64 characters Supabase showed after you ran nexus-users.sql. It is kept in the Windows Credential Manager on this PC."><Input type="password" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-          <Button type="submit" variant="primary" className="self-start" disabled={busy || !native || code.trim().length < 32}>{busy ? "Checking…" : "Show the numbers"}</Button>
-          {!native && <p className="text-xs text-muted">This works in the NEXUS desktop app.</p>}
-        </form>
-      )}
+      {stats && <UsersView stats={stats} tests={new Set((rows ?? []).filter((r) => r.test).map((r) => r.version))} />}
+      {stats === null && <ConnectUsers busy={busy} run={run} />}
     </Card>
-    <DownloadsCard />
+    <DownloadsCard rows={rows} error={rowsError} load={loadRows} />
     </div>
   );
 }

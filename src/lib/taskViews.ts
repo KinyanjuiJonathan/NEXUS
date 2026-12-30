@@ -44,7 +44,7 @@ export function taskTimes(tasks: Task[], events: CalendarEvent[], now: number): 
     const n = next.get(t.id);
     const l = last.get(t.id);
     // A block that ended without a later one means its time passed; "worked" blocks are waiting to be marked complete, not missed.
-    const missedBlock = !n && !!l && l.sched?.attention !== "worked";
+    const missedBlock = !n && !!l && l.sched?.attention !== "worked" && !l.sched?.record;
     const at = n ? n.startAt : t.dueAt ?? (l ? l.startAt : null);
     out.set(t.id, {
       at,
@@ -64,9 +64,11 @@ export function filterTasks(tasks: Task[], view: TaskView, now: number, zone: st
   const when = taskTimes(open, events, now);
   const at = (t: Task) => when.get(t.id)?.at ?? null;
   const byTime = (a: Task, b: Task) => (at(a) ?? Infinity) - (at(b) ?? Infinity) || a.sortOrder - b.sortOrder;
+  // worked on, and the rest was moved to another day: it is under way, but not for today
+  const goesOn = new Set(events.filter((e) => e.sched?.record && !e.deletedAt).map((e) => e.taskId));
   const place = (t: Task): OpenView => {
     const w = when.get(t.id)!;
-    if (w.overdue || t.status === "in_progress" || (w.at != null && w.at <= eod)) return "today";
+    if (w.overdue || (t.status === "in_progress" && !(goesOn.has(t.id) && w.blockStart != null && w.blockStart > eod)) || (w.at != null && w.at <= eod)) return "today";
     return w.at == null ? "nodate" : "later";
   };
   switch (view) {

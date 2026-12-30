@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { LogOut } from "lucide-react";
+import { LogOut, Lock } from "lucide-react";
 import { getBackend } from "@/store";
-import { Button } from "@/components/ui";
+import { Button, Card, EmptyState } from "@/components/ui";
+import { useManagerPc } from "@/lib/managerPc";
 import { accounts, useAccounts } from "@/accounts/useAccounts";
 import { AdminHome } from "@/accounts/ui/Admin";
 import { SignIn } from "@/accounts/ui/SignIn";
@@ -13,6 +14,7 @@ import { TaskerHome } from "@/accounts/ui/Tasker";
  * Nothing is shown until someone signs in; leaving the screen signs out.
  */
 export default function Accounts() {
+  const manager = useManagerPc((s) => s.is);
   const { ready, session } = useAccounts((s) => ({ ready: s.ready, session: s.session }));
 
   useEffect(() => {
@@ -25,7 +27,8 @@ export default function Accounts() {
     };
   }, []);
 
-  if (!ready) return <div className="h-40 rounded-2xl shimmer" />;
+  if (manager === false) return <Card><EmptyState icon={<Lock size={22} />} title="Only on the manager's computer" body="Accounts opens on the computer that has the release key (Settings, About, Release control). Anything recorded here before is kept." /></Card>;
+  if (!ready || manager === null) return <div className="h-40 rounded-2xl shimmer" />;
   if (!session) return <SignIn />;
   return (
     <div className="flex flex-col gap-4">

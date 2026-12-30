@@ -1,3 +1,4 @@
+import { checkManagerPc } from "@/lib/managerPc";
 import { useEffect, useState } from "react";
 import { CheckCircle2, ChevronDown, Circle, Eye, Hourglass, KeyRound, Package, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
 import { nexus, useNexus } from "@/store";
@@ -128,7 +129,7 @@ export function ReleaseControl() {
   }, []);
 
   if (!native || connected === null) return null;
-  if (!connected) return <Connect onDone={() => { setConnected(true); void load(); }} />;
+  if (!connected) return <Connect onDone={() => { setConnected(true); void checkManagerPc(); void load(); }} />;
 
   const bundle = bundleOf(rows ?? []);
   const latest = bundle.latest;
@@ -258,8 +259,9 @@ export function ReleaseControl() {
             size="sm"
             variant="ghost"
             onClick={async () => {
-              if (!(await confirm({ title: "Disconnect release control?", body: "The GitHub key is removed from this PC. You can connect it again later.", confirmLabel: "Disconnect" }))) return;
+              if (!(await confirm({ title: "Disconnect release control?", body: "The GitHub key is removed from this PC. Accounts is hidden too, because it only shows on the computer with the key; nothing in it is deleted. You can connect it again later.", confirmLabel: "Disconnect" }))) return;
               await releaseKeyClear();
+              void checkManagerPc();
               setConnected(false);
               setRows(null);
             }}

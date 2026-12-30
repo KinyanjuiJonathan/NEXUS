@@ -41,29 +41,74 @@ interface Props {
 
 /** Parts of the routine shown between the cards. Breaks are a guide only, and the night has no cards. */
 const SHOWN: ReadonlySet<RoutineBlock["kind"]> = new Set(["exercise", "breakfast", "admin", "lunch", "gym", "own"]);
-const TAKES_TIME = (b: RoutineBlock) => b.kind !== "work" && b.kind !== "open" && b.kind !== "break";
-const nextDay = (d: number, zone: string) => DateTime.fromMillis(d, { zone }).plus({ days: 1 }).toMillis();
+export const TAKES_TIME = (b: RoutineBlock) => b.kind !== "work" && b.kind !== "open" && b.kind !== "break";
+export const nextDay = (d: number, zone: string) => DateTime.fromMillis(d, { zone }).plus({ days: 1 }).toMillis();
 
-/** The week as a board of raised cards: today lifted out in the middle, the present moment marked on it. 1.1.72. */
-export function CardBoard(p: Props) {
-  const { days, zone, now, hour12 } = p;
+interface DropOptions {
+  zone: string;
+  now: number;
+  occ: Occurrence[];
+  freeOf: (day: number) => Interval[];
+  dragType: string;
+  onMove: (o: Occurrence, start: number, end: number) => Promise<void>;
+  onTaskToDay: (taskId: string, day: number) => Promise<void>;
+}
+
+/** Dropping a card into a free slot, or anywhere on a day. `over` is the key of what the card hangs over. */
+export function useCardDrop(x: DropOptions) {
+  const [over, setOver] = useState<string | null>(null);
+  const drop = async (e: React.DragEvent, day: number, slot: Interval | null) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setOver(null);
+    const raw = e.dataTransfer.getData(x.dragType);
+    if (!raw) return;
+    const data = JSON.parse(raw) as { kind: "event" | "task"; id: string; start?: number };
+    if (data.kind === "task") return void (await x.onTaskToDay(data.id, day));
+    const o = x.occ.find((y) => y.event.id === data.id && y.start === data.start);
+    if (!o) return;
+    const dur = o.end - o.start;
+    const orig = DateTime.fromMillis(o.start, { zone: x.zone });
+    const sameTime = DateTime.fromMillis(day, { zone: x.zone }).set({ hour: orig.hour, minute: orig.minute }).toMillis();
+    // dropped back on its own day: it stays, unless it was dropped into a slot
+    if (!slot && sameTime === o.start) return;
+    const others = x.occ.filter((y) => y !== o && y.start < nextDay(day, x.zone) && y.end > day);
+    const start = slot ? slot.start : dropTime({ sameTime, durationMs: dur, others, free: x.freeOf(day), now: x.now });
+    await x.onMove(o, start, start + dur);
+  };
+  const target = (key: string, day: number, slot: Interval | null) => ({
+    onDragOver: (e: React.DragEvent) => {
+      if (!e.dataTransfer.types.includes(x.dragType)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOver(key);
+    },
+    onDragLeave: () => setOver((k) => (k === key ? null : k)),
+    onDrop: (e: React.DragEvent) => void drop(e, day, slot),
+  });
+  return { over, target };
+}
+
+/** A card's colour: its task's category, its own, or that of its kind. */
+export function useCardColor(byTask: Map<string, Task>, categories: Category[]) {
+  const catColor = useMemo(() => new Map(categories.map((c) => [c.id, c.color])), [categories]);
+  return (o: Occurrence) => {
+    const t = o.event.taskId ? byTask.get(o.event.taskId) : undefined;
+    return (t && catColor.get(t.categoryId)) ?? o.event.color ?? (o.event.important ? "#f59e0b" : "var(--accent-2)");
+  };
+}
+
+type PanelProps = Pick<Props, "events" | "allTasks" | "now" | "zone" | "hour12" | "wh" | "routine">;
+
+/** Now, next and the free time left today, whichever days are on screen. */
+export function TodayPanel(p: PanelProps) {
+  const { zone, now, hour12 } = p;
   const ui = useUI.getState();
   const minute = Math.floor(now / 60_000);
   const byTask = useMemo(() => new Map(p.allTasks.map((t) => [t.id, t])), [p.allTasks]);
-  const catColor = useMemo(() => new Map(p.categories.map((c) => [c.id, c.color])), [p.categories]);
-  const [over, setOver] = useState<string | null>(null);
   const today = DateTime.fromMillis(now, { zone }).startOf("day").toMillis();
-
-  const from = days[0];
-  const to = nextDay(days[days.length - 1], zone);
-  const personal = useMemo(() => routineBlocks(from, to, p.routine).filter(TAKES_TIME), [from, to, p.routine]);
-  const work = useMemo(() => workWindows(from, to, p.wh), [from, to, p.wh]);
-  const board = useMemo(
-    () => days.map((d) => ({ day: d, ...boardDay({ from: d, to: nextDay(d, zone), occ: p.occ, work, taken: personal, now }) })),
-    [days.join(), zone, p.occ, work, personal, minute], // eslint-disable-line react-hooks/exhaustive-deps
-  );
-
-  // ---- now, next and what is left of today, whichever week is on screen
+  const time = (ms: number) => formatTime(ms, zone, hour12);
+  const open = (o: Occurrence) => ui.openEvent(o.event.id, undefined, o.seriesStart);
   const head = useMemo(() => {
     const end = nextDay(today, zone);
     const near = expandEvents(p.events, today, nextDay(end, zone)).filter((o) => occStatus(o, o.event.taskId ? byTask.get(o.event.taskId) : undefined, now) !== "done");
@@ -77,111 +122,8 @@ export function CardBoard(p: Props) {
     };
   }, [p.events, p.wh, p.routine, byTask, today, zone, minute]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const colorOf = (o: Occurrence) => {
-    const t = o.event.taskId ? byTask.get(o.event.taskId) : undefined;
-    return (t && catColor.get(t.categoryId)) ?? o.event.color ?? (o.event.important ? "#f59e0b" : "var(--accent-2)");
-  };
-  const time = (ms: number) => formatTime(ms, zone, hour12);
-  const open = (o: Occurrence) => ui.openEvent(o.event.id, undefined, o.seriesStart);
-
-  // ---- the marker stays in view
-  const nowRef = useRef<HTMLDivElement>(null);
-  const todayRef = useRef<HTMLDivElement>(null);
-  const onScreen = days.includes(today);
-  useEffect(() => {
-    const col = todayRef.current;
-    const mark = nowRef.current;
-    if (!col || !mark) return;
-    col.scrollTop = Math.max(0, mark.offsetTop - col.clientHeight * 0.4);
-    col.parentElement?.scrollIntoView({ inline: "nearest", block: "nearest" });
-  }, [onScreen, from, p.toNow]);
-
-  // ---- dropping: into a free slot, or anywhere on a day
-  const drop = async (e: React.DragEvent, day: number, slot: Interval | null) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setOver(null);
-    const raw = e.dataTransfer.getData(p.dragType);
-    if (!raw) return;
-    const data = JSON.parse(raw) as { kind: "event" | "task"; id: string; start?: number };
-    if (data.kind === "task") return void (await p.onTaskToDay(data.id, day));
-    const o = p.occ.find((x) => x.event.id === data.id && x.start === data.start);
-    if (!o) return;
-    const dur = o.end - o.start;
-    const orig = DateTime.fromMillis(o.start, { zone });
-    const sameTime = DateTime.fromMillis(day, { zone }).set({ hour: orig.hour, minute: orig.minute }).toMillis();
-    // dropped back on its own day: it stays, unless it was dropped into a slot
-    if (!slot && sameTime === o.start) return;
-    const col = board.find((b) => b.day === day)!;
-    const others = p.occ.filter((x) => x !== o && x.start < nextDay(day, zone) && x.end > day);
-    const start = slot ? slot.start : dropTime({ sameTime, durationMs: dur, others, free: col.free, now });
-    await p.onMove(o, start, start + dur);
-  };
-  const target = (key: string, day: number, slot: Interval | null) => ({
-    onDragOver: (e: React.DragEvent) => {
-      if (!e.dataTransfer.types.includes(p.dragType)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      setOver(key);
-    },
-    onDragLeave: () => setOver((o) => (o === key ? null : o)),
-    onDrop: (e: React.DragEvent) => void drop(e, day, slot),
-  });
-
-  const card = (o: Occurrence, isToday: boolean) => {
-    const ev = o.event;
-    const task = ev.taskId ? byTask.get(ev.taskId) : undefined;
-    const status = occStatus(o, task, now);
-    const badge = autoBadge(ev);
-    const live = status === "now";
-    const flat = status === "done" || status === "past";
-    const label = { done: "completed", overdue: "overdue", worked: "time clocked, not marked complete", now: "under way", past: "past", upcoming: "upcoming" }[status];
-    const range = `${time(o.start)} – ${time(o.end)}`;
-    return (
-      <div
-        key={ev.id + o.start}
-        role="button"
-        tabIndex={0}
-        draggable={status !== "done"}
-        aria-label={`${ev.title}, ${range}, ${label}`}
-        title={`${ev.title}\n${range} · ${hoursMinutes(o.end - o.start)} · ${label}\n${ev.fixed ? "Fixed: it is moved only by you" : "Flexible: NEXUS may re-plan it"}\nClick to open · drag it to another slot or day`}
-        onClick={() => open(o)}
-        onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open(o)}
-        onDragStart={(e) => {
-          e.dataTransfer.setData(p.dragType, JSON.stringify({ kind: "event", id: ev.id, start: o.start }));
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        className={cx("cb-card group/card shrink-0", flat && "cb-flat", live && "cb-live", status === "overdue" && "cb-late", !p.match(o) && "!opacity-20")}
-        style={{ ["--c" as string]: colorOf(o) }}
-      >
-        <div className="flex items-start gap-1.5 min-w-0">
-          <span className={cx("min-w-0 flex-1 font-semibold leading-snug line-clamp-2 break-words", isToday ? "text-[13.5px]" : "text-[12px]", status === "done" && "line-through text-muted")}>{ev.title}</span>
-          <span className="flex items-center gap-1 shrink-0 pt-0.5">
-            {status === "done" && <Check size={12} className="text-success" strokeWidth={3.5} aria-label="Completed" />}
-            {status === "overdue" && <TriangleAlert size={12} className="text-danger" aria-label="Overdue" />}
-            {badge && !flat && <RotateCcw size={11} className={badge.attention ? "text-danger" : "text-warning"} aria-label={badge.text} />}
-            {ev.important && <Star size={11} className="text-warning" fill="currentColor" aria-label="Important" />}
-            {o.recurring && <Repeat size={11} className="text-fg-2" aria-label="Repeats" />}
-            {task && isHighPriority(task) && status !== "done" && <Flag size={11} style={{ color: PRIORITY_META[task.priority].color }} fill="currentColor" aria-label={`${PRIORITY_META[task.priority].label} priority`} />}
-            {ev.fixed && <Lock size={11} className="text-fg-2" aria-label="Fixed appointment" />}
-          </span>
-        </div>
-        <div className="flex items-center gap-2 text-[11px] text-fg-2 tabular mt-0.5">
-          <span className="truncate">{isToday ? range : time(o.start)}</span>
-          <span className="ml-auto shrink-0">{hoursMinutes(o.end - o.start)}</span>
-          {task && task.status !== "done" && isToday && (
-            <button type="button" onClick={(e) => { e.stopPropagation(); void confirmComplete(task.id); }} aria-label={`Mark “${task.title}” complete`} title="Mark complete" className="shrink-0 h-5 w-5 -my-1 rounded-full border border-current flex items-center justify-center hover:bg-success hover:border-success hover:text-white transition-colors"><Check size={11} strokeWidth={3} /></button>
-          )}
-        </div>
-        {live && <div className="mt-2 h-1.5 rounded-full bg-black/25 overflow-hidden"><div className="h-full rounded-full bg-accent" style={{ width: `${((now - o.start) / (o.end - o.start)) * 100}%` }} /></div>}
-      </div>
-    );
-  };
-
   const nextTask = head.next?.event.taskId ? byTask.get(head.next.event.taskId) : undefined;
   return (
-    <div className="h-full min-h-0 flex flex-col gap-3">
-      {/* now, next, free */}
       <div className="grid gap-3 shrink-0 grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <section className="cb-panel" aria-label="Now">
           <p className="cb-eyebrow text-accent"><span className="cal-now-dot h-1.5 w-1.5 rounded-full" />Now · {time(now)}</p>
@@ -219,6 +161,96 @@ export function CardBoard(p: Props) {
           <p className="text-[11px] text-fg-2 truncate tabular">{head.gaps[0] ? `From ${time(head.gaps[0].start)}, in your working hours` : "In your working hours"}</p>
         </section>
       </div>
+  );
+}
+
+/** The week as a board of raised cards: today lifted out in the middle, the present moment marked on it. 1.1.72. */
+export function CardBoard(p: Props) {
+  const { days, zone, now, hour12 } = p;
+  const ui = useUI.getState();
+  const minute = Math.floor(now / 60_000);
+  const byTask = useMemo(() => new Map(p.allTasks.map((t) => [t.id, t])), [p.allTasks]);
+  const colorOf = useCardColor(byTask, p.categories);
+  const today = DateTime.fromMillis(now, { zone }).startOf("day").toMillis();
+
+  const from = days[0];
+  const to = nextDay(days[days.length - 1], zone);
+  const personal = useMemo(() => routineBlocks(from, to, p.routine).filter(TAKES_TIME), [from, to, p.routine]);
+  const work = useMemo(() => workWindows(from, to, p.wh), [from, to, p.wh]);
+  const board = useMemo(
+    () => days.map((d) => ({ day: d, ...boardDay({ from: d, to: nextDay(d, zone), occ: p.occ, work, taken: personal, now }) })),
+    [days.join(), zone, p.occ, work, personal, minute], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  const time = (ms: number) => formatTime(ms, zone, hour12);
+  const { over, target } = useCardDrop({ zone, now, occ: p.occ, freeOf: (day) => board.find((b) => b.day === day)?.free ?? [], dragType: p.dragType, onMove: p.onMove, onTaskToDay: p.onTaskToDay });
+  const open = (o: Occurrence) => ui.openEvent(o.event.id, undefined, o.seriesStart);
+
+  // ---- the marker stays in view
+  const nowRef = useRef<HTMLDivElement>(null);
+  const todayRef = useRef<HTMLDivElement>(null);
+  const onScreen = days.includes(today);
+  useEffect(() => {
+    const col = todayRef.current;
+    const mark = nowRef.current;
+    if (!col || !mark) return;
+    col.scrollTop = Math.max(0, mark.offsetTop - col.clientHeight * 0.4);
+    col.parentElement?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [onScreen, from, p.toNow]);
+
+  const card = (o: Occurrence, isToday: boolean) => {
+    const ev = o.event;
+    const task = ev.taskId ? byTask.get(ev.taskId) : undefined;
+    const status = occStatus(o, task, now);
+    const badge = autoBadge(ev);
+    const live = status === "now";
+    const flat = status === "done" || status === "past";
+    const label = { done: "completed", overdue: "overdue", worked: ev.sched?.record ? "worked; the rest is planned later" : "time clocked, not marked complete", now: "under way", past: "past", upcoming: "upcoming" }[status];
+    const range = `${time(o.start)} – ${time(o.end)}`;
+    return (
+      <div
+        key={ev.id + o.start}
+        role="button"
+        tabIndex={0}
+        draggable={status !== "done"}
+        aria-label={`${ev.title}, ${range}, ${label}`}
+        title={`${ev.title}\n${range} · ${hoursMinutes(o.end - o.start)} · ${label}\n${ev.fixed ? "Fixed: it is moved only by you" : "Flexible: NEXUS may re-plan it"}\nClick to open · drag it to another slot or day`}
+        onClick={() => open(o)}
+        onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && open(o)}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(p.dragType, JSON.stringify({ kind: "event", id: ev.id, start: o.start }));
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        className={cx("cb-card group/card shrink-0", flat && "cb-flat", live && "cb-live", status === "overdue" && "cb-late", !p.match(o) && "!opacity-20")}
+        style={{ ["--c" as string]: colorOf(o) }}
+      >
+        <div className="flex items-start gap-1.5 min-w-0">
+          <span className={cx("min-w-0 flex-1 font-semibold leading-snug line-clamp-2 break-words", isToday ? "text-[13.5px]" : "text-[12px]", status === "done" && "line-through text-muted")}>{ev.title}</span>
+          <span className="flex items-center gap-1 shrink-0 pt-0.5">
+            {status === "done" && <Check size={12} className="text-success" strokeWidth={3.5} aria-label="Completed" />}
+            {status === "overdue" && <TriangleAlert size={12} className="text-danger" aria-label="Overdue" />}
+            {badge && !flat && <RotateCcw size={11} className={badge.attention ? "text-danger" : "text-warning"} aria-label={badge.text} />}
+            {ev.important && <Star size={11} className="text-warning" fill="currentColor" aria-label="Important" />}
+            {o.recurring && <Repeat size={11} className="text-fg-2" aria-label="Repeats" />}
+            {task && isHighPriority(task) && status !== "done" && <Flag size={11} style={{ color: PRIORITY_META[task.priority].color }} fill="currentColor" aria-label={`${PRIORITY_META[task.priority].label} priority`} />}
+            {ev.fixed && <Lock size={11} className="text-fg-2" aria-label="Fixed appointment" />}
+          </span>
+        </div>
+        <div className="flex items-center gap-2 text-[11px] text-fg-2 tabular mt-0.5">
+          <span className="truncate">{isToday ? range : time(o.start)}</span>
+          <span className="ml-auto shrink-0">{ev.sched?.record ? `${hoursMinutes(ev.sched.workedMs ?? 0)} worked` : hoursMinutes(o.end - o.start)}</span>
+          {task && task.status !== "done" && isToday && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); void confirmComplete(task.id); }} aria-label={`Mark “${task.title}” complete`} title="Mark complete" className="shrink-0 h-5 w-5 -my-1 rounded-full border border-current flex items-center justify-center hover:bg-success hover:border-success hover:text-white transition-colors"><Check size={11} strokeWidth={3} /></button>
+          )}
+        </div>
+        {live && <div className="mt-2 h-1.5 rounded-full bg-black/25 overflow-hidden"><div className="h-full rounded-full bg-accent" style={{ width: `${((now - o.start) / (o.end - o.start)) * 100}%` }} /></div>}
+      </div>
+    );
+  };
+
+  return (
+    <div className="h-full min-h-0 flex flex-col gap-3">
+      <TodayPanel events={p.events} allTasks={p.allTasks} now={now} zone={zone} hour12={hour12} wh={p.wh} routine={p.routine} />
 
       {/* the days */}
       <div className="flex-1 min-h-0 overflow-x-auto scroll-x pb-1">

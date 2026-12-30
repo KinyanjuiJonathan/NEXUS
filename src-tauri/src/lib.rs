@@ -276,6 +276,8 @@ pub fn run() {
             usage::usage_connect,
             usage::usage_disconnect,
             usage::usage_stats,
+            usage::usage_setup,
+            usage::usage_finish,
             usage::usage_downloads,
             updates::open_external,
             speech::speech_available,

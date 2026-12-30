@@ -1,7 +1,9 @@
 //! How long the computer was on, and how long of that nobody used it.
 //!
 //! Fed about once a second. Time while the PC sleeps or is off is in neither
-//! figure: no sample arrives then. Idle time counts from the last keyboard or
+//! figure: no sample arrives then. Some PCs go on running for a while with their
+//! screen off after they were sent to sleep; `asleep` says so, and that time is
+//! sleep as well. Idle time counts from the last keyboard or
 //! mouse input once that is `threshold` ago, so short pauses are not idle.
 //! Kept per UTC day as plain spans; the page cuts them into the user's days.
 
@@ -24,6 +26,9 @@ pub struct Day {
     pub on: Vec<Span>,
     #[serde(default)]
     pub idle: Vec<Span>,
+    /// Asleep between two samples, or since it was sent to sleep (1.1.74).
+    #[serde(default)]
+    pub sleep: Vec<Span>,
 }
 
 /// The record's id for the UTC day of `ms`: sorts by date.
@@ -63,7 +68,7 @@ impl PcTime {
     }
 
     /// One sample. Returns the finished record when a new UTC day began.
-    pub fn feed(&mut self, now: i64, idle_ms: u64, threshold_ms: u64) -> Option<Day> {
+    pub fn feed(&mut self, now: i64, idle_ms: u64, threshold_ms: u64, asleep: bool) -> Option<Day> {
         let input = idle_ms < self.last_idle;
         self.last_idle = idle_ms;
         let last = self.last.replace(now);
@@ -74,6 +79,16 @@ impl PcTime {
             if !old.id.is_empty() {
                 finished = Some(old);
             }
+        }
+        if let Some(l) = last.filter(|l| now > *l && (asleep || now - l > GAP_MS)) {
+            // asleep: neither on nor idle. Being idle before it goes on afterwards, until somebody is back
+            extend(&mut self.day.sleep, l, now);
+            self.dirty = true;
+            if input {
+                self.idle = false;
+                self.pending.clear();
+            }
+            return finished;
         }
         let awake = last.filter(|l| (1..=GAP_MS).contains(&(now - l)));
         if input {
@@ -125,7 +140,7 @@ mod tests {
             if inputs.contains(&s) {
                 *last_input = s;
             }
-            p.feed(T0 + s * 1000, ((s - *last_input) * 1000) as u64, MIN as u64);
+            p.feed(T0 + s * 1000, ((s - *last_input) * 1000) as u64, MIN as u64, false);
         }
     }
     fn total(v: &[Span]) -> i64 {
@@ -154,6 +169,7 @@ mod tests {
         assert_eq!(p.day.on.len(), 2);
         assert_eq!(total(&p.day.on), 199 + 59);
         assert_eq!(total(&p.day.idle), 199 + 59);
+        assert_eq!(p.day.sleep, vec![[T0 + 199_000, T0 + 7_400_000]]);
         // asleep before a pause became idle: the hours asleep do not make it idle
         let mut q = PcTime::default();
         let mut li = 0;
@@ -172,7 +188,7 @@ mod tests {
             if s == midnight - 100 {
                 li = s;
             }
-            done = done.or(p.feed(T0 + s * 1000, ((s - li) * 1000) as u64, MIN as u64));
+            done = done.or(p.feed(T0 + s * 1000, ((s - li) * 1000) as u64, MIN as u64, false));
         }
         let old = done.expect("yesterday's record");
         assert_eq!(old.id, day_id(T0));
@@ -186,14 +202,33 @@ mod tests {
     fn a_restart_carries_on_and_only_changes_are_written() {
         let mut p = PcTime::default();
         assert!(p.take_changed().is_none());
-        let stored = Day { id: day_id(T0), on: vec![[T0 - 5_000, T0 - 1_000]], idle: vec![] };
+        let stored = Day { id: day_id(T0), on: vec![[T0 - 5_000, T0 - 1_000]], idle: vec![], sleep: vec![] };
         p.resume(stored);
-        p.feed(T0, 0, 60_000);
-        p.feed(T0 + 1000, 0, 60_000);
+        p.feed(T0, 0, 60_000, false);
+        p.feed(T0 + 1000, 0, 60_000, false);
         assert_eq!(p.take_changed().unwrap().on, vec![[T0 - 5_000, T0 - 1_000], [T0, T0 + 1000]]);
         assert!(p.take_changed().is_none());
         // the clock set back: nothing is counted twice
-        p.feed(T0 - 50_000, 0, 60_000);
+        p.feed(T0 - 50_000, 0, 60_000, false);
         assert!(p.take_changed().is_none());
+    }
+
+    #[test]
+    fn a_pc_that_runs_on_with_its_screen_off_is_asleep_not_idle() {
+        let mut p = PcTime::default();
+        for s in 0..=600 {
+            p.feed(T0 + s * 1000, (s * 1000) as u64, MIN as u64, false);
+        }
+        // sent to sleep after ten minutes, but its programs run on for an hour
+        for s in 601..=4200 {
+            p.feed(T0 + s * 1000, (s * 1000) as u64, MIN as u64, true);
+        }
+        // somebody is back
+        for s in 4201..4260 {
+            p.feed(T0 + s * 1000, ((s - 4201) * 1000) as u64, MIN as u64, false);
+        }
+        assert!((total(&p.day.idle) - 600).abs() <= 1, "{:?}", p.day.idle);
+        assert_eq!(total(&p.day.sleep), 3600);
+        assert!((total(&p.day.on) - 659).abs() <= 1, "{:?}", p.day.on);
     }
 }

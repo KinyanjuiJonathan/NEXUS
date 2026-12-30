@@ -155,6 +155,8 @@ export interface SchedMeta {
   targetMs?: number;
   /** Started alongside another task: the two are worked on at the same time. 1.1.72. */
   parallel?: boolean;
+  /** A record of time worked: the rest of the task was moved to another time. It stays where it is. 1.1.74. */
+  record?: boolean;
   /** Time already clocked on it in earlier blocks, plus time counted by hand. */
   workedMs?: number;
   /** Time before this instant with no clock-in has already been counted by hand. */

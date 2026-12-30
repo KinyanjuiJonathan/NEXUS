@@ -71,8 +71,9 @@ export function compareBy(order: SchedOrder): (a: { task: Task | null; at: numbe
  * Stays where it is: a fixed appointment, or one marked important. NEXUS never moves an important
  * appointment by itself (not when its time passes unfinished, not to make room, not to pull work
  * forward); only the user does, after confirming. Its time is unavailable to everything else.
+ * The record of time worked on a task that goes on another day stays too.
  */
-export const anchored = (e: CalendarEvent) => e.fixed || e.important;
+export const anchored = (e: CalendarEvent) => e.fixed || e.important || !!e.sched?.record;
 
 const isProtected = (e: CalendarEvent, s: RescheduleSettings) => e.important || (e.fixed && s.protectFixed);
 
@@ -82,7 +83,7 @@ export function unfinishedBlocks(tasks: Task[], events: CalendarEvent[], now: nu
   const latest = new Map<string, CalendarEvent>();
   const stillPlanned = new Set<string>();
   for (const e of events) {
-    if (e.deletedAt || !e.taskId) continue;
+    if (e.deletedAt || !e.taskId || e.sched?.record) continue;
     // a block that is running or still to come: the task is already taken care of
     if (e.endAt > now - GRACE || e.recurrence) stillPlanned.add(e.taskId);
     else if (e.endAt > now - LOOKBACK) {

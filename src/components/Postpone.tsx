@@ -6,8 +6,9 @@ import { useUI } from "@/store/ui";
 import { heldBlock, type PostponeTo } from "@/lib/smart/postpone";
 import { willArchive } from "@/lib/staleTasks";
 import { nextOccurrence } from "@/lib/recurrence";
-import { formatWithZone } from "@/lib/time";
-import { Button, Modal, cx } from "./ui";
+import { hoursMinutes } from "@/lib/countdown";
+import { formatTime, formatWithZone } from "@/lib/time";
+import { Button, Modal, Select, cx } from "./ui";
 import { DateTimePicker } from "./DatePicker";
 
 /** Put a task off: each choice shows the time it would really get. */
@@ -17,6 +18,8 @@ export function PostponeDialog() {
   const { task, events, settings } = useNexus((s) => ({ task: s.tasks.find((t) => t.id === id), events: s.events, settings: s.settings }));
   const [at, setAt] = useState<number | null>(null);
   const [keep, setKeep] = useState(false);
+  /** Minutes still needed, when the user changed them. */
+  const [need, setNeed] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const zone = settings.homeZone;
 
@@ -24,6 +27,7 @@ export function PostponeDialog() {
     if (!id) return;
     setAt(null);
     setKeep(false);
+    setNeed(null);
     setBusy(false);
   }, [id]);
 
@@ -31,10 +35,15 @@ export function PostponeDialog() {
   const now = Date.now();
   const when = (ms: number) => formatWithZone(ms, zone, settings.hour12);
   const held = heldBlock(id, events, now);
+  const needMs = need == null ? undefined : need * 60_000;
+  // work already done on it stays on the calendar: this is "go on another day", not putting off
+  const sample = task.recurrence || held ? null : nexus().postponePlan(id, { mode: "tomorrow" });
+  const worked = sample?.worked ?? null;
+  const left = sample ? Math.round((sample.to.end - sample.to.start) / 60_000) : 30;
   const go = async (target: PostponeTo) => {
     setBusy(true);
     try {
-      if (await nexus().postponeTask(id, target, keep)) close();
+      if (await nexus().postponeTask(id, target, keep, needMs)) close();
     } finally {
       setBusy(false);
     }
@@ -47,13 +56,13 @@ export function PostponeDialog() {
     // on a Sunday, next week starts tomorrow
     ...(isSunday ? [] : [{ target: { mode: "week" } as PostponeTo, label: "Next week", icon: <CalendarDays size={16} />, none: "No free time" }]),
   ];
-  const custom = at != null && at > now ? nexus().postponePlan(id, { mode: "at", at }) : null;
+  const custom = at != null && at > now ? nexus().postponePlan(id, { mode: "at", at }, needMs) : null;
   // a later day counts as one more postponement
-  const archives = !held && !task.recurrence && willArchive(settings.taskDelays[id], settings.archiveRules, now, zone);
+  const archives = !worked && !held && !task.recurrence && willArchive(settings.taskDelays[id], settings.archiveRules, now, zone);
   const nextDue = task.recurrence && task.dueAt != null ? nextOccurrence(task.dueAt, task.dueTz ?? zone, task.recurrence, Math.max(task.dueAt, now)) : null;
 
   return (
-    <Modal open onClose={close} title="Postpone" icon={<CalendarArrowUp size={18} />} width={460} footer={<Button variant="ghost" onClick={close}>Cancel</Button>}>
+    <Modal open onClose={close} title={worked ? "Continue later" : "Postpone"} icon={<CalendarArrowUp size={18} />} width={460} footer={<Button variant="ghost" onClick={close}>Cancel</Button>}>
       <div className="flex flex-col gap-3">
         <p className="text-sm font-medium break-words">{task.title}</p>
         {task.recurrence ? (
@@ -70,9 +79,20 @@ export function PostponeDialog() {
           </>
         ) : (
           <>
+            {worked && (
+              <div className="rounded-xl border border-[color-mix(in_oklab,var(--accent)_45%,transparent)] bg-[color-mix(in_oklab,var(--accent)_8%,transparent)] px-3 py-2.5 flex flex-col gap-2 text-sm">
+                <p>You worked <b>{hoursMinutes(worked.ms)}</b> on this ({formatTime(worked.span.start, zone, settings.hour12)} – {formatTime(worked.span.end, zone, settings.hour12)}). That stays on the calendar, and only the rest is moved.</p>
+                <label className="flex items-center gap-2 text-xs text-fg-2">
+                  Time it still needs
+                  <Select value={need ?? left} onChange={(e) => setNeed(Number(e.target.value))} aria-label="Time it still needs" className="!w-auto">
+                    {[...new Set([15, 30, 45, 60, 90, 120, 150, 180, 240, left, ...(need == null ? [] : [need])])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{hoursMinutes(m * 60_000)}</option>)}
+                  </Select>
+                </label>
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               {choices.map((c) => {
-                const plan = nexus().postponePlan(id, c.target);
+                const plan = nexus().postponePlan(id, c.target, needMs);
                 return (
                   <button key={c.label} type="button" disabled={!plan || busy} onClick={() => void go(c.target)} className="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-left transition enabled:hover:border-accent enabled:hover:bg-hover disabled:opacity-50">
                     <span className="text-accent">{c.icon}</span>

@@ -1,4 +1,4 @@
-import { CheckCircle2, CopyPlus, LogIn, Play, Layers2, Repeat2, TimerReset } from "lucide-react";
+import { CheckCircle2, CalendarArrowUp, CopyPlus, LogIn, Play, Layers2, Repeat2, TimerReset } from "lucide-react";
 import { askExtend, askRepeat } from "./taskActions";
 import { queueUnits } from "@/lib/smart/reschedule";
 import { choose } from "./Confirm";
@@ -78,6 +78,7 @@ export function CurrentTaskStatus({ event, task, now, compact }: { event: Calend
         )}
         <Button size="sm" variant="outline" icon={<CheckCircle2 size={13} />} onClick={() => void confirmComplete(task.id)}>Complete</Button>
         <Button size="sm" variant="ghost" icon={<TimerReset size={13} />} onClick={() => void askExtend(event.id, task.title)} title="Extend: give this task more time; the tasks after it move along" aria-label="Extend this task" className="!px-2">{compact ? null : "Extend"}</Button>
+        <Button size="sm" variant="ghost" icon={<CalendarArrowUp size={13} />} onClick={() => useUI.getState().openPostpone(task.id)} title="Continue later: keep the hours worked today, and move the rest to tomorrow or another time" aria-label="Continue this task another time" className="!px-2" />
         <Button size="sm" variant="ghost" icon={<CopyPlus size={13} />} onClick={() => void askRepeat(task.id, task.title, false)} title="Repeat: add one more session of this task" aria-label="Repeat this task" className="!px-2" />
         {next.length > 0 && running < MAX_TOGETHER && (
           <Button size="sm" variant="ghost" icon={<Layers2 size={13} />} onClick={() => void pickTask(true)} title="Two at once: work on one more task at the same time" aria-label="Work on one more task at the same time" className="!px-2" />

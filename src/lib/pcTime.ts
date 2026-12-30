@@ -6,10 +6,13 @@ export interface PcDay {
   id: string;
   on: [number, number][];
   idle: [number, number][];
+  /** Asleep while NEXUS was running. Recorded from 1.1.74. */
+  sleep?: [number, number][];
 }
 export interface PcTotals {
   onMs: number;
   idleMs: number;
+  sleepMs: number;
   /** Idle spells, earliest first. */
   spells: Interval[];
 }
@@ -32,7 +35,7 @@ const sum = (x: Interval[]) => x.reduce((n, i) => n + i.end - i.start, 0);
 export function pcTotals(days: PcDay[], from: number, to: number): PcTotals {
   const spells = clip(days.flatMap((d) => d.idle), from, to);
   const idleMs = sum(spells);
-  return { onMs: Math.max(idleMs, sum(clip(days.flatMap((d) => d.on), from, to))), idleMs, spells };
+  return { onMs: Math.max(idleMs, sum(clip(days.flatMap((d) => d.on), from, to))), idleMs, sleepMs: sum(clip(days.flatMap((d) => d.sleep ?? []), from, to)), spells };
 }
 
 /** The last `n` days in the user's zone, oldest first. */

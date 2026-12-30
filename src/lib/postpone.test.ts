@@ -126,3 +126,71 @@ describe("postponing a task from Today", () => {
     expect([where(a.id), where(b.id)]).toEqual(["archive", "later"]);
   });
 });
+
+describe("going on with a started task another day", () => {
+  /** A two-hour task from 10:00, worked on until 11:20. */
+  async function started() {
+    const x = await setup();
+    const a = await x.add("Website", "2026-11-18T10:00", "2026-11-18T12:00", "2026-11-18T17:00");
+    await x.s().setActiveTask(a.id);
+    await x.s().clockIn();
+    x.clock.now = at("2026-11-18T11:20");
+    const blocks = () => x.s().events.filter((e) => e.taskId === a.id && !e.deletedAt).sort((p, q) => p.startAt - q.startAt);
+    const undo = async () => { x.s().toasts.at(-1)!.action!.run(); await new Promise((r) => setTimeout(r, 20)); };
+    return { ...x, a, blocks, undo };
+  }
+  const span = (e: { startAt: number; endAt: number }) => `${fmt(e.startAt)}-${DateTime.fromMillis(e.endAt, { zone: NBO }).toFormat("HH:mm")}`;
+
+  it("keeps the hours worked on today's calendar and moves only the rest", async () => {
+    const { s, clock, a, blocks, where, task, undo } = await started();
+    expect(s().postponePlan(a.id, { mode: "tomorrow" })!.worked!.ms).toBe(80 * 60_000);
+    await s().postponeTask(a.id, { mode: "tomorrow" });
+    expect(blocks().map(span)).toEqual(["Wed 18 10:00-11:20", "Thu 19 09:00-09:40"]);
+    expect(blocks()[0].sched).toMatchObject({ record: true, workedMs: 80 * 60_000 });
+    expect(task(a.id).status).toBe("in_progress");
+    expect(where(a.id)).toBe("later");
+    // it was worked on, so it is not one step nearer to the Archive
+    expect(s().settings.taskDelays[a.id]).toBeUndefined();
+    // the record stays, whatever NEXUS re-plans
+    clock.now = at("2026-11-18T15:00");
+    await s().autoReschedule();
+    clock.now = at("2026-11-20T09:00");
+    await s().autoReschedule();
+    expect(span(blocks()[0])).toBe("Wed 18 10:00-11:20");
+    expect(blocks()).toHaveLength(2);
+    void undo;
+  });
+
+  it("Undo joins it up again", async () => {
+    const { s, a, blocks, task, undo } = await started();
+    await s().postponeTask(a.id, { mode: "tomorrow" });
+    await undo();
+    expect(blocks().map(span)).toEqual(["Wed 18 10:00-12:00"]);
+    expect(blocks()[0].sched?.record).toBeFalsy();
+    expect(s().settings.activeTaskId).toBe(a.id);
+    expect(task(a.id).dueAt).toBe(at("2026-11-18T17:00"));
+  });
+
+  it("takes the time the user says it still needs", async () => {
+    const { s, a, blocks } = await started();
+    await s().postponeTask(a.id, { mode: "tomorrow" }, false, 150 * 60_000);
+    expect(blocks().map(span)).toEqual(["Wed 18 10:00-11:20", "Thu 19 09:00-11:30"]);
+  });
+
+  it("also when its time today is already over", async () => {
+    const { s, clock, a, blocks } = await started();
+    clock.now = at("2026-11-18T12:00") + 30_000;
+    await s().postponeTask(a.id, { mode: "tomorrow" });
+    expect(blocks().map(span)).toEqual(["Wed 18 10:00-12:00", "Thu 19 09:00-09:30"]);
+    expect(blocks()[0].sched?.record).toBe(true);
+  });
+
+  it("a second time: each day keeps its own hours", async () => {
+    const { s, clock, a, blocks } = await started();
+    await s().postponeTask(a.id, { mode: "tomorrow" }, false, 120 * 60_000);
+    clock.now = at("2026-11-19T10:00");
+    await s().postponeTask(a.id, { mode: "tomorrow" });
+    expect(blocks().map(span)).toEqual(["Wed 18 10:00-11:20", "Thu 19 09:00-10:00", "Fri 20 09:00-10:00"]);
+    expect(blocks().map((e) => !!e.sched?.record)).toEqual([true, true, false]);
+  });
+});

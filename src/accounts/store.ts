@@ -1,5 +1,6 @@
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { checkSecret, makeSecret, pinProblem } from "./auth";
+import type { ImportRecord } from "./importBooks";
 import { nativeFiles, type FileStore, type RecordStore } from "./backend";
 import { PLATFORM_CATEGORIES, WITHHOLDING_PCT, allPlatforms, findPlatform, platformById } from "./platforms";
 import { EMPTY_FILE, checkFile, type FileKind, type PrivateFile } from "./privateFile";
@@ -56,6 +57,9 @@ export interface AccountsState {
   saveJob(j: Partial<Job> & { title: string; projectId: Id }): Promise<string | null>;
   addEntry(e: Omit<Entry, "id" | "at"> & { at?: number }): Promise<string | null>;
   remove(kind: "person" | "account" | "project" | "job" | "entry", id: Id): Promise<string | null>;
+
+  /** Save what was read from JSON (importBooks.ts), in that order. */
+  importRecords(list: ImportRecord[]): Promise<string | null>;
 
   // open to the tasker for their own jobs, within the rules
   setJobStatus(jobId: Id, status: JobStatus): Promise<string | null>;
@@ -320,6 +324,20 @@ export function createAccountsStore(records: RecordStore, now: () => number = ()
         if (bad) return bad;
         await put("job", next);
         return null;
+      },
+
+      async importRecords(list) {
+        if (!admin()) return NOT_MANAGER;
+        let n = 0;
+        try {
+          for (const r of list) {
+            await put(r.kind, r.record);
+            n++;
+          }
+          return null;
+        } catch (e) {
+          return `${n} of ${list.length} saved, then it stopped: ${e instanceof Error ? e.message : String(e)} Save again: what is there already is not added twice.`;
+        }
       },
 
       async setJobStatus(jobId, status) {

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRightLeft, Banknote, Building2, ClipboardList, Copy, LineChart, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowRightLeft, Banknote, Braces, Building2, ClipboardList, Copy, LineChart, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { BarChart } from "@/components/Charts";
 import { Button, Card, CardHeader, EmptyState, Field, Input, Segmented, Select, Toggle, cx } from "@/components/ui";
 import { accountSummary, jobPay, money, monthly, parseMoney, taskerBalances, totals } from "../finance";
@@ -10,6 +10,7 @@ import { JOB_STATUS } from "./Tasker";
 import { Figure, FormDialog, Pill, Table, num, td } from "./parts";
 import { AccountFields, ClientsTab, TypePill, statusOf } from "./Clients";
 import { PlatformsTab } from "./Platforms";
+import { AccountsImport } from "./Import";
 import { UsersTab } from "./Users";
 import { FileButton, PrivateFileDialog } from "./PrivateFile";
 import { WITHHOLDING_PCT } from "../platforms";
@@ -432,8 +433,10 @@ function Ledger() {
 export function AdminHome() {
   const [tab, setTab] = useState<Tab>("overview");
   const [edit, setEdit] = useState<Partial<Account> | null>(null);
+  const [importing, setImporting] = useState(false);
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-3">
       <Segmented
         value={tab}
         onChange={setTab}
@@ -448,6 +451,9 @@ export function AdminHome() {
           { value: "users", label: "Users", title: "How many PCs use NEXUS" },
         ]}
       />
+      <Button size="sm" variant="outline" className="ml-auto" icon={<Braces size={14} />} onClick={() => setImporting(true)} title="Add platforms, clients, people, accounts, projects, tasks and ledger entries from one JSON text">Fill from JSON</Button>
+      </div>
+      {importing && <AccountsImport onClose={() => setImporting(false)} />}
       {tab === "overview" ? <Overview /> : tab === "clients" ? <ClientsTab onEditAccount={setEdit} /> : tab === "accounts" ? <AccountsTab setEdit={setEdit} /> : tab === "people" ? <People /> : tab === "work" ? <Work /> : tab === "ledger" ? <Ledger /> : tab === "platforms" ? <PlatformsTab /> : <UsersTab />}
       <AccountDialog edit={edit} setEdit={setEdit} />
     </div>

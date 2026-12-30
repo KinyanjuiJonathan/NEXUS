@@ -89,6 +89,55 @@ pub fn usage_disconnect() -> CmdResult<()> {
     }
 }
 
+fn pending() -> CmdResult<keyring::Entry> {
+    keyring::Entry::new("NEXUS", "usage-manager-new").map_err(|e| format!("The Windows credential store is not available ({e})."))
+}
+
+/// `nexus-users.sql` for a code this PC made: only the code's fingerprint is in the text, so nobody has to see or type it.
+fn setup_sql(code: &str) -> String {
+    use sha2::Digest;
+    let sql = include_str!("../../docs/nexus-users.sql");
+    let tables = sql.split("-- Your manager code.").next().unwrap_or(sql);
+    let print: String = sha2::Sha256::digest(code.as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    format!(
+        "{tables}-- The manager's computer may read the totals. This is only a fingerprint of its code.\ninsert into nexus_private.manager (one, code_hash) values (true, '{print}')\n  on conflict (one) do update set code_hash = excluded.code_hash;\n\nselect 'Done. Go back to NEXUS and press Show the numbers.' as \"NEXUS\";\n"
+    )
+}
+
+/// On the manager's computer (the one with the release key): make a code, keep it here, and return the text to run in Supabase.
+#[tauri::command]
+pub fn usage_setup() -> CmdResult<String> {
+    if !crate::releases::release_key_status() {
+        return Err("Only the computer with the release key can do this.".into());
+    }
+    let entry = pending()?;
+    let code = match entry.get_password() {
+        Ok(c) if c.len() == 64 => c,
+        _ => {
+            let c = format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple());
+            entry.set_password(&c).map_err(|e| format!("The code could not be saved ({e})."))?;
+            c
+        }
+    };
+    Ok(setup_sql(&code))
+}
+
+/// After the text was run in Supabase: the totals. The new code replaces the old one only now that it works.
+#[tauri::command]
+pub async fn usage_finish() -> CmdResult<Value> {
+    let code = pending()?.get_password().map_err(|_| "Copy the setup text first.".to_string())?;
+    let stats = call(API, "nexus_stats", json!({ "p_code": code })).await.map_err(|e| {
+        if e.contains("not right") {
+            "Supabase does not know this computer yet. Paste the copied text into the SQL Editor there and press Run, then try again.".into()
+        } else {
+            e
+        }
+    })?;
+    entry()?.set_password(&code).map_err(|e| format!("The code could not be saved ({e})."))?;
+    let _ = pending()?.delete_credential();
+    Ok(stats)
+}
+
 /// The totals, or None when no manager code is saved on this PC.
 #[tauri::command]
 pub async fn usage_stats() -> CmdResult<Option<Value>> {
@@ -106,6 +155,8 @@ pub struct Downloads {
     version: String,
     day: String,
     count: u64,
+    /// A test build: not released.
+    test: bool,
 }
 
 /// NEXUS's own installers only: not NEXUS Preview, and not the checksum files.
@@ -118,6 +169,7 @@ fn downloads(releases: &Value) -> Vec<Downloads> {
         .filter(|r| r["draft"] != json!(true))
         .map(|r| Downloads {
             version: text(&r["tag_name"]).trim_start_matches('v').to_string(),
+            test: r["prerelease"] == json!(true),
             day: text(&r["published_at"]).chars().take(10).collect(),
             count: r["assets"]
                 .as_array()
@@ -159,10 +211,20 @@ mod tests {
             { "tag_name": "v1.1.60", "published_at": "2026-12-23T19:00:00Z", "draft": false, "assets": [
                 a("NEXUS_1.1.60_x64-setup.exe", 5), a("NEXUS_1.1.60_x64_en-US.msi", 1),
                 a("NEXUS_1.1.60_x64-setup.exe.sha256", 9), a("NEXUS-Preview_1.1.60_x64-preview.exe", 7)] },
+            { "tag_name": "v1.1.61", "published_at": "2026-12-24T09:00:00Z", "draft": false, "prerelease": true, "assets": [a("NEXUS_1.1.61_x64-setup.exe", 2)] },
             { "tag_name": "v9.9.9", "draft": true, "assets": [] }
         ]);
-        assert_eq!(downloads(&list), vec![Downloads { version: "1.1.60".into(), day: "2026-12-23".into(), count: 6 }]);
+        assert_eq!(downloads(&list), vec![Downloads { version: "1.1.60".into(), day: "2026-12-23".into(), count: 6, test: false }, Downloads { version: "1.1.61".into(), day: "2026-12-24".into(), count: 2, test: true }]);
         assert!(downloads(&Value::Null).is_empty());
+    }
+
+    #[test]
+    fn the_setup_text_holds_the_fingerprint_and_never_the_code() {
+        let code = "a".repeat(64);
+        let sql = setup_sql(&code);
+        assert!(!sql.contains(&code));
+        assert!(sql.contains("ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"));
+        assert!(sql.contains("create or replace function public.nexus_stats") && !sql.contains("new_code"));
     }
 
     #[test]

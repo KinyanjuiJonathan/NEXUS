@@ -166,6 +166,8 @@ export interface IdleNews {
   wokeAt: number;
   /** Another program (a video, a call, a download) asked Windows not to sleep. */
   keptAwake: boolean;
+  /** Already sent to sleep, with nobody back since. */
+  asleep?: boolean;
 }
 /** Put the PC to sleep, unless somebody used it less than `minIdleMs` ago (then false). On most PCs this returns once it is awake again. */
 export async function sleepNow(minIdleMs: number): Promise<boolean> {
@@ -410,7 +412,12 @@ export interface Downloads {
   version: string;
   day: string;
   count: number;
+  /** A test build: not released yet. */
+  test: boolean;
 }
+/** The text to run in Supabase, so this computer can read the totals (manager's computer only). */
+export const usageSetup = () => invokeSafe<string>("usage_setup");
+export const usageFinish = () => invokeSafe<UsageStats>("usage_finish");
 /** Downloads of each version, newest first, as GitHub counts them. */
 export const usageDownloads = () => invokeSafe<Downloads[]>("usage_downloads");
 export const usageStats = () => invokeSafe<UsageStats | null>("usage_stats");

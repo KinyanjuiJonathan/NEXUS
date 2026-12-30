@@ -23,6 +23,8 @@ describe("computer on and idle time", () => {
     const r = pcTotals([{ id: "a", on: [[t, t + H], [t + H / 2, t + 2 * H]], idle: [[t, t + H], [t + H, t + 3 * H]] }], t - H, t + 9 * H);
     expect(r).toMatchObject({ onMs: 3 * H, idleMs: 3 * H });
     expect(r.spells).toHaveLength(1);
-    expect(pcTotals([], 0, 1)).toEqual({ onMs: 0, idleMs: 0, spells: [] });
+    expect(pcTotals([], 0, 1)).toEqual({ onMs: 0, idleMs: 0, sleepMs: 0, spells: [] });
+    // asleep is a figure of its own, also over midnight
+    expect(pcTotals([{ id: "b", on: [[t, t + H]], idle: [], sleep: [[t - 3 * H, t]] }], t - H, t + H)).toMatchObject({ onMs: H, idleMs: 0, sleepMs: H });
   });
 });

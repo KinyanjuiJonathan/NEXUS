@@ -19,17 +19,32 @@ export interface PostponePlan {
   dueAt: number | null;
   /** When it was planned until now. */
   from: number;
+  /** Time already worked on it: that stays on the calendar as a record, and only the rest is moved. */
+  worked: { event: CalendarEvent; span: Interval; ms: number } | null;
 }
 
 const MIN = 60_000;
 
+/** What has been worked on a task in its present time, and where that goes on the calendar. Less than a minute is not worth a record. */
+function workedPart(blocks: CalendarEvent[], sessions: WorkSession[], now: number): PostponePlan["worked"] {
+  const parts = blocks.map((event) => ({ event, ms: blockClock(event, sessions, now).workedMs })).filter((p) => p.ms >= MIN);
+  const begun = parts.find((p) => p.event.startAt < now);
+  if (begun) return { ...begun, span: { start: begun.event.startAt, end: Math.min(now, begun.event.endAt) } };
+  // worked on earlier and put behind another task: the record goes where it was then
+  for (const p of parts) {
+    const was = [...(p.event.sched?.history ?? [])].reverse().find((h) => h.from[0] < h.at && h.at <= now);
+    if (was) return { ...p, span: { start: was.from[0], end: Math.min(was.at, was.from[1]) } };
+  }
+  return null;
+}
+
 /** A fixed or important appointment of the task that is not over: NEXUS never moves those. */
 export function heldBlock(taskId: string, events: CalendarEvent[], now: number): CalendarEvent | null {
-  return events.find((e) => e.taskId === taskId && !e.deletedAt && anchored(e) && (e.endAt > now || !!e.recurrence)) ?? null;
+  return events.find((e) => e.taskId === taskId && !e.deletedAt && !e.sched?.record && anchored(e) && (e.endAt > now || !!e.recurrence)) ?? null;
 }
 
 /** Where the task would go; null when there is no such time ("later today" with no room left today). */
-export function planPostpone(task: Task, events: CalendarEvent[], sessions: WorkSession[], now: number, s: RescheduleSettings, zone: string, target: PostponeTo, autoPlace: boolean): PostponePlan | null {
+export function planPostpone(task: Task, events: CalendarEvent[], sessions: WorkSession[], now: number, s: RescheduleSettings, zone: string, target: PostponeTo, autoPlace: boolean, needMs?: number): PostponePlan | null {
   const day = (ms: number) => DateTime.fromMillis(ms, { zone }).toISODate()!;
   const today = DateTime.fromMillis(now, { zone });
   const eod = today.endOf("day").toMillis();
@@ -44,7 +59,12 @@ export function planPostpone(task: Task, events: CalendarEvent[], sessions: Work
     const c = blockClock(e, sessions, now);
     return n + Math.max(0, c.targetMs - c.workedMs);
   }, 0);
-  const dur = Math.max(15 * MIN, blocks.length ? left : missed ? missed.endAt - missed.startAt : (task.estimateMin ?? 30) * MIN);
+  // its time today is over but the task is not finished: that time was worked as well
+  const ended = !blocks.length && missed && day(missed.endAt) === day(now) ? missed : null;
+  const worked = workedPart(ended ? [ended] : blocks, sessions, now);
+  const rest = blocks.length ? left : ended && worked ? blockClock(ended, sessions, now).remainingMs : missed ? missed.endAt - missed.startAt : (task.estimateMin ?? 30) * MIN;
+  // everything planned was worked, and yet it goes on: half an hour, unless the user says how much
+  const dur = Math.max(15 * MIN, needMs ?? (worked && rest < MIN ? 30 * MIN : Math.ceil(rest / MIN) * MIN));
   const from = blocks[0]?.startAt ?? task.dueAt ?? missed?.startAt ?? now;
   const own = new Set(blocks.map((e) => e.id));
   const others = events.filter((e) => !own.has(e.id));
@@ -72,5 +92,5 @@ export function planPostpone(task: Task, events: CalendarEvent[], sessions: Work
   }
   if (!to) return null;
   const dueAt = !reserve ? to.end : task.dueAt != null && task.dueAt < to.end ? to.end : task.dueAt;
-  return { blocks, reserve, to, dayFull: (target.mode === "tomorrow" || target.mode === "week") && day(to.start) !== day(dayStart), dueAt, from };
+  return { blocks, reserve, to, dayFull: (target.mode === "tomorrow" || target.mode === "week") && day(to.start) !== day(dayStart), dueAt, from, worked };
 }

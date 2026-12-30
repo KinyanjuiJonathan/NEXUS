@@ -16,6 +16,13 @@ export const CHANGELOG: Release[] = [
     title: "A daily routine of your own",
     changes: [
       "Daily routine: rename, reorder, take out or add activities, after waking up or at a set time on the days you choose. Your current routine stays as it is.",
+      "Go on with a started task another day: the hours you worked stay on today's calendar, and only the rest moves. You can say how much time it still needs.",
+      "Idle time no longer includes time asleep, also on PCs that run on for a while with the screen off. Press the idle time on the Work clock to see Asleep as its own figure.",
+      "Accounts shows only on the manager's computer: the one with the release key. Nothing recorded elsewhere is deleted.",
+      "Accounts can be filled from one JSON text: platforms, clients, people, accounts, projects, tasks and the ledger, checked before it is saved.",
+      "Users: the manager's computer sets itself up, with no code to paste. Test builds are no longer counted as released versions.",
+      "Calendar: Day, Month and Agenda have the raised 3D cards of the week.",
+      "Free time in every view: Agenda lists the empty spots of each day with their length, Day shows them between your blocks, and Month says how much is free each day. Click a spot in Agenda to plan something, or drop a card in it.",
       "Start from a ready-made day: Simple day, Active day, Night shift, or Only sleep and work.",
       "New users start without a routine and are offered one, instead of getting somebody else's gym and breakfast times.",
     ],

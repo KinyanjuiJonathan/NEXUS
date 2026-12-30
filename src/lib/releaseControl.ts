@@ -89,6 +89,11 @@ export interface ReleaseCheck {
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
   "1.1.74": [
     { id: "own-routine", title: "A routine of your own", how: "Open the calendar, View, Daily routine. Check that your own times are still there. Rename Gym, add Prayer under At a set time and pick its days and time, and move Breakfast up. The day on the right changes with it, and the calendar shows the new names.", open: "calendar" },
+    { id: "continue-later", title: "Go on another day", how: "Start a task and let the work clock run for a few minutes. On the Dashboard press the calendar arrow on it (Continue later) and choose Tomorrow. Today's calendar keeps the time you worked, marked Worked, and tomorrow has only the rest. Undo joins it up again.", open: "dashboard" },
+    { id: "asleep", title: "Asleep is not idle", how: "Let the computer sleep for at least 10 minutes and wake it. On the Dashboard press the idle time in the Work clock: Asleep has gone up by about that long, and Idle only by the minutes before it slept.", open: "dashboard" },
+    { id: "accounts-json", title: "Fill Accounts from JSON", how: "Open Accounts, sign in, press Fill from JSON and Copy JSON form. Fill in one client and one account, paste it back and look at the list before saving. Paste the same text again: it says Already there.", open: "accounts" },
+    { id: "users-setup", title: "Users without a code, and the right versions", how: "Open Accounts, Users. If it asks for a setup: copy the text, run it in Supabase, then press Show the numbers. Under Downloads the newest version is the newest released one; test builds are named below it.", open: "accounts" },
+    { id: "cards-everywhere", title: "3D cards in every calendar view", how: "Open the calendar and press Day, Month and Agenda in turn. In Agenda each day shows its free time and its empty spots: drag a card into a green spot, then click another spot to plan something. In Month each day says how much is free.", open: "calendar" },
     { id: "routine-presets", title: "Ready-made days", how: "In Daily routine press Simple day: the gym and exercise go. Press Undo in the notice: your own routine is back.", open: "calendar" },
   ],
   "1.1.73": [

@@ -186,8 +186,8 @@ export function StatDetails({ kind, onClose }: { kind: StatKind | null; onClose:
     const spells = [...t.spells].filter((x) => x.end - x.start >= 60_000).sort((a, b) => b.end - b.start - (a.end - a.start)).slice(0, 8);
     body = t.onMs ? (
       <div className="flex flex-col gap-4">
-        <div className="grid grid-cols-3 gap-2 text-center">
-          {([["Computer on", hoursMinutes(t.onMs)], ["Idle", hoursMinutes(t.idleMs)], ["Share idle", `${Math.round((t.idleMs / t.onMs) * 100)}%`]] as const).map(([l, v]) => (
+        <div className="grid grid-cols-4 gap-2 text-center">
+          {([["Computer on", hoursMinutes(t.onMs)], ["Idle", hoursMinutes(t.idleMs)], ["Asleep", hoursMinutes(t.sleepMs)], ["Share idle", `${Math.round((t.idleMs / t.onMs) * 100)}%`]] as const).map(([l, v]) => (
             <div key={l} className="rounded-xl bg-hover px-3 py-2.5"><div className="text-lg font-semibold tabular">{v}</div><div className="text-[11px] text-muted">{l}</div></div>
           ))}
         </div>
@@ -203,9 +203,9 @@ export function StatDetails({ kind, onClose }: { kind: StatKind | null; onClose:
         )}
         <div>
           <h3 className="text-xs font-semibold text-fg-2 mb-1.5">Last 7 days</h3>
-          <BarChart caption="Computer idle hours per day" unit="h idle" color="var(--warning)" height={110} data={idle.map((d) => ({ label: DateTime.fromMillis(d.day, { zone }).toFormat("ccc"), value: Math.round((d.idleMs / 3600_000) * 10) / 10, sub: `${DateTime.fromMillis(d.day, { zone }).toFormat("ccc d LLL")} · on ${hoursMinutes(d.onMs)}` }))} />
+          <BarChart caption="Computer idle hours per day" unit="h idle" color="var(--warning)" height={110} data={idle.map((d) => ({ label: DateTime.fromMillis(d.day, { zone }).toFormat("ccc"), value: Math.round((d.idleMs / 3600_000) * 10) / 10, sub: `${DateTime.fromMillis(d.day, { zone }).toFormat("ccc d LLL")} · on ${hoursMinutes(d.onMs)} · asleep ${hoursMinutes(d.sleepMs)}` }))} />
         </div>
-        <p className="text-[11px] text-muted leading-relaxed">Idle: the computer is on, but the keyboard and mouse were not used for {settings.idleMinutes} minute{settings.idleMinutes === 1 ? "" : "s"} or more. That includes a locked screen, and also a video or a call you only watch. Time asleep, switched off, or with NEXUS closed is not counted.</p>
+        <p className="text-[11px] text-muted leading-relaxed">Idle: the computer is on, but the keyboard and mouse were not used for {settings.idleMinutes} minute{settings.idleMinutes === 1 ? "" : "s"} or more. That includes a locked screen, and also a video or a call you only watch. Asleep: from going to sleep until it wakes up or somebody is back; it is never part of idle or on. Time switched off, or with NEXUS closed, is in none of them.</p>
       </div>
     ) : (
       <EmptyState icon={<Hourglass size={22} />} title="Nothing recorded yet" body="NEXUS counts from now on, while it is running, also from the tray." />

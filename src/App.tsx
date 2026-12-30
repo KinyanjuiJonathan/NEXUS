@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useUpdates } from "@/components/Updates";
+import { checkManagerPc, useManagerPc } from "@/lib/managerPc";
 import { useAutoSleep } from "@/lib/useAutoSleep";
 import { useReleaseReminder } from "@/components/ReleaseControl";
 import { useArchiveStale, useUsage } from "@/components/Usage";
@@ -86,6 +87,7 @@ export default function App() {
     }).catch(() => {});
   }, [routineReady]);
   useAutoSleep();
+  useEffect(() => void checkManagerPc(), []);
   const { theme, reducedMotion, error, idleMinutes, ready } = useNexus((s) => ({ theme: s.settings.theme, reducedMotion: s.settings.reducedMotion, error: s.error, idleMinutes: s.settings.idleMinutes, ready: s.ready }));
   const view = useUI((s) => s.view);
   const ambient = useAmbient();
@@ -338,7 +340,7 @@ export default function App() {
       }
       // With only the Auto Typer on screen, single keys do not jump to other pages.
       if (isTyping(e) || anyModalOpen() || e.ctrlKey || e.metaKey || e.altKey || ui.typerOnly) return;
-      const nav = NAV.find((n) => n.key === e.key);
+      const nav = NAV.find((n) => n.key === e.key && (n.view !== "accounts" || useManagerPc.getState().is));
       if (nav) return ui.setView(nav.view);
       if (e.key === ",") return ui.setView("settings");
       if (e.key.toLowerCase() === "n") {

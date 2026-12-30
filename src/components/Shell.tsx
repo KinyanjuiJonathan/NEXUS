@@ -1,3 +1,4 @@
+import { useManagerPc } from "@/lib/managerPc";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Landmark } from "lucide-react";
@@ -113,6 +114,7 @@ export function TitleBar() {
 
 export function Sidebar() {
   const view = useUI((s) => s.view);
+  const manager = useManagerPc((s) => s.is);
   const setView = useUI((s) => s.setView);
   const openTask = useUI((s) => s.openTask);
   const overdue = useNexus((s) => s.tasks.filter((t) => !t.deletedAt && !t.archivedAt && t.status !== "done" && t.dueAt != null && t.dueAt < Date.now()).length);
@@ -131,7 +133,7 @@ export function Sidebar() {
         <span className="hidden lg:inline">New task</span>
         <span className="hidden lg:inline ml-auto"><Kbd>N</Kbd></span>
       </button>
-      {NAV.map((n) => (
+      {NAV.filter((n) => n.view !== "accounts" || manager).map((n) => (
         <button
           key={n.view}
           onClick={() => setView(n.view)}

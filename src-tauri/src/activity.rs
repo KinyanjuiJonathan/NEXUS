@@ -44,6 +44,8 @@ struct IdleNews {
     woke_at: i64,
     /// Another program asked Windows not to sleep.
     kept_awake: bool,
+    /// Already sent to sleep, with nobody back since.
+    asleep: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -126,6 +128,8 @@ pub fn start(app: AppHandle) {
     let spawned = std::thread::Builder::new().name("nexus-activity".into()).spawn(move || {
         let started = Instant::now();
         resume_pc_time(&app);
+        crate::sleep::watch();
+        let mut last_idle = 0u64;
         let mut tracker = Tracker::new(DEFAULT_THRESHOLD_MS, LONG_IDLE_MS);
         let mut locked = false;
         let mut tick: u32 = 0;
@@ -146,15 +150,20 @@ pub fn start(app: AppHandle) {
             let state = app.state::<ActivityState>();
             if let Some((idle_ms, now_locked)) = sample(tick.is_multiple_of(2), locked) {
                 locked = now_locked;
+                if idle_ms < last_idle {
+                    crate::sleep::somebody_is_back();
+                }
+                last_idle = idle_ms;
+                let asleep = crate::sleep::asleep();
                 let away = idle_ms >= IDLE_FROM_MS;
                 // every few seconds while away, and at once when somebody is back
                 if (away && tick.is_multiple_of(IDLE_EVERY)) || (!away && told_idle) {
                     told_idle = away;
-                    let _ = app.emit_to("main", IDLE_EVENT, IdleNews { idle_ms, woke_at, kept_awake: away && crate::sleep::kept_awake() });
+                    let _ = app.emit_to("main", IDLE_EVENT, IdleNews { idle_ms, woke_at, kept_awake: away && crate::sleep::kept_awake(), asleep });
                 }
                 let threshold = state.threshold_ms.load(Ordering::Relaxed);
                 tracker.set_threshold(threshold);
-                let finished = state.pc.lock().ok().and_then(|mut p| p.feed(now_ms(), idle_ms, threshold));
+                let finished = state.pc.lock().ok().and_then(|mut p| p.feed(now_ms(), idle_ms, threshold, asleep));
                 if let (Some(day), Ok(store)) = (finished, app.state::<AppState>().store()) {
                     let _ = store.put_record(pctime::KIND, &json!(day));
                 }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import { hoursMinutes } from "@/lib/countdown";
 import { motion } from "framer-motion";
@@ -22,7 +22,8 @@ import { PRIORITY_META } from "@/components/meta";
 import { confirmComplete } from "@/components/complete";
 import { AiScheduleButton } from "@/components/AiScheduler";
 import { autoBadge, moveHistory } from "@/lib/smart/format";
-import { CardBoard } from "@/components/CardBoard";
+import { CardBoard, TAKES_TIME, TodayPanel, useCardColor, useCardDrop } from "@/components/CardBoard";
+import { boardDay } from "@/lib/cardBoard";
 import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, unscheduledOpenTasks } from "@/lib/calendarTasks";
 
 type Mode = "day" | "week" | "month" | "agenda";
@@ -655,6 +656,15 @@ function TimeGrid({
                       </div>
                     );
                   })}
+                  {/* the empty spots of the day: a click there plans something */}
+                  {days.length === 1 && boardDay({ from: d, to: dayEnd, occ, work, taken: personal.filter(TAKES_TIME), now }).free.map((g) => {
+                    const h = y(g.end, d) - y(g.start, d);
+                    return (
+                      <div key={`free${g.start}`} className="cb-slot absolute left-1.5 right-1.5 pointer-events-none !min-h-0 !items-start overflow-hidden" style={{ top: y(g.start, d) + 2, height: Math.max(4, h - 4) }}>
+                        {h >= 20 && <span className="tabular" style={{ lineHeight: `${Math.min(h - 7, 22)}px` }}><b className="font-semibold">{hoursMinutes(g.end - g.start)} free</b> · {range(g.start, g.end)}</span>}
+                      </div>
+                    );
+                  })}
                   {Array.from({ length: 24 }, (_, h) => (
                     <div key={h} className="pointer-events-none">
                       <div className="absolute left-0 right-0 border-t border-line" style={{ top: h * HOUR_PX, opacity: 0.6 }} />
@@ -703,9 +713,8 @@ function TimeGrid({
                           height: p.height,
                           left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                           width: `calc(${100 / p.cols}% - 4px)`,
-                          // the colour and its strength; the raised, lit surface itself is drawn by .cal-block
+                          // the colour; the raised, lit surface itself is drawn by .cal-block
                           ["--c" as string]: color,
-                          ["--m" as string]: `${status === "done" || status === "past" ? 8 : fixed ? 26 : 16}%`,
                         }}
                         title={`${ev.title}\n${STATUS_LABEL[status]} · ${fixed ? "Fixed appointment — never moved automatically" : "Flexible — NEXUS may re-plan it"}\n${formatWithZone(p.occ.start, KENYA_ZONE, hour12)}\n${formatWithZone(p.occ.start, texasZone, hour12)}\nOriginal zone: ${ev.tz}${badge ? `\n${badge.text}${history.length ? `:\n${history.join("\n")}` : ""}` : ""}\nDrag to move (hold Alt for exact minutes) · drag an edge to change its length`}
                       >
@@ -783,99 +792,152 @@ function NowRow({ now, zone, hour12 }: { now: number; zone: string; hour12: bool
   );
 }
 
-/** A plain list: what is overdue, then every day with something on it. */
-function AgendaList({ from, zone, events, tasks, allTasks, now, hour12, match, matchTask }: { from: number; zone: string; events: CalendarEvent[]; tasks: Task[]; allTasks: Task[]; now: number; hour12: boolean; match: (o: Occurrence) => boolean; matchTask: (t: Task) => boolean }) {
+interface AgendaProps {
+  from: number; zone: string; events: CalendarEvent[]; tasks: Task[]; allTasks: Task[]; categories: Category[]; now: number; hour12: boolean;
+  wh: WorkHours; routine: Routine; filtering: boolean; match: (o: Occurrence) => boolean; matchTask: (t: Task) => boolean;
+}
+
+/** What is overdue, then day after day as raised cards with the empty spots between them: drop a card in one, or click it to plan something there. */
+function AgendaList({ from, zone, events, tasks, allTasks, categories, now, hour12, wh, routine, filtering, match, matchTask }: AgendaProps) {
   const ui = useUI.getState();
   const start = DateTime.fromMillis(from, { zone }).startOf("day");
   const end = start.plus({ days: 30 });
   const byTask = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
+  const colorOf = useCardColor(byTask, categories);
   const minute = Math.floor(now / 60_000);
-  const { groups, overdue } = useMemo(() => {
-    const occ = expandEvents(events, start.toMillis(), end.toMillis()).filter(match);
-    const groups: { day: DateTime; occ: Occurrence[]; due: Task[] }[] = [];
+  const { groups, overdue, occ } = useMemo(() => {
+    const occ = expandEvents(events, start.toMillis(), end.toMillis());
+    const work = workWindows(start.toMillis(), end.toMillis(), wh);
+    const taken = routineBlocks(start.toMillis(), end.toMillis(), routine).filter(TAKES_TIME);
+    const groups = [];
     for (let d = start; d < end; d = d.plus({ days: 1 })) {
       const s0 = d.toMillis();
       const e0 = d.plus({ days: 1 }).toMillis();
-      const dayOcc = occ.filter((o) => o.start >= s0 && o.start < e0);
+      const board = boardDay({ from: s0, to: e0, occ, work, taken, now });
+      // an entry that runs past midnight is listed on the day it starts; a search shows only what it found
+      const items = board.items.filter((x) => (x.kind === "card" ? x.start >= s0 && match(x.occ) : !filtering));
       const due = tasksForDay(tasks, s0, e0).filter(matchTask);
-      if (dayOcc.length || due.length) groups.push({ day: d, occ: dayOcc, due });
+      if (items.some((x) => x.kind !== "now") || due.length || (!filtering && d.hasSame(DateTime.fromMillis(now, { zone }), "day"))) groups.push({ day: d, items, due, freeMs: board.freeMs, free: board.free, count: items.filter((x) => x.kind === "card").length });
     }
     const times = taskTimes(allTasks, events, now);
     const overdue = allTasks.filter((t) => !t.deletedAt && !t.archivedAt && t.status !== "done" && times.get(t.id)?.overdue && matchTask(t));
-    return { groups, overdue };
-  }, [events, tasks, allTasks, minute, from, zone, match, matchTask]); // eslint-disable-line react-hooks/exhaustive-deps
+    return { groups, overdue, occ };
+  }, [events, tasks, allTasks, minute, from, zone, wh, routine, filtering, match, matchTask]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = DateTime.fromMillis(now, { zone });
+  const time = (ms: number) => formatTime(ms, zone, hour12);
+  const { over, target } = useCardDrop({
+    zone, now, occ, dragType: DRAG_TYPE,
+    freeOf: (day) => groups.find((g) => g.day.toMillis() === day)?.free ?? [],
+    onMove: (o, a, b) => commitMove(o, a, b, zone, hour12),
+    onTaskToDay: (id, day) => moveTaskToDay(id, day, zone, hour12),
+  });
 
   const pill = (status: OccStatus) => {
-    const c = status === "done" ? "var(--success)" : status === "overdue" ? "var(--danger)" : status === "now" ? "var(--success)" : status === "worked" ? "var(--warning)" : "var(--muted)";
-    return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap" style={{ color: c, background: `color-mix(in oklab, ${c} 14%, transparent)` }}>{status === "worked" ? "Awaiting completion" : STATUS_LABEL[status]}</span>;
+    const c = status === "done" ? "var(--success)" : status === "overdue" ? "var(--danger)" : status === "now" ? "var(--success)" : status === "worked" ? "var(--warning)" : "var(--text-2)";
+    return <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0" style={{ color: c, background: `color-mix(in oklab, ${c} 14%, transparent)` }}>{status === "worked" ? "Awaiting completion" : STATUS_LABEL[status]}</span>;
   };
 
   return (
-    <div className="glass rounded-2xl overflow-hidden flex flex-col" style={{ maxHeight: "calc(100vh - 250px)", minHeight: 320 }}>
-      <div className="flex-1 scroll-y p-3 flex flex-col gap-4">
-        {overdue.length > 0 && (
-          <section>
-            <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-danger mb-1.5 flex items-center gap-1.5"><TriangleAlert size={12} /> Overdue · {overdue.length}</h3>
-            <div className="flex flex-col gap-1">
-              {overdue.map((t) => (
-                <div key={t.id} className="flex items-center gap-2.5 rounded-xl border border-[color-mix(in_oklab,var(--danger)_35%,transparent)] bg-[color-mix(in_oklab,var(--danger)_7%,transparent)] px-3 py-1.5">
-                  <button type="button" onClick={() => void confirmComplete(t.id)} aria-label={`Mark “${t.title}” complete`} className="h-4 w-4 shrink-0 rounded-full border border-danger hover:bg-success hover:border-success transition-colors" />
-                  <button type="button" className="min-w-0 flex-1 text-left text-sm font-medium truncate hover:text-accent" onClick={() => ui.openTask(t.id)}>{t.title}</button>
-                  <Button size="sm" variant="soft" onClick={() => ui.openReschedule({ kind: "task", id: t.id, title: t.title, at: t.dueAt ?? now, durationMs: (t.estimateMin ?? 30) * MIN, important: t.priority === "critical", taskId: t.id })}>Reschedule</Button>
-                </div>
-              ))}
+    <div className="flex-1 min-h-0 scroll-y pr-1 pb-2 flex flex-col gap-3">
+      {overdue.length > 0 && (
+        <section className="cb-day p-3">
+          <h3 className="text-[11px] uppercase tracking-[0.14em] font-semibold text-danger mb-2 flex items-center gap-1.5"><TriangleAlert size={12} /> Overdue · {overdue.length}</h3>
+          <div className="flex flex-col gap-2">
+            {overdue.map((t) => (
+              <div key={t.id} className="cb-card !cursor-default flex items-center gap-2.5" style={{ ["--c" as string]: "var(--danger)" }}>
+                <button type="button" onClick={() => void confirmComplete(t.id)} aria-label={`Mark “${t.title}” complete`} className="h-4 w-4 shrink-0 rounded-full border border-danger hover:bg-success hover:border-success transition-colors" />
+                <button type="button" className="min-w-0 flex-1 text-left text-sm font-medium truncate hover:text-accent" onClick={() => ui.openTask(t.id)}>{t.title}</button>
+                <Button size="sm" variant="soft" onClick={() => ui.openReschedule({ kind: "task", id: t.id, title: t.title, at: t.dueAt ?? now, durationMs: (t.estimateMin ?? 30) * MIN, important: t.priority === "critical", taskId: t.id })}>Reschedule</Button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {groups.length === 0 && overdue.length === 0 && <p className="text-sm text-muted px-2 py-6 text-center">{filtering ? "Nothing found" : "Nothing scheduled"} in the 30 days from {start.toFormat("d LLL")}.</p>}
+      {groups.map((g) => {
+        const isToday = g.day.hasSame(today, "day");
+        const s0 = g.day.toMillis();
+        const past = !isToday && g.day < today;
+        const key = `day-${s0}`;
+        return (
+          <section key={s0} aria-label={g.day.toFormat("cccc d LLLL")} {...target(key, s0, null)} className={cx("cb-day shrink-0 grid grid-cols-[104px_minmax(0,1fr)] gap-3 p-3", isToday && "cb-today", past && "cb-past", over === key && "cb-over")}>
+            <div className="pt-0.5">
+              <div className={cx("text-[11px] uppercase tracking-[0.12em] font-semibold", isToday ? "text-accent" : "text-fg-2")}>{isToday ? "Today" : g.day.hasSame(today.plus({ days: 1 }), "day") ? "Tomorrow" : g.day.toFormat("cccc")}</div>
+              <div className="text-lg font-semibold font-display leading-tight">{g.day.toFormat("d LLL")}</div>
+              {!past && <div className={cx("text-[11px] mt-1 font-medium tabular", g.freeMs ? "text-success" : "text-muted")} title="Free working time still ahead on this day, without your routine and what is planned">{g.freeMs ? `${hoursMinutes(g.freeMs)} free` : isToday ? "No free time left" : "No free time"}</div>}
+              {g.count > 0 && <div className="text-[11px] text-muted tabular">{g.count} planned</div>}
+            </div>
+            <div className="flex flex-col gap-2 min-w-0">
+              {g.due.map((t) => <TaskChip key={t.id} task={t} now={now} zone={zone} hour12={hour12} />)}
+              {g.items.map((it) => {
+                if (it.kind === "now") return <NowRow key="now" now={now} zone={zone} hour12={hour12} />;
+                if (it.kind === "free") {
+                  const k = `slot-${it.start}`;
+                  return (
+                    <button key={k} type="button" {...target(k, s0, it)} onClick={() => ui.openEvent(null, { startAt: it.start, endAt: Math.min(it.end, it.start + 60 * MIN) })} className={cx("cb-slot shrink-0 text-left", over === k && "cb-over")} title="Drop a card here, or click to plan something in this time">
+                      <Plus size={12} className="shrink-0" /><span className="tabular shrink-0 w-[132px]">{time(it.start)} – {time(it.end)}</span><span className="truncate font-semibold">{hoursMinutes(it.end - it.start)} free</span>
+                    </button>
+                  );
+                }
+                const o = it.occ;
+                const task = o.event.taskId ? byTask.get(o.event.taskId) : undefined;
+                const status = occStatus(o, task, now);
+                return (
+                  <div
+                    key={o.event.id + o.start}
+                    draggable={status !== "done"}
+                    onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: "event", id: o.event.id, start: o.start })); e.dataTransfer.effectAllowed = "move"; }}
+                    className={cx("cb-card group shrink-0 flex items-center gap-2.5", (status === "done" || status === "past") && "cb-flat", status === "now" && "cb-live", status === "overdue" && "cb-late")}
+                    style={{ ["--c" as string]: colorOf(o) }}
+                  >
+                    <span className="w-[132px] shrink-0 text-[11px] tabular text-fg-2">{time(o.start)} – {time(o.end)}</span>
+                    {o.event.fixed ? <Lock size={12} className="shrink-0 text-fg-2" aria-label="Fixed appointment" /> : <CalendarClock size={12} className="shrink-0 text-fg-2" aria-label="Flexible task" />}
+                    <button type="button" className={cx("min-w-0 flex-1 text-left text-sm font-semibold truncate hover:text-accent", status === "done" && "line-through text-muted")} onClick={() => ui.openEvent(o.event.id, undefined, o.seriesStart)}>{o.event.title}</button>
+                    <span className="text-[11px] tabular text-fg-2 shrink-0">{hoursMinutes(o.event.sched?.record ? (o.event.sched.workedMs ?? 0) : o.end - o.start)}</span>
+                    {o.event.sched?.record && status !== "done" ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 text-success bg-[color-mix(in_oklab,var(--success)_14%,transparent)]" title="The rest of this task is planned later">Worked</span> : pill(status)}
+                    {task && task.status !== "done" && (
+                      <button type="button" onClick={() => void confirmComplete(task.id)} title="Mark the task complete" aria-label={`Mark “${task.title}” complete`} className="h-6 w-6 -my-1 shrink-0 rounded-lg flex items-center justify-center text-fg-2 hover:text-success hover:bg-hover opacity-0 group-hover:opacity-100 focus:opacity-100 transition"><Check size={14} /></button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </section>
-        )}
-        {groups.length === 0 && overdue.length === 0 && <p className="text-sm text-muted px-2 py-6 text-center">Nothing scheduled in the 30 days from {start.toFormat("d LLL")}.</p>}
-        {groups.map((g) => {
-          const isToday = g.day.hasSame(today, "day");
-          return (
-            <section key={g.day.toISODate()} className="grid grid-cols-[84px_minmax(0,1fr)] gap-3">
-              <div className="pt-1">
-                <div className={cx("text-[11px] uppercase tracking-[0.14em]", isToday ? "text-accent font-semibold" : "text-muted")}>{isToday ? "Today" : g.day.hasSame(today.plus({ days: 1 }), "day") ? "Tomorrow" : g.day.toFormat("cccc")}</div>
-                <div className="text-lg font-semibold font-display leading-tight">{g.day.toFormat("d LLL")}</div>
-              </div>
-              <div className="flex flex-col gap-1 min-w-0">
-                {g.due.map((t) => <TaskChip key={t.id} task={t} now={now} zone={zone} hour12={hour12} />)}
-                {g.occ.map((o, i) => {
-                  // the present moment, before the first entry still to come
-                  const here = isToday && o.start > now && (i === 0 || g.occ[i - 1].start <= now);
-                  const task = o.event.taskId ? byTask.get(o.event.taskId) : undefined;
-                  const status = occStatus(o, task, now);
-                  const color = status === "done" ? "var(--muted)" : status === "overdue" ? "var(--danger)" : status === "now" ? "var(--success)" : o.event.color ?? "var(--accent)";
-                  return (
-                    <Fragment key={o.event.id + o.start}>
-                    {here && <NowRow now={now} zone={zone} hour12={hour12} />}
-                    <div className="group flex items-center gap-2.5 rounded-xl border border-line px-3 py-1.5 min-w-0 hover:border-[color-mix(in_oklab,var(--accent)_45%,var(--border))] transition-colors" style={{ borderLeft: `3px ${o.event.fixed ? "solid" : "dashed"} ${color}` }}>
-                      <span className="w-[124px] shrink-0 text-[11px] tabular text-fg-2">{formatTime(o.start, zone, hour12)} – {formatTime(o.end, zone, hour12)}</span>
-                      {o.event.fixed ? <Lock size={12} className="shrink-0 text-fg-2" aria-label="Fixed appointment" /> : <CalendarClock size={12} className="shrink-0 text-accent" aria-label="Flexible task" />}
-                      <button type="button" className={cx("min-w-0 flex-1 text-left text-sm font-medium truncate hover:text-accent", status === "done" && "line-through text-muted")} onClick={() => ui.openEvent(o.event.id, undefined, o.seriesStart)}>{o.event.title}</button>
-                      {pill(status)}
-                      {task && task.status !== "done" && (
-                        <button type="button" onClick={() => void confirmComplete(task.id)} title="Mark the task complete" aria-label={`Mark “${task.title}” complete`} className="h-6 w-6 shrink-0 rounded-lg flex items-center justify-center text-muted hover:text-success hover:bg-hover opacity-0 group-hover:opacity-100 focus:opacity-100 transition"><Check size={14} /></button>
-                      )}
-                    </div>
-                    </Fragment>
-                  );
-                })}
-                {isToday && !g.occ.some((o) => o.start > now) && <NowRow now={now} zone={zone} hour12={hour12} />}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+        );
+      })}
     </div>
   );
 }
 
-function MonthGrid({ month, zone, events, tasks, now, hour12, onOpenDay }: { month: number; zone: string; events: CalendarEvent[]; tasks: Task[]; now: number; hour12: boolean; onOpenDay: (day: number) => void }) {
+function MonthGrid({ month, zone, events, allEvents, tasks, allTasks, categories, now, hour12, wh, routine, onOpenDay }: { month: number; zone: string; events: CalendarEvent[]; allEvents: CalendarEvent[]; tasks: Task[]; allTasks: Task[]; categories: Category[]; now: number; hour12: boolean; wh: WorkHours; routine: Routine; onOpenDay: (day: number) => void }) {
   const first = DateTime.fromMillis(month, { zone }).startOf("month");
   const gridStart = first.startOf("week");
   const cells = Array.from({ length: 42 }, (_, i) => gridStart.plus({ days: i }));
   const occ = useMemo(() => expandEvents(events, cells[0].toMillis(), cells[41].plus({ days: 1 }).toMillis()), [events, month, zone]); // eslint-disable-line react-hooks/exhaustive-deps
   const [over, setOver] = useState<string | null>(null);
+  const byTask = useMemo(() => new Map(allTasks.map((t) => [t.id, t])), [allTasks]);
+  const colorOf = useCardColor(byTask, categories);
+  const minute = Math.floor(now / 60_000);
+  /** Free working time of each day, whatever is being searched for. */
+  const free = useMemo(() => {
+    const [a, b] = [cells[0].toMillis(), cells[41].plus({ days: 1 }).toMillis()];
+    const all = expandEvents(allEvents, a, b);
+    const work = workWindows(a, b, wh);
+    const taken = routineBlocks(a, b, routine).filter(TAKES_TIME);
+    return new Map(cells.map((d) => [d.toMillis(), boardDay({ from: d.toMillis(), to: d.plus({ days: 1 }).toMillis(), occ: all, work, taken, now }).freeMs]));
+  }, [allEvents, month, zone, wh, routine, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  // as many cards as fit in a day, so none is cut in half
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(3);
+  useLayoutEffect(() => {
+    const el = gridRef.current;
+    if (!el) return;
+    const fit = () => setRoom(Math.max(1, Math.floor((el.clientHeight / 6 - 42) / 25)));
+    fit();
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   const ui = useUI.getState();
 
   const onDrop = async (e: React.DragEvent, day: DateTime) => {
@@ -896,13 +958,13 @@ function MonthGrid({ month, zone, events, tasks, now, hour12, onOpenDay }: { mon
   };
 
   return (
-    <div className="glass rounded-2xl overflow-hidden h-full flex flex-col" style={{ minHeight: 360 }}>
-      <div className="grid grid-cols-7 border-b border-line shrink-0">
+    <div className="h-full flex flex-col" style={{ minHeight: 360 }}>
+      <div className="grid grid-cols-7 gap-2 shrink-0">
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          <div key={d} className="px-2 py-2 text-[11px] uppercase tracking-wider text-muted">{d}</div>
+          <div key={d} className="px-2 pb-1.5 text-[11px] uppercase tracking-[0.12em] font-semibold text-fg-2">{d}</div>
         ))}
       </div>
-      <div className="grid grid-cols-7 grid-rows-6 flex-1 min-h-0">
+      <div ref={gridRef} className="grid grid-cols-7 gap-2 flex-1 min-h-0" style={{ gridTemplateRows: "repeat(6, minmax(0, 1fr))" }}>
         {cells.map((day) => {
           const s0 = day.toMillis();
           const e0 = day.plus({ days: 1 }).toMillis();
@@ -912,7 +974,7 @@ function MonthGrid({ month, zone, events, tasks, now, hour12, onOpenDay }: { mon
           const isToday = day.hasSame(DateTime.fromMillis(now, { zone }), "day");
           const key = day.toISODate()!;
           const items: ({ k: string; at: number } & ({ task: Task } | { task?: undefined; label: string; fixed: boolean; moved: boolean; color: string; drag: { kind: string; id: string; start: number }; open: () => void }))[] = [
-            ...dayOcc.map((o) => ({ k: `e${o.event.id}${o.start}`, at: o.start, label: o.event.title, fixed: o.event.fixed, moved: !!autoBadge(o.event), color: o.event.color ?? (o.event.important ? "#f59e0b" : "var(--accent)"), drag: { kind: "event", id: o.event.id, start: o.start }, open: () => ui.openEvent(o.event.id, undefined, o.seriesStart) })),
+            ...dayOcc.map((o) => ({ k: `e${o.event.id}${o.start}`, at: o.start, label: o.event.title, fixed: o.event.fixed, moved: !!autoBadge(o.event), color: colorOf(o), drag: { kind: "event", id: o.event.id, start: o.start }, open: () => ui.openEvent(o.event.id, undefined, o.seriesStart) })),
             ...due.map((t) => ({ k: `t${t.id}`, at: t.dueAt!, task: t })),
           ].sort((a, b) => a.at - b.at);
           return (
@@ -922,10 +984,13 @@ function MonthGrid({ month, zone, events, tasks, now, hour12, onOpenDay }: { mon
               onDragLeave={() => setOver((o) => (o === key ? null : o))}
               onDrop={(e) => void onDrop(e, day)}
               onDoubleClick={() => { const st = day.set({ hour: 9 }).toMillis(); ui.openEvent(null, { startAt: st, endAt: st + 3600_000 }); }}
-              className={cx("cal-cell border-l border-t border-line p-1 flex flex-col gap-0.5 min-h-0 overflow-hidden", !inMonth && "opacity-45", isToday && "cal-today", over === key && "cal-cell-over")}
+              className={cx("cb-tile p-1.5 flex flex-col gap-1 min-h-0 min-w-0 overflow-hidden", !inMonth && "opacity-45", isToday ? "cb-tile-today" : s0 < now && "cb-tile-past", over === key && "cb-over")}
             >
-              <span className={cx("text-xs font-semibold h-6 w-6 flex items-center justify-center rounded-full shrink-0", isToday ? "bg-accent text-white" : "text-fg-2")}>{day.day}</span>
-              {items.slice(0, items.length > 4 ? 3 : 4).map((it) => it.task ? (
+              <button type="button" onClick={() => onOpenDay(s0)} title={`Open ${day.toFormat("cccc d LLLL")}`} className="flex items-center gap-1 shrink-0 text-left min-w-0">
+                <span className={cx("text-xs font-semibold h-5 min-w-5 px-1 flex items-center justify-center rounded-full shrink-0 tabular", isToday ? "cal-today-chip text-white" : "text-fg-2")}>{day.day}</span>
+                {free.get(s0)! > 0 && <span className="ml-auto text-[10px] font-medium text-success tabular truncate">{hoursMinutes(free.get(s0)!)} free</span>}
+              </button>
+              {items.slice(0, items.length > room ? Math.max(0, room - 1) : room).map((it) => it.task ? (
                 <TaskChip key={it.k} task={it.task} now={now} zone={zone} hour12={hour12} />
               ) : (
                 <button
@@ -933,19 +998,19 @@ function MonthGrid({ month, zone, events, tasks, now, hour12, onOpenDay }: { mon
                   draggable
                   onDragStart={(e) => e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(it.drag))}
                   onClick={it.open}
-                  className="text-left text-[11px] truncate rounded px-1.5 py-0.5 hover:brightness-125 shrink-0"
-                  style={{ color: "var(--text)", background: `color-mix(in oklab, ${it.color} 18%, transparent)`, borderLeft: `2px ${it.fixed ? "solid" : "dashed"} ${it.color}` }}
+                  className="cb-card cb-mini text-left text-[11px] truncate shrink-0"
+                  style={{ ["--c" as string]: it.color }}
                   title={`${formatTime(it.at, zone, hour12)} ${it.label} — ${it.fixed ? "fixed appointment" : "flexible"}${it.moved ? ", auto-rescheduled" : ""}`}
                 >
                   {it.fixed && <Lock size={9} className="inline mr-1 -mt-0.5 text-fg-2" aria-label="Fixed" />}
                   {it.moved && <RotateCcw size={9} className="inline mr-1 -mt-0.5 text-warning" aria-label="Auto-rescheduled" />}
-                  <span className="text-muted tabular mr-1">{formatTime(it.at, zone, hour12)}</span>
+                  <span className="text-fg-2 tabular mr-1">{formatTime(it.at, zone, hour12)}</span>
                   {it.label}
                 </button>
               ))}
-              {items.length > 4 && (
+              {items.length > room && (
                 <button type="button" onClick={() => onOpenDay(s0)} className="text-left text-[10px] text-accent px-1 hover:underline" title="Open this day to see everything">
-                  +{items.length - 3} more
+                  +{items.length - Math.max(0, room - 1)} more
                 </button>
               )}
             </div>
@@ -1101,6 +1166,7 @@ export default function Calendar() {
 
   const kindLabel = KINDS.find((k) => k.id === kind)!.label;
   const zoneLabel = settings.calendarDisplayZone === "kenya" ? "Kenya EAT" : settings.calendarDisplayZone === "texas" ? `Texas ${zoneAbbr(settings.texasZone, now)}` : settings.homeZone.split("/").pop()!.replace(/_/g, " ");
+  const todayPanel = <TodayPanel events={events} allTasks={tasks} now={now} zone={zone} hour12={settings.hour12} wh={wh} routine={settings.routine} />;
   return (
     <div className="h-full flex flex-col gap-2 min-h-0">
       {/* One line: where you are, how you look at it, and three menus for everything else. */}
@@ -1187,12 +1253,15 @@ export default function Calendar() {
         animate={{ opacity: 1, x: 0, y: 0, rotateX: 0, rotateY: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 300, damping: 30, mass: 0.7 }}
         style={{ transformPerspective: 1400, transformOrigin: "50% 0%" }}
-        className={cx("flex-1 min-h-0", mode === "agenda" && "overflow-y-auto scroll-y")}
+        className="flex-1 min-h-0"
       >
       {mode === "month" ? (
-        <MonthGrid month={anchor} zone={zone} events={filtering ? events.filter((e) => expandEvents([e], rangeStart, rangeEnd).some(match)) : events} tasks={shownTasks} now={now} hour12={settings.hour12} onOpenDay={(d) => { setAnchor(d); setMode("day"); }} />
+        <MonthGrid month={anchor} zone={zone} events={filtering ? events.filter((e) => expandEvents([e], rangeStart, rangeEnd).some(match)) : events} allEvents={events} tasks={shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} onOpenDay={(d) => { setAnchor(d); setMode("day"); }} />
       ) : mode === "agenda" ? (
-        <AgendaList from={anchor} zone={zone} events={events} tasks={shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} match={match} matchTask={matchTask} />
+        <div className="h-full min-h-0 flex flex-col gap-3">
+          {todayPanel}
+          <AgendaList from={anchor} zone={zone} events={events} tasks={shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} filtering={filtering} match={match} matchTask={matchTask} />
+        </div>
       ) : cards ? (
         <CardBoard
           days={days} zone={zone} occ={occ} events={events} tasks={shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} match={match} toNow={toNow}
@@ -1202,7 +1271,12 @@ export default function Calendar() {
           renderTask={(t) => <TaskChip task={t} now={now} zone={zone} hour12={settings.hour12} />}
         />
       ) : (
-        <TimeGrid days={days} zone={zone} occ={occ} tasks={shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
+        <div className="h-full min-h-0 flex flex-col gap-3">
+          {mode === "day" && todayPanel}
+          <div className="flex-1 min-h-0">
+            <TimeGrid days={days} zone={zone} occ={occ} tasks={shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
+          </div>
+        </div>
       )}
       </motion.div>
     </div>

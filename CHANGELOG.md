@@ -6,6 +6,14 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 
 **A daily routine of your own**
 - Calendar, View, Daily routine (also under Settings and Working hours): every activity can be renamed, given another length, moved up or down, or taken out. Add your own, with a name, a colour and the days they are on: after waking up, in their turn, or at a set time. Tasks are never planned over them.
+- Continue later: postponing a task that was worked on keeps the time worked on the calendar as a record, where it was, and plans only the rest: later today, tomorrow, next week or at a time you choose. The time it still needs can be changed. The task stays in progress, and this does not count as a postponement towards the Archive. Also on the current task on the Dashboard. Undo joins it up again.
+- Idle time, corrected: some PCs go on running for a while with their screen off after being sent to sleep, or while another program holds them awake, and that time was counted as idle. From being sent to sleep until somebody is back it now counts as asleep. The idle details show Computer on, Idle, Asleep and the share idle. Figures recorded before this version are not changed.
+- Accounts is only shown on the manager's computer, the one connected to Release control. Records on other computers are kept, but not shown.
+- Accounts, Fill from JSON: one form for platforms, clients, people, accounts, projects, tasks and ledger entries, which refer to each other by name. Every entry is shown before it is saved, with the reason when one is left out. What is there already stays as it is, unless "Also change what is already there" is on. Passwords, PINs, keys and ID numbers are never saved.
+- Users: the manager's computer makes its own code, and the text to run in Supabase holds only its fingerprint. A code from before can still be used.
+- Users, corrected: test builds were listed among the released versions, and the newest was shown as "Newest". They are now named apart and left out of the total.
+- Calendar, Agenda: every day of the next 30 as a raised row, with its free time and each empty spot between the cards. Drop a card in a spot, or click it to plan something. Days with nothing planned are listed too.
+- Calendar, Day: raised cards on the hour grid, with the empty spots marked. Month: raised days with the free time of each, and as many cards as fit. Day and Agenda have Now, Next and Free time left today on top.
 - Start from a ready-made day: Simple day, Active day, Night shift, or Only sleep and work. Undo puts the old one back.
 - The routine can follow your own time zone, besides Kenya and Texas time.
 - New users start with the routine off and are asked once whether they want one. Everyone else keeps the routine they have, and is told once that it can be changed.

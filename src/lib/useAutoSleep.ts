@@ -47,7 +47,7 @@ export function useAutoSleep() {
       warnedAt = null;
     };
     const look = async (news: IdleNews) => {
-      if (busy) return;
+      if (busy || news.asleep) return;
       busy = true;
       try {
         const now = Date.now();

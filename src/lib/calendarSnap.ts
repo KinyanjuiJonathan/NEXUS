@@ -63,7 +63,7 @@ export function occStatus(o: Occurrence, task: Task | undefined, now: number): O
   if (task?.status === "done") return "done";
   if (o.start <= now && o.end > now) return "now";
   if (o.end <= now) {
-    if (task && !task.deletedAt && !o.recurring) return o.event.sched?.attention === "worked" ? "worked" : "overdue";
+    if (task && !task.deletedAt && !o.recurring) return o.event.sched?.attention === "worked" || o.event.sched?.record ? "worked" : "overdue";
     return "past";
   }
   return "upcoming";
