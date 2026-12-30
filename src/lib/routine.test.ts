@@ -5,7 +5,7 @@ import { createNexusStore } from "@/store/store";
 import { queueUnits, sortedQueue } from "@/lib/smart/reschedule";
 import { parseScheduleRequest } from "@/lib/smart/parse";
 import { resolveRequest } from "@/lib/smart/slots";
-import { DEFAULT_ROUTINE, MAX_WORK_MIN, normalizeRoutine, personalTime, routineDay, routineNow, routineWork, workMinutes } from "./routine";
+import { DEFAULT_ROUTINE, MAX_WORK_MIN, normalizeRoutine, personalTime, presetRoutine, routineDay, routineNow, routineWork, workMinutes, type OwnActivity, type Routine } from "./routine";
 import { hoursFor, workWindows } from "./workPlan";
 import { compareVersions, feedbackBody, feedbackTitle, feedbackUrl, isNewer } from "./updates";
 
@@ -423,5 +423,71 @@ describe("a routine that adapts (freelance)", () => {
     const before = JSON.stringify(s().settings.routine);
     await s().answerSleepCheck("no");
     expect(JSON.stringify(s().settings.routine)).toBe(before);
+  });
+});
+
+describe("everybody's own routine", () => {
+  const own = (x: Partial<OwnActivity>): OwnActivity => ({ id: "p", label: "Prayer", color: "#14b8a6", place: "morning", min: 15, days: [1, 2, 3, 4, 5, 6, 7], start: 780, ...x });
+  const list = (r: Routine, key = "2026-11-18") => routineDay(key, r).filter((b) => b.kind !== "work" && b.kind !== "break" && b.kind !== "open").map((b) => `${hm(b.start)} ${b.label}`);
+
+  it("renames, reorders, takes out and adds after waking", () => {
+    const r = normalizeRoutine({ own: [own({})], names: { exercise: "Morning run", prepare: "  " }, hidden: ["breakfast", "gym"], morning: ["p", "wake", "exercise"] });
+    expect(r.morning).toEqual(["p", "wake", "exercise", "prepare", "breakfast", "admin"]);
+    expect(list(r)).toEqual(["23:30 Sleep", "06:30 Prayer", "06:45 Wake up", "07:00 Morning run", "07:30 Get ready", "07:50 Admin & planning", "13:20 Lunch"]);
+  });
+
+  it("only on its days, and gone from the order once removed", () => {
+    const r = normalizeRoutine({ own: [own({ days: [7] })] });
+    expect(list(r).some((l) => l.includes("Prayer"))).toBe(false);
+    expect(list(r, "2026-11-22").some((l) => l.includes("Prayer"))).toBe(true);
+    expect(normalizeRoutine({ ...r, own: [] }).morning).toEqual(DEFAULT_ROUTINE.morning);
+  });
+
+  it("an activity at a set time is kept free of work, also past midnight", () => {
+    const r = normalizeRoutine({ own: [own({ place: "time", label: "Class", start: 10 * 60, min: 60 })], hidden: ["gym"] });
+    expect(routineWork("2026-11-18", r).map((s) => `${hm(s.start)}-${hm(s.end)}`)).toEqual(["08:30-10:00", "11:00-13:30", "14:30-22:15"]);
+    expect(personalTime(at("2026-11-18T10:00"), at("2026-11-18T11:00"), r)).toHaveLength(1);
+    const night = normalizeRoutine({ ...presetRoutine("night", r), own: [own({ place: "time", start: 23 * 60, min: 120 })] });
+    expect(routineWork("2026-11-18", night).some((s) => s.start < at("2026-11-19T01:00") && s.end > at("2026-11-18T23:00"))).toBe(false);
+  });
+
+  it("without lunch there is an ordinary break, and broken data is repaired", () => {
+    const r = normalizeRoutine({ hidden: ["lunch"] });
+    expect(routineDay("2026-11-18", r).filter((b) => b.kind === "break")).toHaveLength(4);
+    const bad = normalizeRoutine({ own: [own({ min: 9999, days: [0, 3, 3], color: "red" }), null, { id: "gym" }], hidden: "x", morning: null, names: { sleep: "x" } } as unknown as Partial<Routine>);
+    expect(bad.own).toHaveLength(1);
+    expect(bad.own[0]).toMatchObject({ min: 480, days: [3], color: "#ec4899" });
+    expect(bad.hidden).toEqual([]);
+    expect(bad.names).toEqual({});
+  });
+
+  it("the ready-made days hold only what they say", () => {
+    expect(list(presetRoutine("blank", DEFAULT_ROUTINE))).toEqual(["23:00 Sleep"]);
+    expect(list(presetRoutine("simple", DEFAULT_ROUTINE)).map((l) => l.slice(6))).toEqual(["Sleep", "Wake up", "Get ready", "Breakfast", "Lunch"]);
+    expect(list(presetRoutine("night", DEFAULT_ROUTINE))[0]).toBe("08:00 Sleep");
+    expect(presetRoutine("active", DEFAULT_ROUTINE)).toEqual(normalizeRoutine(undefined));
+  });
+
+  it("a new user starts without a routine; everyone else keeps theirs", async () => {
+    let clock = at("2026-11-18T10:00");
+    const make = async () => {
+      const store = createNexusStore({ backend: createLocalBackend(memoryKV()), now: () => clock, id: () => crypto.randomUUID(), version: null });
+      await store.getState().init();
+      return () => store.getState();
+    };
+    const fresh = await make();
+    await fresh().setSetting("lastVersion", "1.1.74"); // written at start-up as well
+    await fresh().introduceRoutine(() => {});
+    await fresh().introduceRoutine(() => {});
+    expect(fresh().settings.routine.enabled).toBe(false);
+    expect(fresh().settings.routine.hidden).toContain("gym");
+    expect(fresh().toasts.filter((t) => t.title === "Would you like a daily routine?")).toHaveLength(1);
+    const old = await make();
+    await old().addTask({ title: "A" });
+    const before = old().settings.routine;
+    clock += 1000;
+    await old().introduceRoutine(() => {});
+    expect(old().settings.routine).toEqual(before);
+    expect(old().toasts.some((t) => t.title === "Your daily routine is yours to shape")).toBe(true);
   });
 });

@@ -78,6 +78,13 @@ export default function App() {
   useUsage();
   useArchiveStale();
   useReleaseReminder();
+  const routineReady = useNexus((st) => st.ready && !st.settings.routineShown);
+  useEffect(() => {
+    if (routineReady) void nexus().introduceRoutine(() => {
+      useUI.getState().openWorkPlan(false);
+      useUI.getState().openRoutine(true);
+    }).catch(() => {});
+  }, [routineReady]);
   useAutoSleep();
   const { theme, reducedMotion, error, idleMinutes, ready } = useNexus((s) => ({ theme: s.settings.theme, reducedMotion: s.settings.reducedMotion, error: s.error, idleMinutes: s.settings.idleMinutes, ready: s.ready }));
   const view = useUI((s) => s.view);

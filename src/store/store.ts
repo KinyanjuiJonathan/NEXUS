@@ -32,7 +32,7 @@ import { blockClock, currentBlock, currentBlocks, startedBlocks, MAX_TOGETHER, u
 import { dayKey, prunePlans, workHours, type DayPlan } from "@/lib/workPlan";
 import { closeStraySessions } from "@/lib/work";
 import { DEFAULT_AMBIENT, normalizeAmbient } from "@/lib/ambient";
-import { DEFAULT_ROUTINE, SLEEP_CHECK_MS, countAsSleep, isAdminTask, nextSleep, normalizeRoutine, postponeSleep } from "@/lib/routine";
+import { DEFAULT_ROUTINE, SLEEP_CHECK_MS, countAsSleep, isAdminTask, nextSleep, normalizeRoutine, postponeSleep, presetRoutine } from "@/lib/routine";
 import type { ScheduleRequest } from "@/lib/smart/parse";
 import type { Interval } from "@/lib/schedule";
 import { planTasks, type PlanBlock, type PlanOptions, type PlanResult } from "@/lib/planner";
@@ -70,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastVersion: null,
   previousVersion: null,
   routine: DEFAULT_ROUTINE,
+  routineShown: false,
   schedOrder: "fifo",
   workPlanAsk: true,
   workDayHours: 8,
@@ -257,6 +258,8 @@ export interface NexusState {
    * the next suitable free time. Never completes a task and never touches a
    * fixed appointment. Returns what it decided.
    */
+  /** Once on every PC: a new user starts without a routine and is offered one; everyone else keeps theirs and hears it can be changed. */
+  introduceRoutine(openIt: () => void): Promise<void>;
   autoReschedule(): Promise<Move[]>;
   /** Move every open task's reserved time at once: later by a set amount, or starting again from a moment. Fixed appointments stay. */
   rescheduleAll(target: BulkTarget, opts?: { title?: string; quiet?: boolean; note?: string; since?: CalendarEvent[] }): Promise<Move[]>;
@@ -1697,6 +1700,25 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           }
         }
         return { task, event: get().events.find((e) => e.id === event.id) ?? event };
+      },
+
+      async introduceRoutine(openIt) {
+        const g = get();
+        if (!g.ready || g.settings.routineShown) return;
+        // a PC with nothing on it yet, and a routine nobody has touched (the version number is no sign: it is written at start-up too)
+        const fresh = !g.tasks.length && !g.events.length && !g.workSessions.some((w) => w.startedAt < now() - 10 * 60_000) && JSON.stringify(g.settings.routine) === JSON.stringify(normalizeRoutine(undefined));
+        // nobody starts with somebody else's day
+        if (fresh) await g.setSetting("routine", { ...presetRoutine("simple", { ...g.settings.routine, zone: g.settings.homeZone }), enabled: false });
+        await g.setSetting("routineShown", true);
+        if (!fresh && !g.settings.routine.enabled) return;
+        g.toast({
+          kind: "info",
+          title: fresh ? "Would you like a daily routine?" : "Your daily routine is yours to shape",
+          body: fresh ? "NEXUS can plan your tasks around your sleep, meals and activities. It is off until you set it up." : "Rename, move, take out or add activities, or turn it off. Nothing has been changed.",
+          action: { label: fresh ? "Set it up" : "Open it", run: openIt },
+          keep: true,
+          ttl: 0,
+        });
       },
 
       async autoReschedule() {

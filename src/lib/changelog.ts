@@ -11,6 +11,16 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.74",
+    date: "2026-12-30",
+    title: "A daily routine of your own",
+    changes: [
+      "Daily routine: rename, reorder, take out or add activities, after waking up or at a set time on the days you choose. Your current routine stays as it is.",
+      "Start from a ready-made day: Simple day, Active day, Night shift, or Only sleep and work.",
+      "New users start without a routine and are offered one, instead of getting somebody else's gym and breakfast times.",
+    ],
+  },
+  {
     version: "1.1.73",
     date: "2026-12-30",
     title: "Sleep when away works from the tray",

@@ -334,6 +334,8 @@ export interface Settings {
   previousVersion: string | null;
   /** The daily routine (sleep, morning, work sessions, breaks, lunch, gym). */
   routine: Routine;
+  /** The user was told that the routine is theirs to shape. 1.1.74. */
+  routineShown: boolean;
   /** How tasks are ordered when NEXUS schedules or reorganises them. FIFO = first in, first out. */
   schedOrder: SchedOrder;
   /** Ask "when do you intend to work today?" on the first use of each day. */

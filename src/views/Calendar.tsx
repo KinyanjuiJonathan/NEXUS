@@ -16,7 +16,7 @@ import { occStatus, snapEdge, snapMove, type OccStatus } from "@/lib/calendarSna
 import { taskTimes } from "@/lib/taskViews";
 import { workHours, workWindows, type WorkHours } from "@/lib/workPlan";
 import { routineBlocks, type Routine } from "@/lib/routine";
-import { ROUTINE_STYLE } from "@/components/Routine";
+import { routineStyle } from "@/components/Routine";
 import { choose, confirm } from "@/components/Confirm";
 import { PRIORITY_META } from "@/components/meta";
 import { confirmComplete } from "@/components/complete";
@@ -628,13 +628,13 @@ function TimeGrid({
                   ))}
                   {/* the daily routine: sleep, morning, lunch, breaks and the gym, behind everything else */}
                   {personal.filter((b) => b.end > d && b.start < dayEnd).map((b) => {
-                    const st = ROUTINE_STYLE[b.kind];
+                    const st = routineStyle(b);
                     const top = y(Math.max(b.start, d), d);
                     const h = y(Math.min(b.end, dayEnd), d) - top;
                     const soft = b.kind === "break";
                     return (
                       <div
-                        key={b.kind + b.start}
+                        key={(b.own?.id ?? b.kind) + b.start}
                         className="absolute left-0 right-0 pointer-events-none overflow-hidden"
                         style={{
                           top,

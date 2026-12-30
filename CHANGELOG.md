@@ -2,6 +2,16 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.74 (30 December 2026)
+
+**A daily routine of your own**
+- Calendar, View, Daily routine (also under Settings and Working hours): every activity can be renamed, given another length, moved up or down, or taken out. Add your own, with a name, a colour and the days they are on: after waking up, in their turn, or at a set time. Tasks are never planned over them.
+- Start from a ready-made day: Simple day, Active day, Night shift, or Only sleep and work. Undo puts the old one back.
+- The routine can follow your own time zone, besides Kenya and Texas time.
+- New users start with the routine off and are asked once whether they want one. Everyone else keeps the routine they have, and is told once that it can be changed.
+- Your activities show under their own names and colours on the calendar and the card board.
+- No change to the data format.
+
 ## v1.1.73 (30 December 2026)
 
 **Sleep when away works from the tray**

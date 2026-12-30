@@ -13,7 +13,7 @@ import { routineBlocks, type Routine, type RoutineBlock } from "@/lib/routine";
 import { autoBadge } from "@/lib/smart/format";
 import { formatTime } from "@/lib/time";
 import { workWindows, type WorkHours } from "@/lib/workPlan";
-import { ROUTINE_STYLE } from "./Routine";
+import { routineStyle } from "./Routine";
 import { confirmComplete } from "./complete";
 import { PRIORITY_META } from "./meta";
 import { cx } from "./ui";
@@ -40,7 +40,7 @@ interface Props {
 }
 
 /** Parts of the routine shown between the cards. Breaks are a guide only, and the night has no cards. */
-const SHOWN: ReadonlySet<RoutineBlock["kind"]> = new Set(["exercise", "breakfast", "admin", "lunch", "gym"]);
+const SHOWN: ReadonlySet<RoutineBlock["kind"]> = new Set(["exercise", "breakfast", "admin", "lunch", "gym", "own"]);
 const TAKES_TIME = (b: RoutineBlock) => b.kind !== "work" && b.kind !== "open" && b.kind !== "break";
 const nextDay = (d: number, zone: string) => DateTime.fromMillis(d, { zone }).plus({ days: 1 }).toMillis();
 
@@ -229,11 +229,11 @@ export function CardBoard(p: Props) {
             const isToday = b.day === today;
             const past = b.day < today;
             const due = tasksForDay(p.tasks, b.day, end);
-            const routine = personal.filter((r) => SHOWN.has(r.kind) && r.start >= b.day && r.start < end && (isToday || r.kind === "gym" || r.kind === "lunch"));
+            const routine = personal.filter((r) => SHOWN.has(r.kind) && r.start >= b.day && r.start < end && (isToday || r.kind === "gym" || r.kind === "lunch" || r.own?.place === "time"));
             // the routine's rows go between the cards, in order of time
             const rows: { at: number; el: React.ReactNode }[] = routine.map((r) => ({
               at: r.start,
-              el: <div key={r.kind + r.start} className={cx("cb-routine shrink-0", (past || r.end <= now) && "opacity-50")} title={`${r.label} · ${time(r.start)} – ${time(r.end)}`} style={{ ["--c" as string]: ROUTINE_STYLE[r.kind].color }}>{ROUTINE_STYLE[r.kind].icon}<span className="truncate">{r.label}</span><span className="ml-auto tabular shrink-0">{time(r.start)}</span></div>,
+              el: <div key={(r.own?.id ?? r.kind) + r.start} className={cx("cb-routine shrink-0", (past || r.end <= now) && "opacity-50")} title={`${r.label} · ${time(r.start)} – ${time(r.end)}`} style={{ ["--c" as string]: routineStyle(r).color }}>{isToday && <span className="shrink-0">{routineStyle(r).icon}</span>}<span className="truncate">{r.label}</span><span className="ml-auto tabular shrink-0">{time(r.start)}</span></div>,
             }));
             for (const i of b.items) {
               const key = `${b.day}-${i.start}`;

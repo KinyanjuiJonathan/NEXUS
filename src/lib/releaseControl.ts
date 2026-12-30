@@ -87,6 +87,10 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.74": [
+    { id: "own-routine", title: "A routine of your own", how: "Open the calendar, View, Daily routine. Check that your own times are still there. Rename Gym, add Prayer under At a set time and pick its days and time, and move Breakfast up. The day on the right changes with it, and the calendar shows the new names.", open: "calendar" },
+    { id: "routine-presets", title: "Ready-made days", how: "In Daily routine press Simple day: the gym and exercise go. Press Undo in the notice: your own routine is back.", open: "calendar" },
+  ],
   "1.1.73": [
     { id: "sleep-tray", title: "Sleep when away, from the tray", how: "In your normal NEXUS, once it runs this version: under Settings, Startup, tray & sleep, choose 10 minutes, then close the window so NEXUS is only in the tray. Leave the computer alone. After 9 minutes the notice appears, and a minute later the computer sleeps. Wake it and open that page again: Last time away says it was put to sleep, or names what kept it awake.", open: "settings" },
     { id: "postpone-hover", title: "Postpone appears on hover", how: "Under Tasks, Today, no row shows Postpone until you point at it. Then its icon is beside Archive and Delete. Press it: the choices open as before.", open: "tasks" },
