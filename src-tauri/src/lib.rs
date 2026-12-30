@@ -304,7 +304,6 @@ pub fn run() {
             activity::activity_state,
             activity::activity_configure,
             activity::pc_time,
-            sleep::power_kept_awake,
             sleep::power_sleep,
             relay::relay_point,
             relay::relay_clipboard,

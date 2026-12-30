@@ -1,3 +1,6 @@
+import { DateTime } from "luxon";
+import { formatTime } from "@/lib/time";
+import { useSleepNote } from "@/lib/useAutoSleep";
 import { SLEEP_CHOICES } from "@/lib/autoSleep";
 import { useEffect, useState, type ReactNode, createContext, useContext } from "react";
 import { CalendarCheck, Clock, Sparkles, Wand2, Bell, Brain, Database, Download, Gamepad2, Globe, Info, Keyboard, Mic, Monitor, Moon, PanelTop, Play, Power, RefreshCw, Shield, Sun, Target, Upload } from "lucide-react";
@@ -501,13 +504,17 @@ export default function SettingsView() {
         <Toggle checked={autostart && !preview} disabled={!native || preview} onChange={async (v) => { try { await setAutostart(v); setAuto(v); } catch (e) { s.toast({ kind: "error", title: "Couldn't change startup setting", body: String(e) }); } }} label="Launch NEXUS when Windows starts" description={preview ? "Off in NEXUS Preview: it is only for trying a test build." : "Starts quietly in the tray so reminders and the overlay are always available."} />
         <Toggle checked={settings.startMinimized} onChange={(v) => set("startMinimized", v)} label="Start minimized to tray (when launched at startup)" />
         <Toggle checked={settings.closeToTray} onChange={(v) => set("closeToTray", v)} label="Closing the window keeps NEXUS running in the tray" description="Recommended — reminders need NEXUS running. Quit from the tray menu." />
-        <Toggle checked={settings.sleepWhenAway.enabled} onChange={(v) => set("sleepWhenAway", { ...settings.sleepWhenAway, enabled: v })} label="Let the computer sleep when I'm away" description="Off unless you turn it on. You get a 1-minute notice first, and any key or mouse movement keeps it awake. It never sleeps while the Auto Typer is typing, a timer is running, a video or call is on, or something is planned in the next 15 minutes. A sleeping computer shows no reminders." />
+        <Toggle checked={settings.sleepWhenAway.enabled} onChange={(v) => set("sleepWhenAway", { ...settings.sleepWhenAway, enabled: v })} label="Let the computer sleep when I'm away" description="Off unless you turn it on. You get a 1-minute notice first, and any key or mouse movement keeps it awake. It never sleeps while the Auto Typer is typing, a timer is running, a video or call is on, or an appointment or reminder comes in the next 15 minutes. A sleeping computer shows no reminders." />
         {settings.sleepWhenAway.enabled && (
-          <Field label="Sleep after">
-            <Select value={settings.sleepWhenAway.minutes} onChange={(e) => set("sleepWhenAway", { ...settings.sleepWhenAway, minutes: Number(e.target.value) })}>
-              {[...new Set([...SLEEP_CHOICES, settings.sleepWhenAway.minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} minutes without activity</option>)}
-            </Select>
-          </Field>
+          <>
+            <Field label="Sleep after">
+              <Select value={settings.sleepWhenAway.minutes} onChange={(e) => set("sleepWhenAway", { ...settings.sleepWhenAway, minutes: Number(e.target.value) })}>
+                {[...new Set([...SLEEP_CHOICES, settings.sleepWhenAway.minutes])].sort((a, b) => a - b).map((m) => <option key={m} value={m}>{m} minutes without activity</option>)}
+              </Select>
+            </Field>
+            <Toggle checked={settings.sleepWhenAway.always} onChange={(v) => set("sleepWhenAway", { ...settings.sleepWhenAway, always: v })} label="Sleep even if another program asks to stay awake" description="Turn this on if a browser tab or another app keeps the computer awake all day. A video, call or download is then interrupted when you have not touched the computer for that long." />
+            <SleepLast zone={settings.homeZone} hour12={settings.hour12} />
+          </>
         )}
       </Section>
 
@@ -608,5 +615,16 @@ export default function SettingsView() {
       </OpenTopic.Provider>
       </div>
     </div>
+  );
+}
+
+/** What happened the last time nobody was at the computer: without it, a PC that stays awake is a riddle. */
+function SleepLast({ zone, hour12 }: { zone: string; hour12: boolean }) {
+  const note = useSleepNote((s) => s.note);
+  const when = note && `${DateTime.fromMillis(note.at, { zone }).toFormat("ccc d LLL")}, ${formatTime(note.at, zone, hour12)}`;
+  return (
+    <p className="text-[12px] text-fg-2 leading-relaxed" role="status">
+      {!note ? "Last time away: nothing recorded yet." : note.what === "slept" ? `Last time away: the computer was put to sleep (${when}).` : note.what === "failed" ? `Last time away: Windows refused to sleep (${when}). ${note.why ?? ""}` : `Last time away: it stayed awake because ${note.why} (${when}).`}
+    </p>
   );
 }

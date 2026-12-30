@@ -4,28 +4,31 @@
 use tauri::AppHandle;
 
 /// Whether another program keeps the PC awake: a video, a call, a download, a presentation.
-#[tauri::command]
-pub fn power_kept_awake() -> bool {
+pub fn kept_awake() -> bool {
     #[cfg(windows)]
     return win::kept_awake();
     #[cfg(not(windows))]
     false
 }
 
-/// Put the PC to sleep now. Everything in NEXUS is already saved; the work clock is paused.
+/// Put the PC to sleep now, unless somebody touched it less than `min_idle_ms` ago: then it answers false.
+/// Everything in NEXUS is already saved; the work clock is paused.
 #[tauri::command]
-pub async fn power_sleep(app: AppHandle) -> Result<(), String> {
+pub async fn power_sleep(app: AppHandle, min_idle_ms: u64) -> Result<bool, String> {
     #[cfg(windows)]
     {
         use tauri::Manager;
+        if crate::win_session::idle_ms().is_some_and(|idle| idle < min_idle_ms) {
+            return Ok(false);
+        }
         crate::activity::beat(&app);
         let window = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize).ok_or("NEXUS has no window to ask from.")?;
         // the call returns only when the PC wakes up again
-        tauri::async_runtime::spawn_blocking(move || win::sleep(window)).await.map_err(|e| e.to_string())?
+        tauri::async_runtime::spawn_blocking(move || win::sleep(window)).await.map_err(|e| e.to_string())?.map(|()| true)
     }
     #[cfg(not(windows))]
     {
-        let _ = app;
+        let _ = (app, min_idle_ms);
         Err("Only on Windows.".into())
     }
 }

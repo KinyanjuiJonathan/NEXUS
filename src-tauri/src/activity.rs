@@ -28,6 +28,23 @@ const DEFAULT_THRESHOLD_MS: u64 = 60_000;
 /// Idle time after which running focus timers are paused too.
 const LONG_IDLE_MS: u64 = 5 * 60_000;
 const HEARTBEAT_EVERY: u32 = 30;
+/// While nobody is at the PC, the window hears about it this often. It must come from here: Windows slows the
+/// timers of a hidden window down to about one a minute, so the window cannot keep time by itself.
+pub const IDLE_EVENT: &str = "nexus://idle";
+const IDLE_EVERY: u32 = 5;
+const IDLE_FROM_MS: u64 = 60_000;
+/// A longer silence between two samples means the PC was asleep.
+const ASLEEP_GAP_MS: i64 = 10_000;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IdleNews {
+    idle_ms: u64,
+    /// When the PC last woke up, or NEXUS started (epoch ms).
+    woke_at: i64,
+    /// Another program asked Windows not to sleep.
+    kept_awake: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -112,15 +129,29 @@ pub fn start(app: AppHandle) {
         let mut tracker = Tracker::new(DEFAULT_THRESHOLD_MS, LONG_IDLE_MS);
         let mut locked = false;
         let mut tick: u32 = 0;
+        let mut woke_at = now_ms();
+        let mut last_loop = woke_at;
+        let mut told_idle = false;
         loop {
             std::thread::sleep(Duration::from_secs(1));
             if app.state::<AppState>().quitting.load(Ordering::SeqCst) {
                 break;
             }
             tick = tick.wrapping_add(1);
+            let at = now_ms();
+            if at - last_loop > ASLEEP_GAP_MS {
+                woke_at = at;
+            }
+            last_loop = at;
             let state = app.state::<ActivityState>();
             if let Some((idle_ms, now_locked)) = sample(tick.is_multiple_of(2), locked) {
                 locked = now_locked;
+                let away = idle_ms >= IDLE_FROM_MS;
+                // every few seconds while away, and at once when somebody is back
+                if (away && tick.is_multiple_of(IDLE_EVERY)) || (!away && told_idle) {
+                    told_idle = away;
+                    let _ = app.emit_to("main", IDLE_EVENT, IdleNews { idle_ms, woke_at, kept_awake: away && crate::sleep::kept_awake() });
+                }
                 let threshold = state.threshold_ms.load(Ordering::Relaxed);
                 tracker.set_threshold(threshold);
                 let finished = state.pc.lock().ok().and_then(|mut p| p.feed(now_ms(), idle_ms, threshold));

@@ -53,7 +53,7 @@ export function WorkClockCard({ className, onIdle }: { className?: string; onIdl
     active && sessionMs !== todayMs ? `This session: ${humanDuration(sessionMs)}` : "",
     idleToday > 60_000 ? `Away ${humanDuration(idleToday)} (not counted)` : "",
   ].filter(Boolean);
-  const summary = [active ? `since ${formatTime(active.startedAt, settings.homeZone, settings.hour12)}` : ""].filter(Boolean).join(" · ") || "ready when you are";
+  const summary = [active ? `Started ${formatTime(active.startedAt, settings.homeZone, settings.hour12)}` : ""].filter(Boolean).join(" · ") || "ready when you are";
   const held = settings.workAuto && settings.workAutoHoldDay === DateTime.fromMillis(now, { zone: settings.homeZone }).toISODate();
   const working = !!active && !pause;
   const status = !active
@@ -109,10 +109,10 @@ export function WorkClockCard({ className, onIdle }: { className?: string; onIdl
           <button
             type="button"
             className="ml-auto shrink-0 text-accent hover:underline whitespace-nowrap"
-            title="Your working hours today. Click to change them."
+            title="The hours you plan to work today. NEXUS fits tasks into them; they are not what was counted. Click to change them."
             onClick={() => useUI.getState().openWorkPlan(true)}
           >
-            {plan ? `${formatTime(plan.start, settings.homeZone, settings.hour12)} – ${formatTime(plan.end, settings.homeZone, settings.hour12)}` : "Set hours"}
+            {plan ? `Planned ${formatTime(plan.start, settings.homeZone, settings.hour12)} – ${formatTime(plan.end, settings.homeZone, settings.hour12)}` : "Set hours"}
           </button>
         </div>
         <div className="flex gap-2 mt-auto">

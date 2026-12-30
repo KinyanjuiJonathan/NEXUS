@@ -4,7 +4,11 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 
 ## v1.1.73 (30 December 2026)
 
-**A calmer Today list**
+**Sleep when away works from the tray**
+- Sleep when away, fixed: with the window hidden, Windows slows its timers to about one a minute, which NEXUS took for the PC waking up, so the waiting time began again and again. The time is now kept by the background monitor.
+- Sleep when away, fixed: unfinished tasks, which NEXUS moves ahead while you are away, counted as "planned soon" and kept the PC awake. Now only appointments, their reminders, and deadlines of tasks with no time booked do.
+- Settings, Startup, tray & sleep: a line says when the computer last went to sleep, or why it stayed awake. New option, off by default: "Sleep even if another program asks to stay awake".
+- Work clock: "Started 9:18 AM" is when you clocked in; "Planned 11:18 AM – 11:30 PM" is your working hours for today. The counting has not changed.
 - Tasks, Today: Postpone is an icon beside Archive and Delete, shown when you point at a task (or reach it with the Tab key).
 - No change to the data format.
 

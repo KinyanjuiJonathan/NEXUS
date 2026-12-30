@@ -159,13 +159,17 @@ if (typeof window !== "undefined") {
  * Seconds since the last keyboard/mouse input anywhere in Windows. In a plain
  * browser only input inside this page can be seen, so it's an approximation.
  */
-/** Whether another program (a video, a call, a download) keeps the PC awake. */
-export async function keptAwake(): Promise<boolean> {
-  return native ? invokeSafe<boolean>("power_kept_awake") : false;
+/** Sent by the background monitor every few seconds while nobody is at the PC, and once when somebody is back. */
+export interface IdleNews {
+  idleMs: number;
+  /** When the PC last woke up, or NEXUS started. */
+  wokeAt: number;
+  /** Another program (a video, a call, a download) asked Windows not to sleep. */
+  keptAwake: boolean;
 }
-/** Put the PC to sleep. On most PCs this returns once it is awake again. */
-export async function sleepNow(): Promise<void> {
-  if (native) await invokeSafe("power_sleep");
+/** Put the PC to sleep, unless somebody used it less than `minIdleMs` ago (then false). On most PCs this returns once it is awake again. */
+export async function sleepNow(minIdleMs: number): Promise<boolean> {
+  return native ? invokeSafe<boolean>("power_sleep", { minIdleMs }) : false;
 }
 
 export async function idleSeconds(): Promise<number> {

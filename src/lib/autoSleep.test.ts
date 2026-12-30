@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import type { CalendarEvent, Timer } from "@/data/types";
-import { DEFAULT_SLEEP, normalizeSleep, sleepBlocker, sleepStep } from "./autoSleep";
+import type { CalendarEvent, Task, Timer } from "@/data/types";
+import { DEFAULT_SLEEP, deadlineTasks, holdsAwake, normalizeSleep, sleepBlocker, sleepStep } from "./autoSleep";
 
 const MIN = 60_000;
-const rule = { enabled: true, minutes: 30 };
+const rule = { enabled: true, minutes: 30, always: false };
 const NOW = 1_000 * MIN;
 
 describe("sleep when away", () => {
   it("is off until it is turned on", () => {
     expect(DEFAULT_SLEEP.enabled).toBe(false);
-    expect(normalizeSleep(undefined)).toEqual({ enabled: false, minutes: 30 });
-    expect(normalizeSleep({ enabled: true, minutes: 1 })).toEqual({ enabled: true, minutes: 5 });
+    expect(normalizeSleep(undefined)).toEqual({ enabled: false, minutes: 30, always: false });
+    expect(normalizeSleep({ enabled: true, minutes: 1 })).toEqual({ enabled: true, minutes: 5, always: false });
     expect(sleepStep({ rule: DEFAULT_SLEEP, awaySince: 0, warnedAt: null, blocked: false, now: NOW })).toBe("wait");
   });
 
@@ -28,17 +28,25 @@ describe("sleep when away", () => {
     expect(sleepStep({ rule, awaySince: 29.5 * MIN, warnedAt: 29 * MIN, blocked: false, now: 30 * MIN })).toBe("cancel");
   });
 
-  it("stays awake for typing, timers, appointments, what is due soon, and other programs", () => {
-    const base = { typing: false, timers: [], events: [], reminders: [], keptAwake: false, now: NOW };
-    const e = (from: number, to: number, x: Partial<CalendarEvent> = {}) => ({ startAt: NOW + from * MIN, endAt: NOW + to * MIN, fixed: false, important: false, deletedAt: null, recurrence: null, ...x }) as CalendarEvent;
+  it("stays awake for typing, timers, appointments, reminders, and other programs", () => {
+    const base = { typing: false, timers: [], appointments: [], reminders: [], keptAwake: false, now: NOW };
+    const at = (from: number, to: number) => ({ start: NOW + from * MIN, end: NOW + to * MIN });
     expect(sleepBlocker(base)).toBeNull();
     expect(sleepBlocker({ ...base, typing: true })).toMatch(/typing/);
     expect(sleepBlocker({ ...base, timers: [{ state: "running", kind: "countdown" } as Timer] })).toMatch(/timer/);
-    expect(sleepBlocker({ ...base, events: [e(-10, 20, { fixed: true })] })).toMatch(/appointment/);
-    expect(sleepBlocker({ ...base, events: [e(-10, 20)] })).toBeNull();
-    expect(sleepBlocker({ ...base, events: [e(10, 20)] })).toMatch(/soon/);
-    expect(sleepBlocker({ ...base, reminders: [{ fireAt: NOW + 14 * MIN }] })).toMatch(/soon/);
-    expect(sleepBlocker({ ...base, reminders: [{ fireAt: NOW + 16 * MIN }] })).toBeNull();
+    expect(sleepBlocker({ ...base, appointments: [at(-10, 20)] })).toMatch(/under way/);
+    expect(sleepBlocker({ ...base, appointments: [at(10, 20)] })).toMatch(/within 15/);
+    expect(sleepBlocker({ ...base, appointments: [at(16, 20)], reminders: [{ fireAt: NOW + 16 * MIN }] })).toBeNull();
+    expect(sleepBlocker({ ...base, reminders: [{ fireAt: NOW + 14 * MIN }] })).toMatch(/within 15/);
     expect(sleepBlocker({ ...base, keptAwake: true })).toMatch(/another program/);
+  });
+
+  it("only appointments and real deadlines count, not task time that NEXUS moves itself", () => {
+    const e = (x: Partial<CalendarEvent>) => ({ fixed: false, important: false, deletedAt: null, taskId: null, startAt: NOW, endAt: NOW + 60 * MIN, ...x }) as CalendarEvent;
+    expect(holdsAwake(e({ taskId: "t" }))).toBe(false);
+    expect(holdsAwake(e({ fixed: true }))).toBe(true);
+    expect(holdsAwake(e({ important: true, sched: { doneAt: NOW } }))).toBe(false);
+    const t = (id: string) => ({ id, status: "todo", deletedAt: null, archivedAt: null }) as unknown as Task;
+    expect(deadlineTasks([t("booked"), t("bill")], [e({ taskId: "booked" })], NOW).map((x) => x.id)).toEqual(["bill"]);
   });
 });

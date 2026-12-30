@@ -88,6 +88,7 @@ export interface ReleaseCheck {
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
   "1.1.73": [
+    { id: "sleep-tray", title: "Sleep when away, from the tray", how: "In your normal NEXUS, once it runs this version: under Settings, Startup, tray & sleep, choose 10 minutes, then close the window so NEXUS is only in the tray. Leave the computer alone. After 9 minutes the notice appears, and a minute later the computer sleeps. Wake it and open that page again: Last time away says it was put to sleep, or names what kept it awake.", open: "settings" },
     { id: "postpone-hover", title: "Postpone appears on hover", how: "Under Tasks, Today, no row shows Postpone until you point at it. Then its icon is beside Archive and Delete. Press it: the choices open as before.", open: "tasks" },
   ],
   "1.1.72": [

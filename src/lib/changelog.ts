@@ -13,8 +13,11 @@ export const CHANGELOG: Release[] = [
   {
     version: "1.1.73",
     date: "2026-12-30",
-    title: "A calmer Today list",
+    title: "Sleep when away works from the tray",
     changes: [
+      "Sleep when away: fixed. With NEXUS in the tray, or with unfinished tasks that NEXUS kept moving ahead, the computer could stay awake for hours. Now only appointments and real deadlines keep it awake.",
+      "Settings, Startup, tray & sleep says what happened the last time you were away: when the computer slept, or why it stayed awake. If another program keeps it awake, you can choose to sleep anyway.",
+      "Work clock: the two times now say what they are: Started (when you clocked in) and Planned (your working hours).",
       "Tasks, Today: Postpone appears when you point at a task, beside Archive and Delete.",
     ],
   },
