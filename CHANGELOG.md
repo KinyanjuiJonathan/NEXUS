@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.75 (31 December 2026)
+
+**Each task once on the calendar**
+- The list of due tasks above the cards is gone: a task with a card is shown only as that card, in Week, Day, Month and Agenda. In Agenda, Overdue leaves out tasks whose card is in the list below it.
+- A due task without a card is still shown: in Week and Agenda at its due time between the cards, on the hour grid under the date, and in Month in its day.
+
 ## v1.1.74 (30 December 2026)
 
 **A daily routine of your own**

@@ -87,6 +87,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.75": [
+    { id: "no-repeats", title: "Each task once on the calendar", how: "Open the calendar in Week. Nothing is listed above the cards any more: every planned task is only its card. Look at Day, Month and Agenda too.", open: "calendar" },
+  ],
   "1.1.74": [
     { id: "own-routine", title: "A routine of your own", how: "Open the calendar, View, Daily routine. Check that your own times are still there. Rename Gym, add Prayer under At a set time and pick its days and time, and move Breakfast up. The day on the right changes with it, and the calendar shows the new names.", open: "calendar" },
     { id: "continue-later", title: "Go on another day", how: "Start a task and let the work clock run for a few minutes. On the Dashboard press the calendar arrow on it (Continue later) and choose Tomorrow. Today's calendar keeps the time you worked, marked Worked, and tomorrow has only the rest. Undo joins it up again.", open: "dashboard" },

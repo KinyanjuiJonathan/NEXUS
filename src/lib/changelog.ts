@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.75",
+    date: "2026-12-31",
+    title: "Each task once on the calendar",
+    changes: [
+      "Calendar: the list of due tasks above the cards is gone. A task with a card is shown only as that card, in Week, Day, Month and Agenda.",
+      "A due task that has no card yet is still shown, at its own time between the cards.",
+    ],
+  },
+  {
     version: "1.1.74",
     date: "2026-12-30",
     title: "A daily routine of your own",

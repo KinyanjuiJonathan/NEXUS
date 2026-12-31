@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { DateTime } from "luxon";
 import { createLocalBackend, memoryKV } from "@/data/backend";
+import type { Occurrence, Task } from "@/data/types";
 import { createNexusStore } from "@/store/store";
-import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, unscheduledOpenTasks } from "./calendarTasks";
+import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, tasksWithoutCard, unscheduledOpenTasks } from "./calendarTasks";
 
 const NBO = "Africa/Nairobi";
 const at = (iso: string, zone = NBO) => DateTime.fromISO(iso, { zone }).toMillis();
@@ -97,5 +98,26 @@ describe("To-Do tasks on the calendar", () => {
     const moved = dueOnDay(task, at("2026-11-22T00:00"), NBO)!;
     expect(DateTime.fromMillis(moved, { zone: "America/Chicago" }).toFormat("yyyy-LL-dd HH:mm")).toBe("2026-11-22 09:15");
     expect(dueOnDay({ ...task, dueAt: null }, at("2026-11-22T00:00"), NBO)).toBeNull();
+  });
+});
+
+describe("a task with a card is not listed as well", () => {
+  const T = (id: string, due: string, status = "todo") => ({ id, dueAt: at(due), status }) as unknown as Task;
+  const card = (taskId: string, start: string, end: string, record = false) => ({ start: at(start), end: at(end), event: { taskId, sched: record ? { record } : null } }) as unknown as Occurrence;
+  const now = at("2026-11-18T10:00");
+  const left = (t: Task, ...c: Occurrence[]) => tasksWithoutCard([t], c, NBO, now).length === 1;
+
+  it("leaves out tasks whose card is on the due day or still ahead", () => {
+    expect(left(T("a", "2026-11-18T12:00"), card("a", "2026-11-18T11:00", "2026-11-18T12:00"))).toBe(false);
+    expect(left(T("a", "2026-11-18T09:00"), card("a", "2026-11-18T08:00", "2026-11-18T09:00"))).toBe(false);
+    expect(left(T("a", "2026-11-20T12:00"), card("a", "2026-11-19T11:00", "2026-11-19T12:00"))).toBe(false);
+    expect(left(T("a", "2026-11-18T12:00", "done"), card("a", "2026-11-17T11:00", "2026-11-17T12:00", true))).toBe(false);
+  });
+
+  it("keeps tasks that nothing else shows", () => {
+    expect(left(T("a", "2026-11-18T12:00"))).toBe(true);
+    expect(left(T("a", "2026-11-18T12:00"), card("b", "2026-11-18T11:00", "2026-11-18T12:00"))).toBe(true);
+    expect(left(T("a", "2026-11-18T12:00"), card("a", "2026-11-16T11:00", "2026-11-16T12:00"))).toBe(true);
+    expect(left(T("a", "2026-11-18T12:00"), card("a", "2026-11-18T08:00", "2026-11-18T09:00", true))).toBe(true);
   });
 });

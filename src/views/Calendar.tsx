@@ -24,7 +24,7 @@ import { AiScheduleButton } from "@/components/AiScheduler";
 import { autoBadge, moveHistory } from "@/lib/smart/format";
 import { CardBoard, TAKES_TIME, TodayPanel, useCardColor, useCardDrop } from "@/components/CardBoard";
 import { boardDay } from "@/lib/cardBoard";
-import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, unscheduledOpenTasks } from "@/lib/calendarTasks";
+import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, tasksWithoutCard, unscheduledOpenTasks } from "@/lib/calendarTasks";
 
 type Mode = "day" | "week" | "month" | "agenda";
 /** Height of one hour when the day is not fitted to the window. */
@@ -809,6 +809,9 @@ function AgendaList({ from, zone, events, tasks, allTasks, categories, now, hour
     const occ = expandEvents(events, start.toMillis(), end.toMillis());
     const work = workWindows(start.toMillis(), end.toMillis(), wh);
     const taken = routineBlocks(start.toMillis(), end.toMillis(), routine).filter(TAKES_TIME);
+    const shown = occ.filter(match);
+    const listed = tasksWithoutCard(tasks.filter(matchTask), shown, zone, now);
+    const carded = new Set(shown.map((o) => o.event.taskId));
     const groups = [];
     for (let d = start; d < end; d = d.plus({ days: 1 })) {
       const s0 = d.toMillis();
@@ -816,11 +819,11 @@ function AgendaList({ from, zone, events, tasks, allTasks, categories, now, hour
       const board = boardDay({ from: s0, to: e0, occ, work, taken, now });
       // an entry that runs past midnight is listed on the day it starts; a search shows only what it found
       const items = board.items.filter((x) => (x.kind === "card" ? x.start >= s0 && match(x.occ) : !filtering));
-      const due = tasksForDay(tasks, s0, e0).filter(matchTask);
+      const due = tasksForDay(listed, s0, e0);
       if (items.some((x) => x.kind !== "now") || due.length || (!filtering && d.hasSame(DateTime.fromMillis(now, { zone }), "day"))) groups.push({ day: d, items, due, freeMs: board.freeMs, free: board.free, count: items.filter((x) => x.kind === "card").length });
     }
     const times = taskTimes(allTasks, events, now);
-    const overdue = allTasks.filter((t) => !t.deletedAt && !t.archivedAt && t.status !== "done" && times.get(t.id)?.overdue && matchTask(t));
+    const overdue = allTasks.filter((t) => !t.deletedAt && !t.archivedAt && t.status !== "done" && times.get(t.id)?.overdue && !carded.has(t.id) && matchTask(t));
     return { groups, overdue, occ };
   }, [events, tasks, allTasks, minute, from, zone, wh, routine, filtering, match, matchTask]); // eslint-disable-line react-hooks/exhaustive-deps
   const today = DateTime.fromMillis(now, { zone });
@@ -868,8 +871,8 @@ function AgendaList({ from, zone, events, tasks, allTasks, categories, now, hour
               {g.count > 0 && <div className="text-[11px] text-muted tabular">{g.count} planned</div>}
             </div>
             <div className="flex flex-col gap-2 min-w-0">
-              {g.due.map((t) => <TaskChip key={t.id} task={t} now={now} zone={zone} hour12={hour12} />)}
-              {g.items.map((it) => {
+              {[...g.items, ...g.due.map((t) => ({ kind: "due" as const, start: t.dueAt!, task: t }))].sort((x, y) => x.start - y.start).map((it) => {
+                if (it.kind === "due") return <TaskChip key={it.task.id} task={it.task} now={now} zone={zone} hour12={hour12} />;
                 if (it.kind === "now") return <NowRow key="now" now={now} zone={zone} hour12={hour12} />;
                 if (it.kind === "free") {
                   const k = `slot-${it.start}`;
@@ -1135,7 +1138,9 @@ export default function Calendar() {
     },
     [needle, kind, minute], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const shownTasks = useMemo(() => openTasks.filter(matchTask), [openTasks, matchTask]);
+  const foundTasks = useMemo(() => openTasks.filter(matchTask), [openTasks, matchTask]);
+  // a task with a card is not listed a second time
+  const shownTasks = useMemo(() => tasksWithoutCard(foundTasks, occ.filter(match), zone, now), [foundTasks, occ, match, zone, minute]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtering = !!needle || kind !== "all";
   const hits = useMemo(() => (filtering ? occ.filter(match).length + shownTasks.filter((t) => t.dueAt! >= rangeStart && t.dueAt! < rangeEnd).length : 0), [filtering, occ, match, shownTasks, rangeStart, rangeEnd]);
 
@@ -1260,7 +1265,7 @@ export default function Calendar() {
       ) : mode === "agenda" ? (
         <div className="h-full min-h-0 flex flex-col gap-3">
           {todayPanel}
-          <AgendaList from={anchor} zone={zone} events={events} tasks={shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} filtering={filtering} match={match} matchTask={matchTask} />
+          <AgendaList from={anchor} zone={zone} events={events} tasks={foundTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} filtering={filtering} match={match} matchTask={matchTask} />
         </div>
       ) : cards ? (
         <CardBoard

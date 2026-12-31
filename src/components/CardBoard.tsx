@@ -267,6 +267,8 @@ export function CardBoard(p: Props) {
               at: r.start,
               el: <div key={(r.own?.id ?? r.kind) + r.start} className={cx("cb-routine shrink-0", (past || r.end <= now) && "opacity-50")} title={`${r.label} · ${time(r.start)} – ${time(r.end)}`} style={{ ["--c" as string]: routineStyle(r).color }}>{isToday && <span className="shrink-0">{routineStyle(r).icon}</span>}<span className="truncate">{r.label}</span><span className="ml-auto tabular shrink-0">{time(r.start)}</span></div>,
             }));
+            // a due task without a card of its own, at its time
+            for (const t of due) rows.push({ at: t.dueAt!, el: <div key={t.id} className="flex flex-col min-w-0 shrink-0">{p.renderTask(t)}</div> });
             for (const i of b.items) {
               const key = `${b.day}-${i.start}`;
               if (i.kind === "card") rows.push({ at: i.start, el: card(i.occ, isToday) });
@@ -290,7 +292,6 @@ export function CardBoard(p: Props) {
                   {isToday && <span className="ml-auto text-[11px] text-fg-2 truncate">{dt.toFormat("cccc")}</span>}
                 </header>
                 <div ref={isToday ? todayRef : undefined} className="relative flex-1 min-h-0 overflow-y-auto scroll-y px-2 pb-2.5 flex flex-col gap-2">
-                  {due.length > 0 && <div className="flex flex-col gap-0.5 shrink-0" aria-label={`Tasks due ${dt.toFormat("cccc d LLLL")}`}>{due.map((t) => <div key={t.id} className="flex flex-col min-w-0">{p.renderTask(t)}</div>)}</div>}
                   {rows.sort((x, y) => x.at - y.at).map((r) => r.el)}
                 </div>
                 {!isToday && !past && (
