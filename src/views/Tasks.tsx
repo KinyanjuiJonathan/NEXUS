@@ -3,7 +3,7 @@ import { AnimatePresence } from "framer-motion";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { ListOrdered, Wand2, Archive, CalendarClock, CalendarDays, CheckCircle2, ChevronDown, CircleDashed, Inbox, ListTodo, Plus, Search, Sun, Trash2, CalendarRange, History } from "lucide-react";
+import { ListOrdered, Wand2, Archive, CalendarClock, CalendarDays, CheckCircle2, ChevronDown, CircleDashed, Inbox, ListTodo, Plus, Search, Sun, Trash2, CalendarRange, History, Sunrise } from "lucide-react";
 import type { Priority } from "@/data/types";
 import { PRIORITIES } from "@/data/types";
 import { useNexus, nexus } from "@/store";
@@ -16,6 +16,10 @@ import { looksLikeImport } from "@/lib/taskImport";
 import { QueueOrder, ScheduleQueue } from "@/components/ScheduleQueue";
 import { filterTasks, groupTasks, lateCount, taskCounts, type TaskView as TV } from "@/lib/taskViews";
 import { queueUnits } from "@/lib/smart/reschedule";
+import { routineBlocks } from "@/lib/routine";
+import { formatTime } from "@/lib/time";
+import { routineStyle } from "@/components/Routine";
+import { TAKES_TIME } from "@/components/CardBoard";
 import { Button, Card, EmptyState, Input, Select, cx } from "@/components/ui";
 import { PRIORITY_META } from "@/components/meta";
 import { confirm } from "@/components/Confirm";
@@ -49,6 +53,28 @@ const VIEWS = [...TODO, ...PLAN, ...HISTORY];
 
 function NavHeading({ children }: { children: React.ReactNode }) {
   return <div className="hidden lg:block px-3 pt-3 pb-1 first:pt-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{children}</div>;
+}
+
+/** The user's own day, above the lists: what it says now and next. A click opens it to change. */
+function RoutineNav({ now }: { now: number }) {
+  const { routine, zone, hour12 } = useNexus((s) => ({ routine: s.settings.routine, zone: s.settings.homeZone, hour12: s.settings.hour12 }));
+  const minute = Math.floor(now / 60_000);
+  const rows = useMemo(() => routineBlocks(now, now + 24 * 3600_000, routine).filter((b) => TAKES_TIME(b) && b.end > now).slice(0, 2), [routine, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <NavHeading>Daily routine</NavHeading>
+      {rows.map((b) => (
+        <button key={b.kind + (b.own?.id ?? "") + b.start} type="button" onClick={() => useUI.getState().openRoutine(true)} title={`${b.label} · ${formatTime(b.start, zone, hour12)} – ${formatTime(b.end, zone, hour12)}\nClick to change your routine`} className="flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm text-muted hover:text-fg hover:bg-hover whitespace-nowrap min-w-0">
+          <span className="w-[15px] shrink-0 flex justify-center" style={{ color: routineStyle(b).color }}>{routineStyle(b).icon}</span>
+          <span className="truncate">{b.label}</span>
+          <span className={cx("ml-auto pl-2 text-[11px] tabular", b.start <= now && "text-success font-medium")}>{b.start <= now ? `until ${formatTime(b.end, zone, hour12)}` : formatTime(b.start, zone, hour12)}</span>
+        </button>
+      ))}
+      <button type="button" onClick={() => useUI.getState().openRoutine(true)} className="flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm text-muted hover:text-fg hover:bg-hover whitespace-nowrap">
+        <Sunrise size={15} /> {routine?.enabled ? "Change my routine" : "Set up my routine"}
+      </button>
+    </>
+  );
 }
 
 function SortableRow(props: React.ComponentProps<typeof TaskRow>) {
@@ -184,6 +210,7 @@ export default function Tasks() {
   return (
     <div className="flex flex-col lg:flex-row gap-5">
       <aside className="lg:w-[210px] shrink-0 flex lg:flex-col gap-1 overflow-x-auto">
+        <RoutineNav now={now} />
         <NavHeading>To do</NavHeading>
         {TODO.map(item)}
         <NavHeading>Plan</NavHeading>

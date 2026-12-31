@@ -4,9 +4,13 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 
 ## v1.1.75 (31 December 2026)
 
-**Each task once on the calendar**
+**A calmer calendar and a work order that follows**
 - The list of due tasks above the cards is gone: a task with a card is shown only as that card, in Week, Day, Month and Agenda. In Agenda, Overdue leaves out tasks whose card is in the list below it.
-- A due task without a card is still shown: in Week and Agenda at its due time between the cards, on the hour grid under the date, and in Month in its day.
+- A due task without a card is still shown: in Week and Agenda at its due time between the cards, on the week's hour grid under the date, in Day in the side column, and in Month in its day.
+- Changing the minutes of a task changes the work order at once. Shorter: the time is taken off from the end, a part that is not needed goes (a 3-hour task in parts of 2 h and 1 h becomes one block of 2 h, where 5 minutes of the second part used to stay), and the tasks after it come forward in the same order. Fixed appointments stay. Undo puts everything back.
+- Changing the length of a task's block on the calendar also changes the task's own minutes, and a shorter one brings the next tasks forward.
+- Calendar, Day: the hours take about half the width. Beside them are Now and Next, the day at a glance (done, planned, free), and the tasks without a time. The button on each plans it in the first free time it fits in.
+- Tasks: Daily routine is above To do and Plan, with the activity on now, the next one, and Change my routine.
 
 ## v1.1.74 (30 December 2026)
 

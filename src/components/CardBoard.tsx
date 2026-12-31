@@ -101,7 +101,7 @@ export function useCardColor(byTask: Map<string, Task>, categories: Category[]) 
 type PanelProps = Pick<Props, "events" | "allTasks" | "now" | "zone" | "hour12" | "wh" | "routine">;
 
 /** Now, next and the free time left today, whichever days are on screen. */
-export function TodayPanel(p: PanelProps) {
+export function TodayPanel(p: PanelProps & { /** Beside the day: Now and Next, without the free time, which the day at a glance has. */ stacked?: boolean }) {
   const { zone, now, hour12 } = p;
   const ui = useUI.getState();
   const minute = Math.floor(now / 60_000);
@@ -124,8 +124,8 @@ export function TodayPanel(p: PanelProps) {
 
   const nextTask = head.next?.event.taskId ? byTask.get(head.next.event.taskId) : undefined;
   return (
-      <div className="grid gap-3 shrink-0 grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)]">
-        <section className="cb-panel" aria-label="Now">
+      <div className={cx("grid gap-3 shrink-0", p.stacked ? "grid-cols-2" : "grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1fr)]")}>
+        <section className={cx("cb-panel", p.stacked && head.running.length > 1 && "col-span-2")} aria-label="Now">
           <p className="cb-eyebrow text-accent"><span className="cal-now-dot h-1.5 w-1.5 rounded-full" />Now · {time(now)}</p>
           {head.running.length === 0 && <p className="text-[15px] font-semibold mt-1 truncate">{head.routine ? `${head.routine.label} until ${time(head.routine.end)}` : head.next ? `Free until ${time(head.next.start)}` : "Nothing planned"}</p>}
           <div className={cx("grid gap-4", head.running.length > 1 && "grid-cols-2")}>
@@ -146,7 +146,7 @@ export function TodayPanel(p: PanelProps) {
             })}
           </div>
         </section>
-        <section className="cb-panel" aria-label="Next">
+        <section className={cx("cb-panel", p.stacked && head.running.length > 1 && "col-span-2")} aria-label="Next">
           <p className="cb-eyebrow">Next</p>
           {head.next ? (
             <button type="button" onClick={() => open(head.next!)} className="block w-full text-left min-w-0 group" title={head.next.event.title}>
@@ -155,11 +155,11 @@ export function TodayPanel(p: PanelProps) {
             </button>
           ) : <p className="text-[13px] text-muted mt-1.5">Nothing until the day after tomorrow</p>}
         </section>
-        <section className="cb-panel" aria-label="Free time left today">
+        {!p.stacked && <section className="cb-panel" aria-label="Free time left today">
           <p className="cb-eyebrow">Free time left today</p>
           <p className="text-[19px] leading-tight font-semibold font-display tabular text-success mt-1">{head.freeMs ? hoursMinutes(head.freeMs) : "None"}</p>
           <p className="text-[11px] text-fg-2 truncate tabular">{head.gaps[0] ? `From ${time(head.gaps[0].start)}, in your working hours` : "In your working hours"}</p>
-        </section>
+        </section>}
       </div>
   );
 }

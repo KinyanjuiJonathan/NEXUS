@@ -13,10 +13,13 @@ export const CHANGELOG: Release[] = [
   {
     version: "1.1.75",
     date: "2026-12-31",
-    title: "Each task once on the calendar",
+    title: "A calmer calendar and a work order that follows",
     changes: [
       "Calendar: the list of due tasks above the cards is gone. A task with a card is shown only as that card, in Week, Day, Month and Agenda.",
       "A due task that has no card yet is still shown, at its own time between the cards.",
+      "Change a task's time and the work order follows at once: from 3 hours to 2, the part no longer needed goes and the next tasks come forward. The same when you change the length of its card on the calendar.",
+      "Calendar, Day: the hours take about half the width. Beside them: now and next, the day at a glance, and the tasks without a time, each with a button that plans it.",
+      "Tasks: your daily routine is above To do, with what is on now and next, and a button to change it.",
     ],
   },
   {

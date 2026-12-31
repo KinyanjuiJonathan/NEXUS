@@ -121,3 +121,35 @@ describe("a task with a card is not listed as well", () => {
     expect(left(T("a", "2026-11-18T12:00"), card("a", "2026-11-18T08:00", "2026-11-18T09:00", true))).toBe(true);
   });
 });
+
+describe("the work order follows a changed length", () => {
+  const span = (e: { title: string; startAt: number; endAt: number }) => `${e.title} ${[e.startAt, e.endAt].map((x) => DateTime.fromMillis(x, { zone: NBO }).toFormat("HH:mm")).join("-")}`;
+  const spans = (s: ReturnType<typeof createNexusStore>) => s.getState().events.filter((e) => !e.deletedAt).sort((a, b) => a.startAt - b.startAt).map(span);
+  async function three() {
+    const x = await setup();
+    x.clock.now = at("2026-11-18T09:00");
+    const a = await x.store.getState().addTask({ title: "A", estimateMin: 180 });
+    await x.store.getState().addTask({ title: "B", estimateMin: 60 });
+    return { ...x, a };
+  }
+
+  it("3 hours to 2: the second part goes, the next task comes forward, and Undo restores both", async () => {
+    const { store, a } = await three();
+    const was = spans(store);
+    expect(was).toEqual(["A (1/2) 09:00-11:00", "A (2/2) 11:10-12:10", expect.stringMatching(/^B /)]);
+    await store.getState().setTaskMinutes(a.id, 120);
+    expect(spans(store)).toEqual(["A 09:00-11:00", "B 11:10-12:10"]);
+    expect(store.getState().tasks.find((t) => t.id === a.id)!.estimateMin).toBe(120);
+    store.getState().toasts.find((t) => /^Shortened/.test(t.title))!.action!.run();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(spans(store)).toEqual(was);
+    expect(store.getState().tasks.find((t) => t.id === a.id)!.estimateMin).toBe(180);
+  });
+
+  it("a block made shorter on the calendar changes the task's own time", async () => {
+    const { store, a } = await three();
+    const e = store.getState().events.find((x) => x.taskId === a.id && x.title === "A (1/2)")!;
+    await store.getState().updateEvent(e.id, { endAt: e.endAt - 30 * 60_000 });
+    expect(store.getState().tasks.find((t) => t.id === a.id)!.estimateMin).toBe(150);
+  });
+});

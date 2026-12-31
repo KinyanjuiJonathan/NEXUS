@@ -24,6 +24,7 @@ import { AiScheduleButton } from "@/components/AiScheduler";
 import { autoBadge, moveHistory } from "@/lib/smart/format";
 import { CardBoard, TAKES_TIME, TodayPanel, useCardColor, useCardDrop } from "@/components/CardBoard";
 import { boardDay } from "@/lib/cardBoard";
+import { DaySide } from "@/components/DaySide";
 import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, tasksWithoutCard, unscheduledOpenTasks } from "@/lib/calendarTasks";
 
 type Mode = "day" | "week" | "month" | "agenda";
@@ -1276,11 +1277,12 @@ export default function Calendar() {
           renderTask={(t) => <TaskChip task={t} now={now} zone={zone} hour12={settings.hour12} />}
         />
       ) : (
-        <div className="h-full min-h-0 flex flex-col gap-3">
-          {mode === "day" && todayPanel}
-          <div className="flex-1 min-h-0">
-            <TimeGrid days={days} zone={zone} occ={occ} tasks={shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
+        <div className={cx("h-full min-h-0 grid gap-4", mode === "day" && "grid-cols-[minmax(0,1fr)_minmax(270px,340px)] xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
+          <div className="min-w-0 min-h-0">
+            {/* beside the day, tasks without a time are in the side column */}
+            <TimeGrid days={days} zone={zone} occ={occ} tasks={mode === "day" ? shownTasks.filter((t) => t.status === "done") : shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
           </div>
+          {mode === "day" && <DaySide day={days[0]} events={events} allTasks={tasks} now={now} zone={zone} hour12={settings.hour12} wh={wh} routine={settings.routine} matchTask={matchTask} />}
         </div>
       )}
       </motion.div>

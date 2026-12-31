@@ -89,6 +89,9 @@ export interface ReleaseCheck {
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
   "1.1.75": [
     { id: "no-repeats", title: "Each task once on the calendar", how: "Open the calendar in Week. Nothing is listed above the cards any more: every planned task is only its card. Look at Day, Month and Agenda too.", open: "calendar" },
+    { id: "work-order-time", title: "The work order follows a changed time", how: "Open Tasks, Work order. Click a task of 3 hours, change its minutes to 120 and save. It now takes 2 hours in the list, and the tasks after it start earlier. Undo puts it back.", open: "tasks" },
+    { id: "day-side", title: "Day beside its side column", how: "Open the calendar, Day. The hours take about half the width. Under Tasks without a time press the button on one: it gets a card at the time shown on the button.", open: "calendar" },
+    { id: "routine-nav", title: "Daily routine above To do", how: "Open Tasks. Daily routine is at the top of the side menu, above To do. Press Change my routine: the editor opens.", open: "tasks" },
   ],
   "1.1.74": [
     { id: "own-routine", title: "A routine of your own", how: "Open the calendar, View, Daily routine. Check that your own times are still there. Rename Gym, add Prayer under At a set time and pick its days and time, and move Breakfast up. The day on the right changes with it, and the calendar shows the new names.", open: "calendar" },

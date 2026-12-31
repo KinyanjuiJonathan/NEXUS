@@ -207,7 +207,8 @@ export interface NexusState {
 
   // events
   addEvent(input: NewEvent): Promise<CalendarEvent>;
-  updateEvent(id: string, patch: Partial<CalendarEvent>): Promise<CalendarEvent | null>;
+  /** `keepMinutes`: the caller sets the task's own time itself. */
+  updateEvent(id: string, patch: Partial<CalendarEvent>, keepMinutes?: boolean): Promise<CalendarEvent | null>;
   deleteEvent(id: string): Promise<void>;
   restoreEvent(id: string): Promise<void>;
   /** Move one occurrence of an event. For a series, scope chooses this-occurrence vs whole series. */
@@ -836,6 +837,32 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       return moves.length;
     };
 
+    /** Time came free at `freedAt`: the tasks that follow come forward, in the same order. Says how many moved. */
+    const comeForward = async (freedAt: number) => {
+      if (!get().settings.smartEnabled) return 0;
+      const ts = now();
+      const moves = planPullForward(get().tasks, get().events, ts, get().slotSettings(), freedAt);
+      for (const m of moves) {
+        const e = get().events.find((x) => x.id === m.eventId);
+        if (!e || !m.to) continue;
+        const history = [...(e.sched?.history ?? []), { at: ts, from: [e.startAt, e.endAt] as [number, number], to: [m.to.start, m.to.end] as [number, number], reason: "saved" as const }].slice(-20);
+        await saveEvent({ ...e, startAt: m.to.start, endAt: m.to.end, sched: { ...(e.sched ?? {}), history, attention: null }, updatedAt: ts });
+      }
+      return new Set(moves.map((m) => m.taskId)).size;
+    };
+
+    /**
+     * The length of a task's block was changed on the calendar: the task's own time follows, and when it
+     * became shorter, so does the work order.
+     */
+    const lengthChanged = async (was: CalendarEvent, is: CalendarEvent, before: CalendarEvent[]) => {
+      const by = is.endAt - is.startAt - (was.endAt - was.startAt);
+      if (!by || !is.taskId || is.recurrence || is.sched?.record) return;
+      const t = get().tasks.find((x) => x.id === is.taskId);
+      if (t && t.status !== "done" && t.estimateMin != null) await saveTask({ ...t, estimateMin: Math.max(5, t.estimateMin + Math.round(by / 60_000)), updatedAt: now() });
+      if (by < 0 && is.startAt === was.startAt && flexibleBlock(is) && (await comeForward(is.endAt))) announce(`${humanDuration(-by)} saved`, before, `“${is.title}” is shorter, so what is next comes forward.`);
+    };
+
     /** This task is no longer worked on; a second one carries on as the only one. */
     const stopWorkingOn = async (taskId: string) => {
       const { activeTaskId, secondTaskId } = get().settings;
@@ -1150,14 +1177,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         }
         // The time saved goes to what was next: the tasks that follow come forward, in the same order.
         if (savedMs >= 60_000 && get().settings.smartEnabled) {
-          const moves = planPullForward(get().tasks, get().events, ts, get().slotSettings(), freedAt);
-          for (const m of moves) {
-            const e = get().events.find((x) => x.id === m.eventId);
-            if (!e || !m.to) continue;
-            const history = [...(e.sched?.history ?? []), { at: ts, from: [e.startAt, e.endAt] as [number, number], to: [m.to.start, m.to.end] as [number, number], reason: "saved" as const }].slice(-20);
-            await saveEvent({ ...e, startAt: m.to.start, endAt: m.to.end, sched: { ...(e.sched ?? {}), history, attention: null }, updatedAt: ts });
-          }
-          if (moves.length) announce(`${humanDuration(savedMs)} saved`, before, `“${cur.title}” is done early, so what was next comes forward.`);
+          if (await comeForward(freedAt)) announce(`${humanDuration(savedMs)} saved`, before, `“${cur.title}” is done early, so what was next comes forward.`);
         }
         get().log(
           "task_completed",
@@ -1343,7 +1363,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         await get().updateEvent(e.id, { sched: { ...(e.sched ?? {}), doneAt: done ? now() : null } });
       },
 
-      async updateEvent(evId, patch) {
+      async updateEvent(evId, patch, keepMinutes = false) {
         const cur = get().events.find((e) => e.id === evId);
         if (!cur) return null;
         const before = get().events;
@@ -1371,6 +1391,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         if (retimed || (anchored(next) && !anchored(cur))) await makeRoomFor(next);
         // A task that now takes longer, or starts later, pushes the tasks after it along.
         if (retimed) await ripple(cur, next, before);
+        if (retimed && !keepMinutes) await lengthChanged(cur, next, before);
         if (retimed) await liftOverdue(cur.taskId);
         return next;
       },
@@ -1404,6 +1425,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           const moved = { ...ev, startAt: ev.startAt + shift, endAt: ev.startAt + shift + dur, updatedAt: now() };
           await saveEvent(moved);
           await ripple(ev, moved, before);
+          await lengthChanged(ev, moved, before);
           await liftOverdue(ev.taskId);
           if (shift) get().log("event_moved", ev.title, `→ ${formatWithZone(newStart, ev.tz, get().settings.hour12)}`, ev.id);
           return;
@@ -1895,7 +1917,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         // The planned total grows by the time added. For a block that had run out, what is left to do is exactly the extension.
         const c = blockClock(e, get().workSessions, ts);
         const targetMs = e.endAt <= ts ? c.workedMs + (end - ts) : c.targetMs + (end - e.endAt);
-        await get().updateEvent(e.id, { endAt: end, sched: { ...(e.sched ?? {}), origin: "user", moves: 0, attention: null, workedMs: c.workedMs, targetMs, creditedTo: null } });
+        await get().updateEvent(e.id, { endAt: end, sched: { ...(e.sched ?? {}), origin: "user", moves: 0, attention: null, workedMs: c.workedMs, targetMs, creditedTo: null } }, true);
         // one notice for the whole change, not one for the task and another for what moved
         for (const x of get().toasts) if (!shown.has(x.id) && /later tasks? moved along/.test(x.title)) get().dismissToast(x.id);
         const moved = describeChanges(before).filter((l) => !l.startsWith(`${e.title}:`));
@@ -1923,10 +1945,66 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         if (!task || !Number.isFinite(minutes)) return false;
         const min = Math.max(5, Math.round(minutes));
         const blocks = blocksOf(taskId).filter((e) => !e.deletedAt && !e.recurrence).sort((a, b) => a.endAt - b.endAt);
-        const reserved = blocks.reduce((n, e) => n + (e.endAt - e.startAt), 0);
-        const last = blocks[blocks.length - 1];
-        // the schedule follows: the last block grows or shrinks by the difference, and later tasks move along
-        if (last && task.status !== "done" && reserved !== min * 60_000) await get().extendTask(last.id, min * 60_000 - reserved);
+        const reserved = blocks.reduce((n, e) => n + (e.sched?.record ? (e.sched.workedMs ?? 0) : e.endAt - e.startAt), 0);
+        const open = blocks.filter((e) => !e.sched?.record);
+        const last = open[open.length - 1];
+        let cut = reserved - min * 60_000;
+        // the schedule follows: longer, and the last block grows and later tasks move along
+        if (last && task.status !== "done" && cut < 0) await get().extendTask(last.id, -cut);
+        // shorter: time is taken off from the end, a part that is not needed goes, and what is next comes forward
+        if (last && task.status !== "done" && cut > 0) {
+          const ts = now();
+          const s = get().settings;
+          const before = get().events;
+          const kept = [...open];
+          const removed: CalendarEvent[] = [];
+          let freedAt = Infinity;
+          while (cut > 0 && kept.length) {
+            const e = kept[kept.length - 1];
+            if (e.endAt <= ts) break; // what is over stays as it was
+            const len = e.endAt - e.startAt;
+            if (kept.length > 1 && e.startAt > ts && len <= cut) {
+              await saveEvent({ ...e, deletedAt: ts, updatedAt: ts, sched: { ...(e.sched ?? {}), removed: "merged" } });
+              removed.push(kept.pop()!);
+              freedAt = Math.min(freedAt, e.startAt);
+              cut -= len;
+              continue;
+            }
+            const end = Math.max(e.startAt + 5 * 60_000, Math.min(e.endAt, ts + 60_000), e.endAt - cut);
+            if (end < e.endAt) {
+              const c = blockClock(e, get().workSessions, ts);
+              await saveEvent({ ...e, endAt: end, sched: { ...(e.sched ?? {}), origin: "user", moves: 0, attention: null, ...(c.workedMs > 0 ? { workedMs: c.workedMs, targetMs: Math.max(c.workedMs, c.targetMs - (e.endAt - end)), creditedTo: null } : e.sched?.targetMs != null ? { targetMs: Math.max(0, e.sched.targetMs - (e.endAt - end)) } : {}) }, updatedAt: ts });
+              freedAt = Math.min(freedAt, end);
+            }
+            break;
+          }
+          // "Report (1/3)" of two parts is "Report (1/2)", and of one part "Report"
+          if (removed.length) {
+            for (const [k, x] of kept.entries()) {
+              const e = get().events.find((y) => y.id === x.id)!;
+              if (/\(\d+\/\d+\)$/.test(e.title)) await saveEvent({ ...e, title: kept.length > 1 ? `${task.title} (${k + 1}/${kept.length})` : task.title, updatedAt: ts });
+            }
+          }
+          if (freedAt < Infinity) {
+            const moved = last.fixed ? 0 : await comeForward(freedAt);
+            const end = get().events.find((x) => x.id === kept[kept.length - 1].id)!.endAt;
+            get().log("task_rescheduled", task.title, `Shortened to ${humanDuration(min * 60_000)} · now ends ${formatWithZone(end, s.homeZone, s.hour12)}`, taskId);
+            get().toast({
+              kind: "success",
+              title: `Shortened to ${humanDuration(min * 60_000)}`,
+              body: `“${task.title}” now ends at ${formatTime(end, s.homeZone, s.hour12)}.${moved ? ` ${moved} later task${moved === 1 ? " comes" : "s come"} forward.` : ""}`,
+              action: {
+                label: "Undo",
+                run: () => void (async () => {
+                  await restoreEvents(before);
+                  const t = get().tasks.find((x) => x.id === taskId);
+                  if (t) await saveTask({ ...t, estimateMin: task.estimateMin, updatedAt: now() });
+                })(),
+              },
+              ttl: 12_000,
+            });
+          }
+        }
         const t = get().tasks.find((x) => x.id === taskId);
         if (t && t.estimateMin !== min) await saveTask({ ...t, estimateMin: min, updatedAt: now() });
         return true;

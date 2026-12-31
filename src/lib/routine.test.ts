@@ -144,9 +144,9 @@ describe("scheduling with the routine in the app", () => {
     expect([a, b, c].map((x) => span(event(x.e.id)))).toEqual(["Wed 09:00–10:45", "Wed 10:45–11:45", "Wed 11:45–12:45"]);
     expect(titles()).toEqual(["A", "B", "C"]);
     expect(s().toasts.some((t) => t.title === "2 later tasks moved along")).toBe(true);
-    // shorter again: nothing needs to move, so nothing does
+    // shorter again: what is next comes forward, in the same order (1.1.75)
     await s().updateEvent(a.e.id, { endAt: at("2026-11-18T09:30") });
-    expect(span(event(b.e.id))).toBe("Wed 10:45–11:45");
+    expect([b, c].map((x) => span(event(x.e.id)))).toEqual(["Wed 09:30–10:30", "Wed 10:30–11:30"]);
   });
 
   it("replaces the task under way with another from the queue; the first continues afterwards with its clocked time", async () => {
