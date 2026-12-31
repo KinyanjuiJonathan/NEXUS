@@ -18,6 +18,8 @@ use serde::Serialize;
 /// A gap this long between two samples means the computer was suspended.
 const GAP_MS: i64 = 10_000;
 /// The session must stay locked this long before it counts as away.
+/// Sleep shorter than this is not mentioned: a busy computer can miss a few samples too.
+const SLEPT_MS: i64 = 60_000;
 const LOCK_GRACE_MS: i64 = 5_000;
 /// Input newer than this means the user is back.
 const BACK_WITHIN_MS: u64 = 3_000;
@@ -32,6 +34,8 @@ pub struct Sample {
     /// Milliseconds since the last keyboard or mouse input.
     pub idle_ms: u64,
     pub locked: bool,
+    /// Sent to sleep, or Windows says so, with nobody back since. Some PCs run on like that.
+    pub asleep: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -49,8 +53,12 @@ pub enum Event {
     Away { since: i64, reason: Reason },
     /// An idle spell reached the long-idle limit (used to pause focus timers).
     LongIdle { since: i64 },
-    /// The user came back at `at`.
-    Back { at: i64 },
+    /// The user came back at `at`. `asleep`: when that absence began, if the computer slept during it.
+    Back {
+        at: i64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        asleep: Option<i64>,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -63,6 +71,8 @@ pub struct Tracker {
     last_active_ms: i64,
     lock_since: Option<i64>,
     last_locked_ms: Option<i64>,
+    /// Time asleep during this absence.
+    slept_ms: i64,
 }
 
 impl Tracker {
@@ -78,6 +88,7 @@ impl Tracker {
             last_active_ms: i64::MIN,
             lock_since: None,
             last_locked_ms: None,
+            slept_ms: 0,
         }
     }
 
@@ -97,6 +108,9 @@ impl Tracker {
         // 1. The computer slept (or this process was frozen) between two samples.
         if let Some(prev) = self.last {
             let gap = (s.now_ms - prev.now_ms).max(s.mono_ms.saturating_sub(prev.mono_ms) as i64);
+            if gap > GAP_MS || s.asleep {
+                self.slept_ms += gap.max(0);
+            }
             if gap > GAP_MS && self.away.is_none() {
                 let since = self.last_active_ms.min(prev.now_ms).max(prev.now_ms - self.threshold_ms as i64);
                 self.away = Some((since, Reason::Sleep));
@@ -138,10 +152,13 @@ impl Tracker {
                 let at = last_input.max(since).max(self.last_locked_ms.unwrap_or(i64::MIN)).min(s.now_ms);
                 self.away = None;
                 self.last_locked_ms = None;
-                out.push(Event::Back { at });
+                out.push(Event::Back { at, asleep: (self.slept_ms >= SLEPT_MS).then_some(since) });
             }
         }
 
+        if self.away.is_none() && !s.asleep {
+            self.slept_ms = 0;
+        }
         if self.away.is_none() {
             self.last_active_ms = self.last_active_ms.max(last_input);
         }
@@ -164,15 +181,16 @@ mod tests {
         mono: u64,
         last_input: i64,
         locked: bool,
+        asleep: bool,
         events: Vec<Event>,
     }
 
     impl Sim {
         fn new() -> Self {
-            Self { tracker: Tracker::new(MIN, 5 * MIN), now: T0, mono: 0, last_input: T0, locked: false, events: vec![] }
+            Self { tracker: Tracker::new(MIN, 5 * MIN), now: T0, mono: 0, last_input: T0, locked: false, asleep: false, events: vec![] }
         }
         fn sample(&mut self) {
-            let s = Sample { now_ms: self.now, mono_ms: self.mono, idle_ms: (self.now - self.last_input) as u64, locked: self.locked };
+            let s = Sample { now_ms: self.now, mono_ms: self.mono, idle_ms: (self.now - self.last_input) as u64, locked: self.locked, asleep: self.asleep };
             self.events.extend(self.tracker.feed(s));
         }
         /// `secs` seconds pass; `active` = the user keeps typing.
@@ -210,7 +228,7 @@ mod tests {
         s.run(100, false);
         assert!(s.take().is_empty(), "no repeats while away");
         s.run(1, true);
-        assert_eq!(s.take(), vec![Event::Back { at: s.last_input }]);
+        assert_eq!(s.take(), vec![Event::Back { at: s.last_input, asleep: None }]);
         assert_eq!(s.tracker.away_since(), None);
     }
 
@@ -250,7 +268,7 @@ mod tests {
         let last_locked = s.now;
         s.locked = false;
         s.run(1, true);
-        assert_eq!(s.take(), vec![Event::Back { at: last_locked.max(s.last_input) }]);
+        assert_eq!(s.take(), vec![Event::Back { at: last_locked.max(s.last_input), asleep: None }]);
     }
 
     #[test]
@@ -274,7 +292,8 @@ mod tests {
         let ev = s.take();
         assert_eq!(ev.len(), 2);
         match (ev[0], ev[1]) {
-            (Event::Away { since, reason: Reason::Sleep }, Event::Back { at }) => {
+            (Event::Away { since, reason: Reason::Sleep }, Event::Back { at, asleep }) => {
+                assert_eq!(asleep, Some(since));
                 assert!(since <= before && since >= before - 1000, "away starts where the samples stopped");
                 assert!(at > before + 8 * 3600 * 1000 - 1, "back only after the sleep");
             }
@@ -292,7 +311,7 @@ mod tests {
         assert_eq!(ev.len(), 1);
         assert!(matches!(ev[0], Event::Away { reason: Reason::Sleep, .. }));
         s.run(1, true);
-        assert_eq!(s.take(), vec![Event::Back { at: s.last_input }]);
+        assert!(matches!(s.take()[..], [Event::Back { asleep: Some(_), .. }]));
     }
 
     #[test]
@@ -307,6 +326,25 @@ mod tests {
         // Still the same absence: no second "away", only the long-idle notice.
         assert_eq!(s.take(), vec![Event::LongIdle { since: stopped }]);
         assert_eq!(s.tracker.away_since(), Some(stopped));
+    }
+
+    #[test]
+    fn coming_back_tells_whether_the_computer_slept_meanwhile() {
+        // sent to sleep, but it runs on with its screen off: the samples keep coming
+        let mut s = Sim::new();
+        s.run(10, true);
+        let stopped = s.last_input;
+        s.run(600, false);
+        s.asleep = true;
+        s.run(1800, false);
+        s.asleep = false;
+        s.run(1, true);
+        assert_eq!(s.take().pop(), Some(Event::Back { at: s.last_input, asleep: Some(stopped) }));
+        // the next absence starts afresh, and a hiccup of a few seconds is not sleep
+        s.run(120, false);
+        s.sleep(20);
+        s.run(1, true);
+        assert_eq!(s.take().pop(), Some(Event::Back { at: s.last_input, asleep: None }));
     }
 
     #[test]
@@ -326,6 +364,7 @@ mod tests {
         let j = serde_json::to_string(&Event::Away { since: 5, reason: Reason::Locked }).unwrap();
         assert_eq!(j, r#"{"kind":"away","since":5,"reason":"locked"}"#);
         assert_eq!(serde_json::to_string(&Event::LongIdle { since: 7 }).unwrap(), r#"{"kind":"longIdle","since":7}"#);
-        assert_eq!(serde_json::to_string(&Event::Back { at: 9 }).unwrap(), r#"{"kind":"back","at":9}"#);
+        assert_eq!(serde_json::to_string(&Event::Back { at: 9, asleep: None }).unwrap(), r#"{"kind":"back","at":9}"#);
+        assert_eq!(serde_json::to_string(&Event::Back { at: 9, asleep: Some(3) }).unwrap(), r#"{"kind":"back","at":9,"asleep":3}"#);
     }
 }

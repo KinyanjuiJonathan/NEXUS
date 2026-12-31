@@ -148,6 +148,27 @@ describe("in the app", () => {
     return { store, s, clock, add, event, make };
   }
 
+  it("does not ask about, or count, an absence during which the computer slept", async () => {
+    const { s, clock, add, event } = await setup();
+    await s().clockIn();
+    const { e } = await add("Write report", "2026-11-18T10:00", "2026-11-18T12:00");
+    // away for 20 minutes at a desk that stays awake: this can still be counted
+    clock.now = at("2026-11-18T10:40");
+    await s().handleActivity({ kind: "away", since: at("2026-11-18T10:20"), reason: "idle" });
+    await s().handleActivity({ kind: "back", at: clock.now });
+    s().toasts.forEach((x) => s().dismissToast(x.id));
+    // and 50 minutes with the computer asleep: no question, and not in the total
+    clock.now = at("2026-11-18T11:40");
+    await s().handleActivity({ kind: "away", since: at("2026-11-18T10:50"), reason: "idle" });
+    await s().handleActivity({ kind: "back", at: clock.now, asleep: at("2026-11-18T10:50") });
+    expect(clockState(s().workSessions).state).toBe("working");
+    expect(s().toasts.filter((x) => x.title === "Welcome back")).toEqual([]);
+    expect(countableMs(event(e.id), s().workSessions, clock.now, s().settings.asleepSpells)).toBe(20 * MIN);
+    expect(await s().countAway(e.id)).toBe(20 * MIN);
+    expect(blockClock(event(e.id), s().workSessions, clock.now).workedMs).toBe(50 * MIN);
+    expect(countableMs(event(e.id), s().workSessions, clock.now, s().settings.asleepSpells)).toBe(0);
+  });
+
   it("away time is not counted, can be counted by hand, and a fully clocked task waits to be marked complete", async () => {
     const { s, clock, add, event } = await setup();
     await s().clockIn();

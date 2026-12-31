@@ -15,6 +15,7 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 - Archive, corrected: a postponement counts only when the task's turn had come. That is when its time ran out without work on it, or when it was put off while it was next. A task that was pushed to another day because an earlier one ran late, before its turn, is not counted. Earlier counts start again, since the fair ones cannot be told from the others, and tasks that were archived for postponements are offered back once.
 - Overlay: Tasks and Auto Typer are switched under the work clock and the window keeps its size; the quick settings of the Auto Typer are behind a button when there is little room. Today's idle time is shown beside the work clock.
 - Tasks: Daily routine in the side menu is folded away until it is clicked, and then shows today's activities.
+- After the computer has slept: no "Welcome back, I was working on it" for that absence, and "I was working" leaves it out, including the minutes before it went to sleep. An absence with the computer awake is offered as before.
 
 ## v1.1.74 (30 December 2026)
 

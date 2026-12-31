@@ -167,7 +167,7 @@ pub fn start(app: AppHandle) {
                 if let (Some(day), Ok(store)) = (finished, app.state::<AppState>().store()) {
                     let _ = store.put_record(pctime::KIND, &json!(day));
                 }
-                let events = tracker.feed(Sample { now_ms: now_ms(), mono_ms: started.elapsed().as_millis() as u64, idle_ms, locked });
+                let events = tracker.feed(Sample { now_ms: now_ms(), mono_ms: started.elapsed().as_millis() as u64, idle_ms, locked, asleep });
                 if let Ok(mut snap) = state.snapshot.lock() {
                     *snap = ActivitySnapshot {
                         supported: true,

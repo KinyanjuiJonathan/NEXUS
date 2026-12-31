@@ -1,4 +1,5 @@
 import type { CalendarEvent, Task, WorkSession } from "@/data/types";
+import { without } from "@/lib/cardBoard";
 import { activeSession, openPause, workedBetween } from "@/lib/work";
 
 /**
@@ -106,10 +107,18 @@ export function unclockedMs(sessions: WorkSession[], from: number, to: number, n
   return Math.max(0, to - from - covered);
 }
 
-/** Time in this block, up to now, that can still be counted by hand ("I was working"). */
-export function countableMs(e: CalendarEvent, sessions: WorkSession[], now: number): number {
+/** [from, to) without the absences during which the computer slept. */
+export function awakeParts(from: number, to: number, asleep: [number, number][]): { start: number; end: number }[] {
+  return without([{ start: from, end: to }], asleep.map(([start, end]) => ({ start, end })));
+}
+
+/**
+ * Time in this block, up to now, that can still be counted by hand ("I was working"). Absences during which the
+ * computer slept are not in it.
+ */
+export function countableMs(e: CalendarEvent, sessions: WorkSession[], now: number, asleep: [number, number][] = []): number {
   const to = Math.min(now, e.endAt);
   if (to <= e.startAt) return 0;
   const from = Math.max(e.startAt, e.sched?.creditedTo ?? e.startAt);
-  return awayMs(sessions, e.startAt, to) + unclockedMs(sessions, from, to, now);
+  return awakeParts(e.startAt, to, asleep).reduce((n, p) => n + awayMs(sessions, p.start, p.end), 0) + awakeParts(from, to, asleep).reduce((n, p) => n + unclockedMs(sessions, p.start, p.end, now), 0);
 }

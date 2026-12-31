@@ -36,7 +36,7 @@ export function CurrentTaskStatus({ event, task, now, compact }: { event: Calend
   const { sessions, settings } = useNexus((s) => ({ sessions: s.workSessions, settings: s.settings }));
   const clock = blockClock(event, sessions, now);
   const { state, since } = clockState(sessions);
-  const countable = countableMs(event, sessions, now);
+  const countable = countableMs(event, sessions, now, settings.asleepSpells);
   const tone = TONE[state];
   const s = nexus();
   const { tasks, events } = useNexus((st) => ({ tasks: st.tasks, events: st.events }));

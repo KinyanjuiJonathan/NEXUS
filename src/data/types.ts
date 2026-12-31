@@ -278,7 +278,8 @@ export interface ActivityEntry {
 export type ActivityEvent =
   | { kind: "away"; since: number; reason: "idle" | "locked" | "sleep" }
   | { kind: "longIdle"; since: number }
-  | { kind: "back"; at: number };
+  /** `asleep`: when the absence began, if the computer slept during it (1.1.75). */
+  | { kind: "back"; at: number; asleep?: number };
 
 export type OverlayMode = "mini" | "standard" | "expanded";
 /** What the overlay shows: tasks, clocks and stats, or the Auto Typer. Added in 1.1.46. */
@@ -331,6 +332,8 @@ export interface Settings {
   archiveAsked: boolean;
   /** Postponements are counted only when the task's turn had come. 1.1.75. */
   turnsCounted: boolean;
+  /** Recent absences during which the computer slept: nobody worked then, so NEXUS does not ask. Start and end. 1.1.75. */
+  asleepSpells: [number, number][];
   /** Windows to open together, each in its place on a screen. 1.1.75. */
   screenLayouts: ScreenLayout[];
   /** Ambient mode: drift between overview pages when the app is left alone. */

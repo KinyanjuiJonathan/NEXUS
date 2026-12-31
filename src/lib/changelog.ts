@@ -23,6 +23,7 @@ export const CHANGELOG: Release[] = [
       "Screens, new in the side menu: open RustDesk connections, programs and websites together with one click, each in its place on the monitor you choose. Open all, one at a time, or only one and close the rest.",
       "A task is archived for being postponed only when its turn had come: its time ran out, or you put it off while it was next. Being pushed back because another task ran late no longer counts. Counts start again, and tasks archived under the old rule are offered back.",
       "Overlay: tasks and the Auto Typer switch under the work clock, the window keeps its size, and today's idle time is shown.",
+      "After the computer has slept, NEXUS no longer asks whether you were working, and the time asleep cannot be counted as work.",
     ],
   },
   {

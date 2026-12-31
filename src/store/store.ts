@@ -29,7 +29,7 @@ import * as cd from "@/lib/countdown";
 import { reminderForTimer, remindersForEvent, remindersForTask } from "@/lib/reminders";
 import { activeSession, openPause } from "@/lib/work";
 import { anchored, freeFrom, nextFree, planPullForward, planBulk, planDisplaced, planMerges, planQueueOrder, planRipple, planUnfinished, queueUnits, sortedQueue, type BulkTarget, type Move, type RescheduleSettings, type UnitPlan } from "@/lib/smart/reschedule";
-import { blockClock, currentBlock, currentBlocks, startedBlocks, MAX_TOGETHER, unclockedMs } from "@/lib/taskClock";
+import { blockClock, currentBlock, currentBlocks, startedBlocks, MAX_TOGETHER, awakeParts, unclockedMs } from "@/lib/taskClock";
 import { dayKey, prunePlans, workHours, type DayPlan } from "@/lib/workPlan";
 import { closeStraySessions } from "@/lib/work";
 import { DEFAULT_AMBIENT, normalizeAmbient } from "@/lib/ambient";
@@ -69,6 +69,7 @@ export const DEFAULT_SETTINGS: Settings = {
   taskDelays: {},
   archiveAsked: false,
   turnsCounted: false,
+  asleepSpells: [],
   screenLayouts: [],
   ambient: DEFAULT_AMBIENT,
   lastVersion: null,
@@ -361,6 +362,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
   s.archiveRules = normalizeArchiveRules(raw.archiveRules);
+  if (!Array.isArray(s.asleepSpells)) s.asleepSpells = [];
   s.screenLayouts = normalizeLayouts(raw.screenLayouts);
   s.sleepWhenAway = normalizeSleep(raw.sleepWhenAway);
   s.releaseLimit = normalizeReleaseLimit(raw.releaseLimit);
@@ -580,7 +582,8 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
     };
 
     /** The user is active again since `at`: close an automatic pause and, in automatic mode, make sure the clock runs. */
-    const comeBack = async (at: number) => {
+    const comeBack = async (at: number, asleep?: number) => {
+      if (asleep != null && at > asleep) await get().setSetting("asleepSpells", [...get().settings.asleepSpells.filter((x) => x[1] > at - 7 * 86_400_000), [asleep, at] as [number, number]].slice(-50));
       const s = get().settings;
       const ts = now();
       const w = activeSession(get().workSessions);
@@ -602,7 +605,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           if (t && t.state === "paused") await get().resumeTimer(tid);
         }
         set({ toasts: get().toasts.filter((x) => x.title !== AWAY_TOAST) });
-        if (away >= LONG_AWAY_MS) {
+        if (away >= LONG_AWAY_MS && asleep != null) {
+          // the computer slept: nobody worked on it, so there is nothing to ask
+          get().log("resumed", "Resumed after the computer slept", `${humanDuration(away)} not counted`, w.id);
+        } else if (away >= LONG_AWAY_MS) {
           get().log("resumed", "Resumed after inactivity", `${humanDuration(away)} idle not counted`, w.id);
           // Away in the middle of a task: the time can still be counted if the work went on elsewhere.
           const cur = currentBlock(get().tasks, get().events, ts);
@@ -1681,7 +1687,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
           if (!get().ready) return; // nothing is tracked or saved until the stored data is loaded
           if (event.kind === "away") await goAway(event.since, { timers: event.reason !== "idle", quiet: true });
           else if (event.kind === "longIdle") await goAway(event.since, { timers: true, quiet: false });
-          else await comeBack(event.at);
+          else await comeBack(event.at, event.asleep);
         };
         // One at a time: "away" and "back" can arrive together (after sleep) and must not interleave.
         return serial(run);
@@ -2310,14 +2316,16 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const to = Math.min(ts, e.endAt);
         if (to <= from) return 0;
         let counted = 0;
-        // Inactivity pauses inside the block are taken back, so the work clock counts that time too.
-        for (const w of get().workSessions) {
+        // Inactivity pauses inside the block are taken back, so the work clock counts that time too. Not while the computer slept.
+        const spells = get().settings.asleepSpells;
+        for (const part of awakeParts(from, to, spells))
+          for (const w of get().workSessions) {
           const kept: WorkSession["pauses"] = [];
           let changed = false;
           for (const p of w.pauses) {
             const end = p.end ?? (w.endedAt == null ? ts : w.endedAt);
-            const a = Math.max(p.start, from);
-            const b = Math.min(end, to);
+            const a = Math.max(p.start, part.start);
+            const b = Math.min(end, part.end);
             if (p.reason !== "idle" || b <= a) {
               kept.push(p);
               continue;
@@ -2331,7 +2339,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         }
         // Time with no clock-in at all is credited to the task itself.
         const since = Math.max(from, e.sched?.creditedTo ?? from);
-        const unclocked = unclockedMs(get().workSessions, since, to, ts);
+        const unclocked = awakeParts(since, to, spells).reduce((n, p) => n + unclockedMs(get().workSessions, p.start, p.end, ts), 0);
         counted += unclocked;
         if (counted < 1000) return 0;
         const cur = get().events.find((x) => x.id === eventId) ?? e;
