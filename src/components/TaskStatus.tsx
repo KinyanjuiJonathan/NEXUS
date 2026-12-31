@@ -9,6 +9,7 @@ import { AWAY_MIN, blockClock, clockState, countableMs, type ClockState, MAX_TOG
 import { hoursMinutes } from "@/lib/countdown";
 import { formatTime } from "@/lib/time";
 import { confirmComplete } from "./complete";
+import { TimeLeft } from "./TimeLeft";
 import { Button, ProgressBar, cx } from "./ui";
 
 const TONE: Record<ClockState, { color: string; bar: "success" | "warning" | "accent" }> = {
@@ -63,7 +64,11 @@ export function CurrentTaskStatus({ event, task, now, compact }: { event: Calend
         <span className={cx("h-1.5 w-1.5 rounded-full bg-current shrink-0", state === "working" && "animate-pulse")} />
         <span className="truncate">{clockLabel(state, since, settings.homeZone, settings.hour12)}</span>
       </p>
-      <ProgressBar value={clock.targetMs ? clock.workedMs / clock.targetMs : 0} tone={tone.bar} className="mt-2" />
+      {compact ? (
+        <ProgressBar value={clock.targetMs ? clock.workedMs / clock.targetMs : 0} tone={tone.bar} className="mt-2" />
+      ) : (
+        <TimeLeft remainingMs={clock.remainingMs} targetMs={clock.targetMs} running={state === "working"} doneAt={formatTime(now + clock.remainingMs, settings.homeZone, settings.hour12)} />
+      )}
       <p className="text-[11px] text-fg-2 mt-1.5 tabular truncate" title={`Ends ${formatTime(event.endAt, settings.homeZone, settings.hour12)}. Only clocked time counts; what is left when this block ends is moved forward automatically.`}>
         {hoursMinutes(clock.workedMs)} of {hoursMinutes(clock.targetMs)} clocked · {clock.done ? "planned time done" : countable >= AWAY_MIN ? `${hoursMinutes(countable)} not counted` : `${hoursMinutes(clock.remainingMs)} to go`}
       </p>

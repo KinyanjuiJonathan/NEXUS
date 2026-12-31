@@ -20,7 +20,7 @@ import { TypeQuestCard } from "@/typequest/NexusCard";
 import { CurrentTaskStatus } from "@/components/TaskStatus";
 import { ScheduleQueue } from "@/components/ScheduleQueue";
 import { currentBlocks } from "@/lib/taskClock";
-import { AiScheduleButton } from "@/components/AiScheduler";
+import { ImportButton } from "@/components/TaskImport";
 import { BarChart } from "@/components/Charts";
 import { TaskRow } from "@/components/TaskRow";
 import { Button, Card, CardHeader, EmptyState, ProgressBar, ProgressRing, Segmented, Stat, cx } from "@/components/ui";
@@ -80,7 +80,7 @@ export default function Dashboard() {
           {greeting(hour)}. <span className="text-gradient">Let's make today count.</span>
         </h1>
         <div className="flex flex-wrap gap-2">
-          <AiScheduleButton />
+          <ImportButton size="md" />
           <Button variant="outline" icon={<Wand2 size={15} />} onClick={() => ui.openAutoPlan(true)} title="Fit open tasks into your free working time">Auto-plan</Button>
           <Button variant="primary" icon={<Plus size={15} />} onClick={() => ui.openTask(null)}>New task</Button>
         </div>

@@ -549,3 +549,14 @@ html.overlay body {
 .sc-monitor { border-radius: 12px; border: 2px solid var(--border-strong); background: color-mix(in oklab, var(--accent) 6%, var(--bg-2)); box-shadow: 0 7px 0 var(--cb-edge), 0 24px 34px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
 .sc-target { position: absolute; z-index: 30; border-radius: 10px; border: 2px solid var(--accent); background: color-mix(in oklab, var(--accent) 24%, transparent); pointer-events: none; transition: left 0.12s, top 0.12s, width 0.12s, height 0.12s; }
 @media (prefers-reduced-motion: reduce) { .sc-target { transition: none; } }
+
+/* ---- the current task's time left (1.1.75) */
+.tl-card { position: relative; overflow: hidden; border-radius: 14px; padding: 8px 12px 11px; border: 1px solid color-mix(in oklab, var(--c) 45%, var(--border)); background: color-mix(in oklab, var(--c) 7%, var(--cb-face)); box-shadow: inset 0 -4px 0 color-mix(in oklab, var(--c) 30%, var(--cb-edge)), inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 20px -14px rgba(0, 0, 0, 0.7); transition: border-color 0.6s; }
+.tl-fill { position: absolute; left: 0; top: 0; bottom: 4px; background: linear-gradient(90deg, color-mix(in oklab, var(--c) 18%, transparent), color-mix(in oklab, var(--c) 42%, transparent)); border-right: 2px solid var(--c); box-shadow: 0 0 14px color-mix(in oklab, var(--c) 60%, transparent); transition: width 1s linear, background-color 0.6s; }
+.tl-still { filter: saturate(0.35); }
+.tl-drum { position: relative; display: inline-block; width: 23px; height: 32px; border-radius: 7px; overflow: hidden; perspective: 140px; background: linear-gradient(180deg, color-mix(in oklab, black 12%, var(--cb-face)), var(--cb-face) 45%, color-mix(in oklab, black 14%, var(--cb-face))); border: 1px solid var(--border-strong); }
+.tl-digit { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-display, inherit); font-weight: 600; font-size: 20px; font-variant-numeric: tabular-nums; color: var(--text); backface-visibility: hidden; }
+.tl-small { width: 16px; height: 23px; border-radius: 5px; align-self: flex-end; }
+.tl-small .tl-digit { font-size: 13px; color: var(--text-2); }
+.tl-unit { font-size: 11px; font-weight: 600; color: var(--text-2); align-self: flex-end; margin: 0 3px 2px 0; }
+@media (prefers-reduced-motion: reduce) { .tl-fill { transition: none; } }

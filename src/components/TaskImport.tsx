@@ -11,9 +11,9 @@ import { Button, Modal, Segmented, Textarea, cx } from "./ui";
 import { PRIORITY_META } from "./meta";
 
 /** Opens the window; shown in Quick add and in the New task form. */
-export function ImportButton() {
+export function ImportButton({ size = "sm" }: { size?: "sm" | "md" }) {
   return (
-    <Button type="button" size="sm" variant="outline" icon={<Braces size={14} />} onClick={() => useUI.getState().openTaskImport("")} title="Copy a JSON form or Excel headings to fill in, then paste them to create the tasks">
+    <Button type="button" size={size} variant="outline" icon={<Braces size={size === "md" ? 15 : 14} />} onClick={() => useUI.getState().openTaskImport("")} title="Copy a JSON form or Excel headings to fill in, then paste them to create the tasks">
       JSON / Excel
     </Button>
   );
