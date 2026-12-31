@@ -544,3 +544,8 @@ html.overlay body {
 .cb-card.cb-mini { border-radius: 7px; padding: 1px 6px 2px; margin-bottom: 2px; box-shadow: 0 2px 0 color-mix(in oklab, var(--c) 34%, var(--cb-edge)), inset 0 1px 0 rgba(255, 255, 255, 0.14); }
 .cb-card.cb-mini:hover { transform: translateY(-1px); }
 @media (prefers-reduced-motion: reduce) { .cb-tile { transition: none; } .cb-tile:hover, .cb-card.cb-mini:hover { transform: none; } }
+
+/* ---- Screens: the monitors on the desk (1.1.75) */
+.sc-monitor { border-radius: 12px; border: 2px solid var(--border-strong); background: color-mix(in oklab, var(--accent) 6%, var(--bg-2)); box-shadow: 0 7px 0 var(--cb-edge), 0 24px 34px -20px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08); }
+.sc-target { position: absolute; z-index: 30; border-radius: 10px; border: 2px solid var(--accent); background: color-mix(in oklab, var(--accent) 24%, transparent); pointer-events: none; transition: left 0.12s, top 0.12s, width 0.12s, height 0.12s; }
+@media (prefers-reduced-motion: reduce) { .sc-target { transition: none; } }

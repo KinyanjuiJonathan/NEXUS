@@ -296,8 +296,8 @@ describe("overlay positioning & settings", () => {
 
   it("mode sizes, cycling and opacity bounds", () => {
     expect(sizeForMode("mini")).toEqual({ w: 300, h: 72 });
-    expect(sizeForMode("standard", { standard: { w: 500, h: 300 } })).toEqual({ w: 500, h: 300 });
-    expect(sizeForMode("standard", { standard: { w: 5, h: 5 } })).toEqual({ w: 360, h: 270 });
+    expect(sizeForMode("standard", { standard: { w: 500, h: 340 } })).toEqual({ w: 500, h: 340 });
+    expect(sizeForMode("standard", { standard: { w: 5, h: 5 } })).toEqual({ w: 360, h: 304 });
     expect([nextMode("mini"), nextMode("standard"), nextMode("expanded")]).toEqual(["standard", "expanded", "mini"]);
     expect(clampOpacity(0.05)).toBe(0.25);
     expect(clampOpacity(2)).toBe(1);
@@ -306,20 +306,20 @@ describe("overlay positioning & settings", () => {
 
   it("grows each mode to fit the performance strip, without shrinking custom sizes", () => {
     expect(sizeForMode("mini", {}, true)).toEqual({ w: 300, h: 72 + PERF_EXTRA.mini });
-    expect(sizeForMode("standard", { standard: { w: 420, h: 250 } }, true)).toEqual({ w: 420, h: 270 + PERF_EXTRA.standard });
+    expect(sizeForMode("standard", { standard: { w: 420, h: 250 } }, true)).toEqual({ w: 420, h: 304 + PERF_EXTRA.standard });
     expect(sizeForMode("standard", { standard: { w: 420, h: 400 } }, true)).toEqual({ w: 420, h: 400 });
-    expect(sizeForMode("standard", undefined, false)).toEqual({ w: 360, h: 270 });
+    expect(sizeForMode("standard", undefined, false)).toEqual({ w: 360, h: 304 });
     // the live graph needs more room, but only with the stats on and never in Mini mode
-    expect(sizeForMode("standard", {}, true, true)).toEqual({ w: 360, h: 270 + PERF_EXTRA.standard + GRAPH_EXTRA.standard });
-    expect(sizeForMode("standard", { standard: { w: 420, h: 300 } }, true, true)).toEqual({ w: 420, h: 270 + PERF_EXTRA.standard + GRAPH_EXTRA.standard });
-    expect(sizeForMode("standard", {}, false, true)).toEqual({ w: 360, h: 270 });
+    expect(sizeForMode("standard", {}, true, true)).toEqual({ w: 360, h: 304 + PERF_EXTRA.standard + GRAPH_EXTRA.standard });
+    expect(sizeForMode("standard", { standard: { w: 420, h: 300 } }, true, true)).toEqual({ w: 420, h: 304 + PERF_EXTRA.standard + GRAPH_EXTRA.standard });
+    expect(sizeForMode("standard", {}, false, true)).toEqual({ w: 360, h: 304 });
     expect(sizeForMode("mini", {}, true, true)).toEqual({ w: 300, h: 72 + PERF_EXTRA.mini });
   });
 
   it("gives the Auto Typer face a size of its own, unaffected by the stats and the graph", () => {
     expect(sizeForMode("typer", {}, true, true)).toEqual({ w: 380, h: 530 });
     expect(sizeForMode("typer", { typer: { w: 420, h: 560 }, standard: { w: 300, h: 300 } }, true)).toEqual({ w: 420, h: 560 });
-    expect(sizeForMode("standard", { typer: { w: 420, h: 560 } })).toEqual({ w: 360, h: 270 });
+    expect(sizeForMode("standard", { typer: { w: 420, h: 560 } })).toEqual({ w: 360, h: 304 });
   });
 
   it("opens on the tasks face and keeps a saved Auto Typer face", async () => {

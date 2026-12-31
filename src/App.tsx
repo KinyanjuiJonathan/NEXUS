@@ -48,6 +48,7 @@ const SettingsView = lazy(() => import("@/views/Settings"));
 const Insights = lazy(() => import("@/views/Insights"));
 const Typer = lazy(() => import("@/views/Typer"));
 const Accounts = lazy(() => import("@/views/Accounts"));
+const Screens = lazy(() => import("@/views/Screens"));
 
 const VIEWS: Record<View, React.ComponentType> = {
   dashboard: Dashboard,
@@ -57,6 +58,7 @@ const VIEWS: Record<View, React.ComponentType> = {
   clocks: Clocks,
   insights: Insights,
   typer: Typer,
+  screens: Screens,
   accounts: Accounts,
   settings: SettingsView,
 };

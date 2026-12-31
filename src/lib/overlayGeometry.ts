@@ -10,9 +10,9 @@ export interface Rect {
 /** Default logical size of each overlay mode. */
 export const MODE_SIZES: Record<OverlaySizeKey, { w: number; h: number }> = {
   mini: { w: 300, h: 72 },
-  standard: { w: 360, h: 270 },
-  expanded: { w: 400, h: 620 },
-  /** The Auto Typer face: text box, start ring and quick settings. */
+  standard: { w: 360, h: 304 },
+  expanded: { w: 400, h: 654 },
+  /** The Auto Typer opened from Mini, which has no room for it. From the other sizes it keeps the size it finds. */
   typer: { w: 380, h: 530 },
 };
 

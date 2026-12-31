@@ -302,7 +302,7 @@ export default function SettingsView() {
           label="Auto-Reschedule Incomplete Tasks"
           description="A flexible task only uses up its time while the work clock is running. When its time passes and it is not marked complete, whatever was not clocked is pushed forward to the next free time, and later flexible tasks move along behind it. Fixed appointments never move, and NEXUS never marks a task complete for you."
         />
-        <Toggle checked={settings.archiveRules.enabled} onChange={(v) => set("archiveRules", { ...settings.archiveRules, enabled: v })} label="Archive tasks that wait too long" description="They leave the lists, the calendar and the reminders, and stay in Tasks → Archive, where one click brings them back. Important and repeating tasks are never archived by themselves." />
+        <Toggle checked={settings.archiveRules.enabled} onChange={(v) => set("archiveRules", { ...settings.archiveRules, enabled: v })} label="Archive tasks that wait too long" description="They leave the lists, the calendar and the reminders, and stay in Tasks → Archive, where one click brings them back. Important and repeating tasks are never archived by themselves. A postponement counts only when the task's turn had come: its time ran out, or you put it off while it was next. Being pushed back because another task ran late does not count." />
         {settings.archiveRules.enabled && (
           <div className="flex flex-wrap items-end gap-3">
             {([["postponed", "After being postponed (times)"], ["overdueDays", "After being overdue (days)"], ["idleDays", "No due date and untouched (days)"]] as const).map(([k, label]) => (
@@ -390,7 +390,7 @@ export default function SettingsView() {
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm">Shows</span>
           <Segmented value={settings.overlayFace} onChange={(v) => set("overlayFace", v)} options={[{ value: "tasks", label: "Tasks & clocks" }, { value: "typer", label: "Auto Typer" }]} />
-          <span className="text-xs text-muted">The keyboard button at the top of the overlay turns it over between the two.</span>
+          <span className="text-xs text-muted">Switch between them under the work clock in the overlay, or with the keyboard button at its top. The overlay keeps its size.</span>
         </div>
         <Toggle
           checked={overlay.visible}

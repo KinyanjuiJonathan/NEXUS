@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { DateTime } from "luxon";
 import { AnimatePresence } from "framer-motion";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -55,24 +56,39 @@ function NavHeading({ children }: { children: React.ReactNode }) {
   return <div className="hidden lg:block px-3 pt-3 pb-1 first:pt-0 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted">{children}</div>;
 }
 
-/** The user's own day, above the lists: what it says now and next. A click opens it to change. */
+/** The user's own day, above the lists. Folded away until it is clicked; then today's activities, in order. */
 function RoutineNav({ now }: { now: number }) {
   const { routine, zone, hour12 } = useNexus((s) => ({ routine: s.settings.routine, zone: s.settings.homeZone, hour12: s.settings.hour12 }));
-  const minute = Math.floor(now / 60_000);
-  const rows = useMemo(() => routineBlocks(now, now + 24 * 3600_000, routine).filter((b) => TAKES_TIME(b) && b.end > now).slice(0, 2), [routine, minute]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [open, setOpen] = useState(false);
+  const day = DateTime.fromMillis(now, { zone }).startOf("day").toMillis();
+  const rows = useMemo(() => {
+    const end = DateTime.fromMillis(day, { zone }).plus({ days: 1 }).toMillis();
+    return routineBlocks(day, end, routine).filter((b) => TAKES_TIME(b) && b.start >= day && b.start < end);
+  }, [routine, day, zone]);
+  const on = !!routine?.enabled;
+  const edit = () => useUI.getState().openRoutine(true);
+  const row = "flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm text-muted hover:text-fg hover:bg-hover whitespace-nowrap shrink-0";
   return (
     <>
-      <NavHeading>Daily routine</NavHeading>
-      {rows.map((b) => (
-        <button key={b.kind + (b.own?.id ?? "") + b.start} type="button" onClick={() => useUI.getState().openRoutine(true)} title={`${b.label} · ${formatTime(b.start, zone, hour12)} – ${formatTime(b.end, zone, hour12)}\nClick to change your routine`} className="flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm text-muted hover:text-fg hover:bg-hover whitespace-nowrap min-w-0">
-          <span className="w-[15px] shrink-0 flex justify-center" style={{ color: routineStyle(b).color }}>{routineStyle(b).icon}</span>
-          <span className="truncate">{b.label}</span>
-          <span className={cx("ml-auto pl-2 text-[11px] tabular", b.start <= now && "text-success font-medium")}>{b.start <= now ? `until ${formatTime(b.end, zone, hour12)}` : formatTime(b.start, zone, hour12)}</span>
-        </button>
-      ))}
-      <button type="button" onClick={() => useUI.getState().openRoutine(true)} className="flex items-center gap-2.5 h-9 px-3 rounded-xl text-sm text-muted hover:text-fg hover:bg-hover whitespace-nowrap">
-        <Sunrise size={15} /> {routine?.enabled ? "Change my routine" : "Set up my routine"}
+      <button type="button" onClick={() => (on ? setOpen(!open) : edit())} aria-expanded={on ? open : undefined} title={on ? "Your activities today" : "Set up your daily routine"} className={cx(row, open && "text-fg")}>
+        <Sunrise size={15} className={cx(open && "text-accent")} /> Daily routine
+        <ChevronDown size={14} className={cx("ml-auto transition-transform", !open && "-rotate-90")} />
       </button>
+      {on && open && (
+        <>
+          {rows.map((b) => {
+            const live = b.start <= now && b.end > now;
+            return (
+              <button key={b.kind + (b.own?.id ?? "") + b.start} type="button" onClick={edit} title={`${b.label} · ${formatTime(b.start, zone, hour12)} – ${formatTime(b.end, zone, hour12)}\nClick to change your routine`} aria-current={live ? "time" : undefined} className={cx("flex items-center gap-2 h-7 px-3 lg:ml-3 rounded-lg text-[13px] text-muted hover:text-fg hover:bg-hover whitespace-nowrap min-w-0 shrink-0", live && "text-fg font-medium", b.end <= now && "opacity-50")}>
+                <span className="w-[13px] shrink-0 flex justify-center" style={{ color: routineStyle(b).color }}>{routineStyle(b).icon}</span>
+                <span className="truncate">{b.label}</span>
+                <span className={cx("ml-auto pl-2 text-[11px] tabular", live && "text-success")}>{live ? "now" : formatTime(b.start, zone, hour12)}</span>
+              </button>
+            );
+          })}
+          <button type="button" onClick={edit} className="h-7 px-3 lg:ml-3 text-left text-[12px] text-accent hover:underline whitespace-nowrap shrink-0">Change my routine</button>
+        </>
+      )}
     </>
   );
 }

@@ -70,7 +70,7 @@ export function decideUpdate(o: { current: string; /** The build number of this 
 
 // ---------------------------------------------------------------- the checklist for a test build
 
-export type CheckAction = "lab" | "overlay-typer" | "typer" | "calendar" | "tasks" | "settings" | "dashboard" | "accounts";
+export type CheckAction = "lab" | "overlay-typer" | "typer" | "calendar" | "tasks" | "settings" | "dashboard" | "accounts" | "screens";
 
 export interface ReleaseCheck {
   id: string;
@@ -91,7 +91,10 @@ export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
     { id: "no-repeats", title: "Each task once on the calendar", how: "Open the calendar in Week. Nothing is listed above the cards any more: every planned task is only its card. Look at Day, Month and Agenda too.", open: "calendar" },
     { id: "work-order-time", title: "The work order follows a changed time", how: "Open Tasks, Work order. Click a task of 3 hours, change its minutes to 120 and save. It now takes 2 hours in the list, and the tasks after it start earlier. Undo puts it back.", open: "tasks" },
     { id: "day-side", title: "Day beside its side column", how: "Open the calendar, Day. The hours take about half the width. Under Tasks without a time press the button on one: it gets a card at the time shown on the button.", open: "calendar" },
-    { id: "routine-nav", title: "Daily routine above To do", how: "Open Tasks. Daily routine is at the top of the side menu, above To do. Press Change my routine: the editor opens.", open: "tasks" },
+    { id: "routine-nav", title: "Daily routine above To do", how: "Open Tasks. Daily routine is at the top of the side menu, above To do. Click it: today's activities open below it. Press Change my routine: the editor opens.", open: "tasks" },
+    { id: "screens", title: "Open your windows with one click", how: "Open two programs and put them side by side. In Screens press Save what is open, close both programs, then press Open all: both come back in their places. Press Only this on one: the other closes. Then add a RustDesk ID with Add a window.", open: "screens" },
+    { id: "own-turn", title: "Only a missed turn counts", how: "Open Settings, Planning: the text under Archive tasks that wait too long says when a postponement counts. Plan three tasks today and let the first run late: a task that is pushed to tomorrow before its turn does not get the mark postponed 1x.", open: "tasks" },
+    { id: "overlay-switch", title: "The overlay keeps its size", how: "Show the overlay and switch between Tasks and Auto Typer under the work clock. The window stays the same size, and idle time is beside the clock.", open: "dashboard" },
   ],
   "1.1.74": [
     { id: "own-routine", title: "A routine of your own", how: "Open the calendar, View, Daily routine. Check that your own times are still there. Rename Gym, add Prayer under At a set time and pick its days and time, and move Breakfast up. The day on the right changes with it, and the calendar shows the new names.", open: "calendar" },

@@ -20,6 +20,9 @@ export const CHANGELOG: Release[] = [
       "Change a task's time and the work order follows at once: from 3 hours to 2, the part no longer needed goes and the next tasks come forward. The same when you change the length of its card on the calendar.",
       "Calendar, Day: the hours take about half the width. Beside them: now and next, the day at a glance, and the tasks without a time, each with a button that plans it.",
       "Tasks: your daily routine is above To do, with what is on now and next, and a button to change it.",
+      "Screens, new in the side menu: open RustDesk connections, programs and websites together with one click, each in its place on the monitor you choose. Open all, one at a time, or only one and close the rest.",
+      "A task is archived for being postponed only when its turn had come: its time ran out, or you put it off while it was next. Being pushed back because another task ran late no longer counts. Counts start again, and tasks archived under the old rule are offered back.",
+      "Overlay: tasks and the Auto Typer switch under the work clock, the window keeps its size, and today's idle time is shown.",
     ],
   },
   {

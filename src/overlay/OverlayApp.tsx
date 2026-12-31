@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CalendarCheck, CalendarClock, Check, CheckCircle2, Flag, Lock, RotateCcw, ChevronDown, ChevronUp, Expand, Keyboard, LayoutDashboard, LogIn, LogOut, Mic, MousePointerClick, Pause, Pin, PinOff, Play, Plus, Shrink, X } from "lucide-react";
 import { useWorkClock } from "@/components/WorkClock";
+import { usePcTime } from "@/components/usePcTime";
+import { pcTotals } from "@/lib/pcTime";
 import type { OverlayFace, OverlayMode, PerfMetric, ReminderItem } from "@/data/types";
 import { useNexus, nexus, getBackend } from "@/store";
 import { useNow } from "@/lib/ticker";
@@ -74,9 +76,9 @@ export default function OverlayApp() {
   const [voice, setVoice] = useState(false);
   const [quick, setQuick] = useState("");
   const resizeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Which face is up: tasks, clocks and stats, or the Auto Typer. It has a size of its own.
+  // Which face is up: tasks, clocks and stats, or the Auto Typer. The window keeps its size; only Mini has no room for it.
   const [face, setFace] = useState<OverlayFace>(settings.overlayFace);
-  const sizeKey = face === "typer" ? "typer" : mode;
+  const sizeKey = face === "typer" && mode === "mini" ? "typer" : mode;
   const modeRef = useRef<OverlayMode | "typer">(sizeKey);
   modeRef.current = sizeKey;
   useTheme(settings.theme, true);
@@ -110,6 +112,14 @@ export default function OverlayApp() {
     if (!settings.overlayGraph) void nexus().setSetting("overlayGraph", true);
   };
   const work = useWorkClock();
+  // The same idle time as on the Dashboard: the computer was on, and nobody used it. Time asleep is apart.
+  const pcDays = usePcTime(2, ov.visible || !native);
+  const idleMs = useMemo(() => pcTotals(pcDays, work.dayStart, work.dayStart + 36 * 3600_000).idleMs, [pcDays, work.dayStart]);
+  const Idle = (
+    <span className="shrink-0 tabular text-muted" title="Idle today: the computer was on, with no keyboard or mouse input. Time asleep is not in it.">
+      idle <span className="text-fg-2">{idleMs >= 60_000 ? hoursMinutes(idleMs) : "0 min"}</span>
+    </span>
+  );
   // Completing always asks first, here too: the question covers the overlay until answered.
   const [confirming, setConfirming] = useState<{ id: string; title: string } | null>(null);
   const [completing, setCompleting] = useState(false);
@@ -333,6 +343,47 @@ export default function OverlayApp() {
     </div>
   );
 
+  const WorkRow = (
+    <div className="no-drag flex items-center gap-1.5 text-[11px]">
+      {!work.active ? (
+        <button onClick={() => void s.clockIn()} className="flex-1 h-7 rounded-lg font-medium flex items-center justify-center gap-1.5 bg-hover hover:text-success transition" aria-label="Clock in">
+          <LogIn size={12} /> Clock in <span className="text-muted tabular">· {formatClock(work.todayMs)} today</span>
+        </button>
+      ) : (
+        <>
+          <span className={cx("h-2 w-2 rounded-full shrink-0", work.pause ? "bg-warning" : "bg-success animate-pulse")} />
+          <span className="tabular font-mono font-semibold text-fg">{formatClock(work.sessionMs)}</span>
+          <span className="text-muted truncate flex-1">{work.pause ? (work.pause.reason === "idle" ? "away" : "on break") : "working"}</span>
+          {Idle}
+          <button onClick={() => void (work.pause ? s.resumeWork() : s.pauseWork())} className="h-6 px-2 rounded-md bg-hover hover:text-accent" aria-label={work.pause ? "Resume work" : "Take a break"}>
+            {work.pause ? <Play size={11} /> : <Pause size={11} />}
+          </button>
+          <button onClick={() => void s.clockOut()} className="h-6 px-2 rounded-md bg-hover hover:text-danger inline-flex items-center gap-1" aria-label="Clock out">
+            <LogOut size={11} /> Out
+          </button>
+        </>
+      )}
+      {!work.active && Idle}
+    </div>
+  );
+  /** Under the work clock: what the rest of the overlay shows, and whether the lists are out. */
+  const Switch = (
+    <div className="no-drag flex items-center gap-1.5 text-[11px] shrink-0">
+      <div className="flex-1 grid grid-cols-2 rounded-lg bg-hover p-0.5" role="group" aria-label="The overlay shows">
+        {([["tasks", "Tasks", <LayoutDashboard key="t" size={12} />], ["typer", "Auto Typer", <Keyboard key="k" size={12} />]] as const).map(([f, label, icon]) => (
+          <button key={f} type="button" aria-pressed={face === f} onClick={() => face !== f && flip(f)} className={cx("h-6 rounded-md font-medium flex items-center justify-center gap-1.5 transition", face === f ? "text-accent bg-[color-mix(in_oklab,var(--accent)_18%,transparent)]" : "text-muted hover:text-fg")}>
+            {icon} {label}
+          </button>
+        ))}
+      </div>
+      {face !== "typer" && (
+        <button type="button" aria-expanded={mode === "expanded"} onClick={() => switchMode(mode === "expanded" ? "standard" : "expanded")} title={mode === "expanded" ? "Hide Up next and Schedule" : "Show Up next and Schedule"} className="h-7 px-2 rounded-lg bg-hover text-fg-2 hover:text-accent font-medium flex items-center gap-1 transition">
+          {mode === "expanded" ? <ChevronUp size={12} /> : <ChevronDown size={12} />} {mode === "expanded" ? "Hide lists" : "Up next"}
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div
       className={cx("h-screen w-screen overflow-hidden rounded-[14px] border border-line-strong flex flex-col text-fg", ov.clickThrough && "ring-1 ring-accent/40")}
@@ -341,7 +392,7 @@ export default function OverlayApp() {
     >
       {face === "typer" ? (
         <div key="face-typer" className={cx("flex-1 min-h-0 flex flex-col", !settings.reducedMotion && "ov-flip")}>
-          <OverlayTyper header={Header} visible={ov.visible} />
+          <OverlayTyper header={Header} top={<>{WorkRow}{Switch}</>} visible={ov.visible} />
         </div>
       ) : mode === "mini" ? (
         <div key="face-mini" data-tauri-drag-region className={cx("drag-region flex-1 flex flex-col justify-center gap-1 px-2.5", !settings.reducedMotion && "ov-flip")}>
@@ -359,6 +410,7 @@ export default function OverlayApp() {
             <div className="flex items-center gap-1.5 text-[10px] text-muted">
               <span className={cx("h-1.5 w-1.5 rounded-full", work.pause ? "bg-warning" : "bg-success")} />
               <span className="font-mono tabular text-fg-2">{formatClock(work.sessionMs)}</span> {work.pause ? "paused" : "clocked in"}
+              <span className="ml-auto">{Idle}</span>
             </div>
           )}
         </div>
@@ -392,34 +444,14 @@ export default function OverlayApp() {
               <button onClick={() => (mode === "expanded" ? document.getElementById("ov-quick")?.focus() : void openInMain("nexus://quick-add"))} className="flex-1 h-7 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 bg-hover hover:text-accent transition" aria-label="Quick add task">
                 <Plus size={12} /> Add task
               </button>
-              <button onClick={() => flip("typer")} className="flex-1 h-7 rounded-lg text-[11px] font-medium flex items-center justify-center gap-1.5 bg-hover hover:text-accent transition" aria-label="Open the Auto Typer in the overlay" title="Turn the overlay over to the Auto Typer: the same text and settings as the Auto Typer screen">
-                <Keyboard size={12} /> Typer
-              </button>
               {missed > 0 && (
                 <button onClick={() => void openInMain(null)} className="h-7 px-2 rounded-lg text-[10px] font-semibold text-danger bg-[color-mix(in_oklab,var(--danger)_14%,transparent)]" title="Missed items — open Smart Reschedule">
                   {missed} missed
                 </button>
               )}
             </div>
-            <div className="no-drag flex items-center gap-1.5 text-[11px]">
-              {!work.active ? (
-                <button onClick={() => void s.clockIn()} className="flex-1 h-7 rounded-lg font-medium flex items-center justify-center gap-1.5 bg-hover hover:text-success transition" aria-label="Clock in">
-                  <LogIn size={12} /> Clock in <span className="text-muted tabular">· {formatClock(work.todayMs)} today</span>
-                </button>
-              ) : (
-                <>
-                  <span className={cx("h-2 w-2 rounded-full shrink-0", work.pause ? "bg-warning" : "bg-success animate-pulse")} />
-                  <span className="tabular font-mono font-semibold text-fg">{formatClock(work.sessionMs)}</span>
-                  <span className="text-muted truncate flex-1">{work.pause ? (work.pause.reason === "idle" ? "auto-paused (idle)" : "on break") : "working"}</span>
-                  <button onClick={() => void (work.pause ? s.resumeWork() : s.pauseWork())} className="h-6 px-2 rounded-md bg-hover hover:text-accent" aria-label={work.pause ? "Resume work" : "Take a break"}>
-                    {work.pause ? <Play size={11} /> : <Pause size={11} />}
-                  </button>
-                  <button onClick={() => void s.clockOut()} className="h-6 px-2 rounded-md bg-hover hover:text-danger inline-flex items-center gap-1" aria-label="Clock out">
-                    <LogOut size={11} /> Out
-                  </button>
-                </>
-              )}
-            </div>
+            {WorkRow}
+            {Switch}
 
             {mode === "expanded" && (
               <div className="no-drag flex-1 min-h-0 flex flex-col gap-2 overflow-hidden">

@@ -4,7 +4,7 @@ import { CalendarArrowUp, CalendarDays, CalendarPlus, Lock, Repeat, Sun, Sunrise
 import { useNexus, nexus } from "@/store";
 import { useUI } from "@/store/ui";
 import { heldBlock, type PostponeTo } from "@/lib/smart/postpone";
-import { willArchive } from "@/lib/staleTasks";
+import { hadItsTurn, willArchive } from "@/lib/staleTasks";
 import { nextOccurrence } from "@/lib/recurrence";
 import { hoursMinutes } from "@/lib/countdown";
 import { formatTime, formatWithZone } from "@/lib/time";
@@ -58,7 +58,8 @@ export function PostponeDialog() {
   ];
   const custom = at != null && at > now ? nexus().postponePlan(id, { mode: "at", at }, needMs) : null;
   // a later day counts as one more postponement
-  const archives = !worked && !held && !task.recurrence && willArchive(settings.taskDelays[id], settings.archiveRules, now, zone);
+  const from = nexus().postponePlan(id, { mode: "tomorrow" })?.from;
+  const archives = !worked && !held && !task.recurrence && from != null && hadItsTurn(id, from, { chosen: true, tasks: nexus().tasks, events: nexus().events, now }) && willArchive(settings.taskDelays[id], settings.archiveRules, now, zone);
   const nextDue = task.recurrence && task.dueAt != null ? nextOccurrence(task.dueAt, task.dueTz ?? zone, task.recurrence, Math.max(task.dueAt, now)) : null;
 
   return (

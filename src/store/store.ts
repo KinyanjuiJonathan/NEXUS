@@ -42,7 +42,8 @@ import { formatTime, formatWithZone } from "@/lib/time";
 import type { ImportedTask } from "@/lib/taskImport";
 import { heldBlock, planPostpone, type PostponePlan, type PostponeTo } from "@/lib/smart/postpone";
 import { DEFAULT_RELEASE_LIMIT, normalizeReleaseLimit } from "@/lib/releaseControl";
-import { DEFAULT_ARCHIVE_RULES, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
+import { normalizeLayouts } from "@/lib/screens";
+import { DEFAULT_ARCHIVE_RULES, hadItsTurn, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
 import type { SchedOrder } from "@/data/types";
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -67,6 +68,8 @@ export const DEFAULT_SETTINGS: Settings = {
   archiveRules: DEFAULT_ARCHIVE_RULES,
   taskDelays: {},
   archiveAsked: false,
+  turnsCounted: false,
+  screenLayouts: [],
   ambient: DEFAULT_AMBIENT,
   lastVersion: null,
   previousVersion: null,
@@ -358,6 +361,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.routine = normalizeRoutine(raw.routine);
   s.ambient = normalizeAmbient(raw.ambient);
   s.archiveRules = normalizeArchiveRules(raw.archiveRules);
+  s.screenLayouts = normalizeLayouts(raw.screenLayouts);
   s.sleepWhenAway = normalizeSleep(raw.sleepWhenAway);
   s.releaseLimit = normalizeReleaseLimit(raw.releaseLimit);
   if (!s.taskDelays || typeof s.taskDelays !== "object" || Array.isArray(s.taskDelays)) s.taskDelays = {};
@@ -427,15 +431,19 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       return get().setSetting("taskDelays", next);
     };
     /** A task's planned time (or due time) changed: remember it when that put the task off to a later day. */
-    const noteDelay = async (taskId: string | null | undefined, from: number, to: number) => {
+    const noteDelay = async (taskId: string | null | undefined, from: number, to: number, chosen = false) => {
       if (!taskId || from === to) return;
+      // pushed back before its turn came: not a postponement
+      if (to > from && !hadItsTurn(taskId, from, { chosen, tasks: get().tasks, events: get().events, now: now() })) return;
       const d = noteMove(get().settings.taskDelays[taskId], from, to, now(), get().settings.homeZone);
       if (d) await setDelay(taskId, d);
     };
 
-    const saveEvent = async (e: CalendarEvent) => {
+    /** `chosen`: the user picked this time for it, rather than NEXUS moving it along. */
+    const saveEvent = async (e: CalendarEvent, chosen = false) => {
       const was = get().events.find((x) => x.id === e.id);
-      if (was && !e.deletedAt && !e.recurrence) await noteDelay(e.taskId, was.startAt, e.startAt);
+      // time that was worked on was not missed
+      if (was && !e.deletedAt && !e.recurrence && !(e.startAt > was.startAt && blockClock(was, get().workSessions, now()).workedMs - (was.sched?.workedMs ?? 0) >= 60_000)) await noteDelay(e.taskId, was.startAt, e.startAt, chosen);
       set({ events: get().events.some((x) => x.id === e.id) ? get().events.map((x) => (x.id === e.id ? e : x)) : [...get().events, e] });
       try {
         await backend.upsertEvent(e);
@@ -1128,7 +1136,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         if (!cur) return null;
         const next: Task = { ...cur, ...patch, id: cur.id, updatedAt: now() };
         await saveTask(next);
-        if (cur.dueAt != null && next.dueAt != null && !next.recurrence) await noteDelay(taskId, cur.dueAt, next.dueAt);
+        if (cur.dueAt != null && next.dueAt != null && !next.recurrence) await noteDelay(taskId, cur.dueAt, next.dueAt, true);
         if (patch.dueAt !== undefined && patch.dueAt !== cur.dueAt && next.dueAt != null) {
           get().log("task_rescheduled", next.title, `→ ${formatWithZone(next.dueAt, next.dueTz ?? get().settings.homeZone, get().settings.hour12)}`, next.id);
         }
@@ -1247,6 +1255,22 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       async archiveStale() {
         const s = get().settings;
         if (!get().ready) return 0;
+        if (!s.turnsCounted) {
+          // Until 1.1.75 a task pushed back before its turn was counted too. Which counts were fair can't be told, so they start again.
+          const old = get().tasks.filter((t) => t.archivedAt && !t.deletedAt && t.status !== "done" && /^Postponed /.test(s.taskDelays[t.id]?.reason ?? ""));
+          await get().setSetting("turnsCounted", true);
+          await get().setSetting("taskDelays", Object.fromEntries(Object.entries(s.taskDelays).map(([k, d]) => [k, { ...d, days: [] }])));
+          if (old.length) {
+            get().toast({
+              kind: "info",
+              title: `${old.length} archived task${old.length === 1 ? "" : "s"} may belong on your list`,
+              body: `${old.slice(0, 5).map((t) => t.title).join("\n")}${old.length > 5 ? `\n+ ${old.length - 5} more` : ""}\nNEXUS used to count a task as postponed when an earlier one ran late. Only a task whose turn had come counts now.`,
+              action: { label: "Bring them back", run: () => void (async () => { for (const t of old) await get().archiveTask(t.id, false); })() },
+              ttl: 0,
+            });
+          }
+          return get().archiveStale();
+        }
         const ids = new Set(get().tasks.map((t) => t.id));
         if (Object.keys(s.taskDelays).some((k) => !ids.has(k))) await get().setSetting("taskDelays", Object.fromEntries(Object.entries(s.taskDelays).filter(([k]) => ids.has(k))));
         const found = get().tasks.flatMap((t) => {
@@ -1379,7 +1403,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
             next.sched = { ...(next.sched ?? {}), workedMs: c.workedMs, targetMs: resized ? c.workedMs + (next.endAt - next.startAt) : c.targetMs, creditedTo: null };
           }
         }
-        await saveEvent(next);
+        await saveEvent(next, true);
         if (patch.startAt !== undefined && patch.startAt !== cur.startAt) {
           get().log("event_moved", next.title, `→ ${formatWithZone(next.startAt, next.tz, get().settings.hour12)}`, next.id);
         }
@@ -2046,6 +2070,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         const s = get().settings;
         const before = get().events;
         const delay = s.taskDelays[taskId] ?? null;
+        const turn = hadItsTurn(taskId, plan.from, { chosen: true, tasks: get().tasks, events: before, now: ts });
         const wasActive = s.activeTaskId === taskId || s.secondTaskId === taskId;
         const active = { first: s.activeTaskId, second: s.secondTaskId };
         let created: CalendarEvent | null = null;
@@ -2083,7 +2108,10 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
         // a task that was worked on is not being put off: it does not count towards the Archive
         if (done) await setDelay(taskId, delay);
         else if (keep) await setDelay(taskId, { days: [], keptAt: ts });
-        else await noteDelay(taskId, plan.from, plan.to.start);
+        else if (turn) {
+          const d = noteMove(get().settings.taskDelays[taskId], plan.from, plan.to.start, ts, s.homeZone);
+          if (d) await setDelay(taskId, d);
+        }
         const when = formatWithZone(plan.to.start, s.homeZone, s.hour12);
         const moved = describeChanges(before).length - (done || first ? 1 : 0);
         get().log("task_rescheduled", task.title, done ? `${hoursMinutes(done.ms)} worked; the rest → ${when}` : `Postponed → ${when}`, taskId);

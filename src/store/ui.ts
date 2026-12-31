@@ -2,7 +2,7 @@ import type { SettingsTopic } from "@/lib/settingsTopics";
 import { create } from "zustand";
 import type { MissedItem } from "@/lib/schedule";
 
-export type View = "dashboard" | "tasks" | "calendar" | "focus" | "clocks" | "insights" | "typer" | "accounts" | "settings";
+export type View = "dashboard" | "tasks" | "calendar" | "focus" | "clocks" | "insights" | "typer" | "screens" | "accounts" | "settings";
 
 export interface EventDraft {
   startAt: number;

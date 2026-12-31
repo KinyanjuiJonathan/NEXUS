@@ -113,6 +113,7 @@ describe("postponing a task from Today", () => {
   it("warns before the postponement that archives, and can keep the task", async () => {
     const { s, clock, add, where } = await setup();
     await s().setSetting("archiveAsked", true);
+    await s().setSetting("turnsCounted", true);
     const a = await add("Tidy", "2026-11-18T14:00", "2026-11-18T15:00");
     const b = await add("Sort", "2026-11-18T15:00", "2026-11-18T16:00");
     const warn = (id: string) => willArchive(s().settings.taskDelays[id], s().settings.archiveRules, clock.now, NBO);

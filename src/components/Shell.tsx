@@ -2,7 +2,7 @@ import { useManagerPc } from "@/lib/managerPc";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Landmark } from "lucide-react";
-import { CalendarDays, Gamepad2, Globe, Keyboard, LayoutDashboard, LineChart, ListTodo, Maximize2, Mic, Minimize2, Minus, PanelTop, Plus, Settings, Square, Timer, X } from "lucide-react";
+import { CalendarDays, Gamepad2, Globe, Keyboard, LayoutDashboard, LineChart, ListTodo, Maximize2, Mic, Minimize2, Minus, MonitorUp, PanelTop, Plus, Settings, Square, Timer, X } from "lucide-react";
 import { launchTypeQuest, useTypeQuest } from "@/typequest/nexus";
 import { useUI, type View } from "@/store/ui";
 import { useNexus, nexus } from "@/store";
@@ -24,6 +24,7 @@ export const NAV: { view: View; label: string; icon: ReactNode; key: string }[] 
   { view: "focus", label: "Focus & Timers", icon: <Timer size={18} />, key: "4" },
   { view: "insights", label: "Insights", icon: <LineChart size={18} />, key: "5" },
   { view: "typer", label: "Auto Typer", icon: <Keyboard size={18} />, key: "6" },
+  { view: "screens", label: "Screens", icon: <MonitorUp size={18} />, key: "8" },
   { view: "accounts", label: "Accounts", icon: <Landmark size={18} />, key: "7" },
 ];
 

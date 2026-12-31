@@ -171,7 +171,7 @@ export function TyperEditor({ value, onChange, literal, disabled, follow, compac
             bullets();
           }}
           onBlur={onBlur}
-          className={cx("typer-pad flex-1 rounded-xl", compact ? "typer-pad-compact min-h-[72px] text-[12px]" : "min-h-[240px] text-[13px]", " bg-hover border border-line focus:border-accent focus:ring-2 focus:ring-[var(--glow)] transition resize-none font-mono", disabled && "opacity-70")}
+          className={cx("typer-pad flex-1 rounded-xl", compact ? "typer-pad-compact min-h-[60px] text-[12px]" : "min-h-[240px] text-[13px]", " bg-hover border border-line focus:border-accent focus:ring-2 focus:ring-[var(--glow)] transition resize-none font-mono", disabled && "opacity-70")}
         />
       </div>
     );
@@ -207,7 +207,7 @@ export function TyperEditor({ value, onChange, literal, disabled, follow, compac
         spellCheck={false}
         data-placeholder={placeholder}
         onBlur={onBlur}
-        className={cx("typer-pad typer-rich flex-1 rounded-xl", compact ? "typer-pad-compact min-h-[72px] text-[12px]" : "min-h-[240px]", " bg-hover border border-line focus:border-accent focus:ring-2 focus:ring-[var(--glow)] transition", disabled && "opacity-70")}
+        className={cx("typer-pad typer-rich flex-1 rounded-xl", compact ? "typer-pad-compact min-h-[60px] text-[12px]" : "min-h-[240px]", " bg-hover border border-line focus:border-accent focus:ring-2 focus:ring-[var(--glow)] transition", disabled && "opacity-70")}
         onInput={emit}
         onKeyDown={(e) => {
           if (isBulletKey(e)) {

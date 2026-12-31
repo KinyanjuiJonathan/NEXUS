@@ -1,19 +1,19 @@
 import { useEffect, useMemo, useState, type ReactNode, useRef } from "react";
-import { ClipboardPaste, ClipboardType, CornerDownLeft, MessageSquareText, Eraser, History, Lock, Maximize2, Minus, Play, Plus, Square, X, List } from "lucide-react";
+import { ClipboardPaste, ClipboardType, CornerDownLeft, MessageSquareText, Eraser, History, Lock, Maximize2, Minus, Play, Plus, Square, X, List, SlidersHorizontal } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useNow } from "@/lib/ticker";
 import { clockFor, KENYA_ZONE } from "@/lib/time";
-import { formatClock } from "@/lib/countdown";
 import { native, readClipboard, typerShortcut } from "@/lib/platform";
 import { MAX_REPEAT, buildPlan, type TyperOptions } from "@/lib/typer/engine";
 import { initTyperStatus, isBusy, useTyper } from "@/lib/typer/controller";
 import { COUNTDOWN_PRESETS, MISTAKE_PRESETS, SPEED_PRESETS, WPM_MAX, WPM_MIN, clampWpm, previewOf, ringOffset, secondsLeft, shortClock, withOption, type Preset } from "@/lib/typer/quick";
-import { useWorkClock } from "@/components/WorkClock";
 import { TyperEditor, type TyperEditorHandle } from "@/components/TyperEditor";
 import { cx } from "@/components/ui";
 
 const accel = (s: string) => s.replace("CommandOrControl", "Ctrl");
 const RING = 2 * Math.PI * 27;
+/** From this height there is room for the text and the quick settings together. */
+const ROOMY = 520;
 
 /** Open the full Auto Typer screen in the main window. */
 async function openFullTyper() {
@@ -49,14 +49,22 @@ function Chips<T>({ label, presets, value, onPick, disabled, after }: { label: s
  * same start/stop key. It only adds what suits a small window that floats over the app you are
  * typing into: a start ring, one-tap presets, the clipboard, and your recent texts.
  */
-export default function OverlayTyper({ header, visible }: { header: ReactNode; visible: boolean }) {
+export default function OverlayTyper({ header, top, visible }: { header: ReactNode; /** The work clock and the switch back to tasks. */ top: ReactNode; visible: boolean }) {
   const now = useNow();
   const { options, shortcut, hour12, texasZone } = useNexus((s) => ({ options: s.settings.typer, shortcut: s.settings.shortcuts.toggleTyper, hour12: s.settings.hour12, texasZone: s.settings.texasZone }));
   const editor = useRef<TyperEditorHandle>(null);
   const { text, status, starting, recent, setText, start, stop, flush, forgetRecent } = useTyper();
   const busy = isBusy(status) || starting;
   const literal = options.format === "literal";
-  const work = useWorkClock();
+  // In a small overlay the quick settings wait behind a button, and take the place of the text while they are open.
+  const [tall, setTall] = useState(() => window.innerHeight >= ROOMY);
+  useEffect(() => {
+    const fit = () => setTall(window.innerHeight >= ROOMY);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const showSettings = tall || settingsOpen;
   const [showRecent, setShowRecent] = useState(false);
   const [runSeconds, setRunSeconds] = useState(0);
   const set = <K extends keyof TyperOptions>(k: K, v: TyperOptions[K]) => void nexus().setSetting("typer", withOption(nexus().settings.typer, k, v));
@@ -170,6 +178,7 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
       </div>
 
       <div className="no-drag flex-1 min-h-0 flex flex-col gap-2 px-3 pt-2 pb-2.5 overflow-hidden">
+        {top}
         {/* start ring and status */}
         <div className="flex items-center gap-3">
           <button
@@ -178,7 +187,7 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
             disabled={!busy && !text.trim()}
             aria-label={busy ? "Stop typing" : "Start typing"}
             title={busy ? `Stop (${keys})` : "Start: then click into the text box to type in"}
-            className="ot-start relative h-[64px] w-[64px] shrink-0 rounded-full disabled:opacity-50 disabled:cursor-not-allowed"
+            className={cx("ot-start relative h-[64px] w-[64px] shrink-0 rounded-full disabled:opacity-50 disabled:cursor-not-allowed", !tall && "[zoom:0.58]")}
           >
             <svg viewBox="0 0 64 64" className="absolute inset-0 -rotate-90" aria-hidden>
               <defs>
@@ -210,7 +219,7 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
         </div>
 
         {/* the text: the same box as the Auto Typer screen */}
-        <div className="relative flex-1 min-h-0 flex flex-col gap-1">
+        <div className={cx("relative flex-1 min-h-0 flex flex-col gap-1", !tall && settingsOpen && "hidden")}>
           <TyperEditor compact handle={editor} value={text} onChange={setText} literal={literal} disabled={busy} onBlur={flush} />
           <div className="flex items-center gap-1">
             <button type="button" className="ot-chip inline-flex items-center gap-1" disabled={busy} onClick={() => void paste()} title="Put the clipboard's text in the box (replaces what is there)">
@@ -250,7 +259,7 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
         </div>
 
         {/* quick settings: the same settings as the Auto Typer screen */}
-        <div className="flex flex-col gap-1.5 rounded-xl bg-hover/60 border border-line px-2 py-1.5">
+        <div className={cx("flex flex-col gap-1.5 rounded-xl bg-hover/60 border border-line px-2 py-1.5", !showSettings && "hidden", !tall && "flex-1 min-h-0 overflow-y-auto scroll-y")}>
           <div className="flex items-center gap-1.5">
             <span className="w-[62px] shrink-0 text-[9px] uppercase tracking-wider text-muted">Speed</span>
             <input
@@ -316,11 +325,10 @@ export default function OverlayTyper({ header, visible }: { header: ReactNode; v
         <div className="flex items-center gap-2 text-[10px] text-muted min-w-0">
           <span className="tabular shrink-0"><b className="text-[#22d3ee] font-semibold">KE</b> {ke.time}{ke.meridiem ? ` ${ke.meridiem}` : ""}</span>
           <span className="tabular shrink-0"><b className="text-[#a78bfa] font-semibold">TX</b> {tx.time}{tx.meridiem ? ` ${tx.meridiem}` : ""}</span>
-          {work.active && (
-            <span className="tabular shrink-0 inline-flex items-center gap-1">
-              <span className={cx("h-1.5 w-1.5 rounded-full", work.pause ? "bg-warning" : "bg-success")} />
-              {formatClock(work.sessionMs)}
-            </span>
+          {!tall && (
+            <button type="button" aria-pressed={settingsOpen} onClick={() => setSettingsOpen(!settingsOpen)} className="ot-chip inline-flex items-center gap-1" title="Speed, typos, countdown, format and more">
+              <SlidersHorizontal size={10} /> {settingsOpen ? "Back to text" : "Settings"}
+            </button>
           )}
           <button type="button" onClick={() => void openFullTyper()} className="ml-auto inline-flex items-center gap-1 text-accent hover:underline truncate" title="Open the full Auto Typer screen: dictation, reading from the screen, rhythm and more">
             <Maximize2 size={10} /> Full Auto Typer

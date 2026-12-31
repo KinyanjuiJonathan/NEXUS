@@ -11,6 +11,10 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 - Changing the length of a task's block on the calendar also changes the task's own minutes, and a shorter one brings the next tasks forward.
 - Calendar, Day: the hours take about half the width. Beside them are Now and Next, the day at a glance (done, planned, free), and the tasks without a time. The button on each plans it in the first free time it fits in.
 - Tasks: Daily routine is above To do and Plan, with the activity on now, the next one, and Change my routine.
+- Screens, new in the side menu for everyone: a layout is a set of windows (programs, RustDesk connections by ID, websites), each with its place on a monitor. Open all opens them one after another; Only this opens one and closes the others of the layout, or minimises them. Save what is open makes a layout of the windows as they stand; a card can be dragged to a half, a corner or the whole of a screen. Windows are closed the way their own X does, so a program can still ask to save. Passwords are never asked for or kept. A program that runs as administrator cannot be moved, and NEXUS says so.
+- Archive, corrected: a postponement counts only when the task's turn had come. That is when its time ran out without work on it, or when it was put off while it was next. A task that was pushed to another day because an earlier one ran late, before its turn, is not counted. Earlier counts start again, since the fair ones cannot be told from the others, and tasks that were archived for postponements are offered back once.
+- Overlay: Tasks and Auto Typer are switched under the work clock and the window keeps its size; the quick settings of the Auto Typer are behind a button when there is little room. Today's idle time is shown beside the work clock.
+- Tasks: Daily routine in the side menu is folded away until it is clicked, and then shows today's activities.
 
 ## v1.1.74 (30 December 2026)
 

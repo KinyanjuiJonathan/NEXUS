@@ -1,5 +1,6 @@
 import { DateTime } from "luxon";
 import type { CalendarEvent, Task } from "@/data/types";
+import { expandEvents } from "./schedule";
 
 /**
  * Tasks that keep being put off, or that have waited too long, leave the lists for the Archive
@@ -8,7 +9,7 @@ import type { CalendarEvent, Task } from "@/data/types";
  */
 export interface ArchiveRules {
   enabled: boolean;
-  /** Archive after this many postponements to a later day. */
+  /** Archive after this many postponements to a later day, counted only when its turn had come. */
   postponed: number;
   /** Archive this many days after the due date. */
   overdueDays: number;
@@ -48,6 +49,18 @@ export function noteMove(cur: TaskDelay | undefined, from: number, to: number, n
   if (b > a && a <= today && to > now + 5 * 60_000) return days.includes(today) ? null : { ...cur, days: [...days, today].slice(-20) };
   if (b < a && b <= today && days.includes(today)) return { ...cur, days: days.filter((d) => d !== today) };
   return null;
+}
+
+/**
+ * Whether the task's turn has come, so that moving it to a later day counts as putting it off (1.1.75).
+ * Its time has begun or run out, or the user moves it (`chosen`) while it is the next thing up. A task further
+ * down that is pushed back because something before it ran late never had its turn: that is not its fault.
+ */
+export function hadItsTurn(taskId: string, from: number, o: { chosen: boolean; tasks: Task[]; events: CalendarEvent[]; now: number }): boolean {
+  if (from <= o.now) return true;
+  if (!o.chosen) return false;
+  const closed = new Set(o.tasks.filter((t) => t.status === "done" || t.deletedAt || t.archivedAt).map((t) => t.id));
+  return !expandEvents(o.events, o.now, from).some((x) => x.start > o.now && x.start < from && x.event.taskId !== taskId && !x.event.sched?.record && !(x.event.taskId && closed.has(x.event.taskId)));
 }
 
 /** Whether putting this task off to a later day now would reach the limit and send it to the Archive. */

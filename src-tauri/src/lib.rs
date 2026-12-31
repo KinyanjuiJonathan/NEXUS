@@ -39,6 +39,7 @@ mod hello;
 #[cfg(windows)]
 mod win_hello;
 mod sleep;
+mod screens;
 
 use std::sync::atomic::Ordering;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -307,6 +308,11 @@ pub fn run() {
             activity::activity_configure,
             activity::pc_time,
             sleep::power_sleep,
+            screens::screens_monitors,
+            screens::screens_windows,
+            screens::screens_open_now,
+            screens::screens_open,
+            screens::screens_put_away,
             relay::relay_point,
             relay::relay_clipboard,
             relay::relay_copy,

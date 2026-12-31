@@ -40,6 +40,7 @@ describe("in the app", () => {
     await s().init();
     await s().setSetting("homeZone", Z);
     await s().setSetting("archiveAsked", true);
+    await s().setSetting("turnsCounted", true);
     await s().setSetting("routine", { ...s().settings.routine, enabled: false });
     const add = async (title: string, p = {}) => s().addTask({ title, estimateMin: 60, reminders: [], ...p }, { autoPlace: false });
     const task = (id: string) => s().tasks.find((t) => t.id === id)!;
@@ -84,6 +85,40 @@ describe("in the app", () => {
     expect(await s().archiveStale()).toBe(1);
     expect(task(idle.id).archivedAt).toBeTruthy();
     for (const t of [worked, repeat, star, done]) expect(task(t.id).archivedAt, t.title).toBeNull();
+  });
+
+  it("being pushed back before its turn does not count; missing its turn or putting it off when next does", async () => {
+    const { s, clock, add, task } = await setup();
+    const block = (id: string, from: string, to: string) => s().addEvent({ title: id, startAt: at(from), endAt: at(to), taskId: id, tz: Z, reminders: [], fixed: false });
+    const first = await add("First");
+    const later = await add("Later");
+    const e1 = await block(first.id, "2026-12-01T11:00", "2026-12-01T12:00");
+    const e2 = await block(later.id, "2026-12-01T16:00", "2026-12-01T17:00");
+    const days = (id: string) => s().settings.taskDelays[id]?.days.length ?? 0;
+    // First is not next in line behind anything: putting it off counts. Later is behind First: it does not.
+    await s().updateEvent(e2.id, { startAt: at("2026-12-02T16:00"), endAt: at("2026-12-02T17:00") });
+    expect(days(later.id)).toBe(0);
+    await s().updateEvent(e1.id, { startAt: at("2026-12-02T11:00"), endAt: at("2026-12-02T12:00") });
+    expect(days(first.id)).toBe(1);
+    // its time ran out without any work: that counts, whoever moves it
+    clock.now = at("2026-12-02T20:00");
+    await s().updateEvent(e2.id, { startAt: at("2026-12-03T16:00"), endAt: at("2026-12-03T17:00") });
+    expect(days(later.id)).toBe(1);
+    expect(task(later.id).archivedAt).toBeNull();
+  });
+
+  it("starts the old counts again and offers back what they archived", async () => {
+    const { s, add, task } = await setup();
+    const a = await add("Pushed");
+    const b = await add("Open");
+    await s().archiveTask(a.id, true);
+    await s().setSetting("taskDelays", { [a.id]: { days: ["2026-11-29", "2026-11-30"], reason: "Postponed 2 times" }, [b.id]: { days: ["2026-11-29", "2026-11-30"] } });
+    await s().setSetting("turnsCounted", false);
+    expect(await s().archiveStale()).toBe(0);
+    expect(task(b.id).archivedAt).toBeNull();
+    s().toasts.find((x) => /may belong/.test(x.title))!.action!.run();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(task(a.id).archivedAt).toBeNull();
   });
 
   it("asks the first time, and can be turned off", async () => {
