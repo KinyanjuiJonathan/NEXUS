@@ -11,6 +11,8 @@ import { useUI } from "@/store/ui";
 import { native } from "@/lib/platform";
 import { pcTotals } from "@/lib/pcTime";
 import { usePcTime } from "./usePcTime";
+import { TimeLeft } from "./TimeLeft";
+import { blockClock, type RunningBlock } from "@/lib/taskClock";
 import { dayKey, hoursFor, workHours } from "@/lib/workPlan";
 
 /** Work clock state for any component. */
@@ -29,7 +31,7 @@ export function useWorkClock() {
  * and resumes by itself from keyboard/mouse activity; the buttons are for
  * taking a break or ending the day by hand.
  */
-export function WorkClockCard({ className, onIdle }: { className?: string; onIdle?: () => void }) {
+export function WorkClockCard({ className, onIdle, current }: { className?: string; onIdle?: () => void; /** The task under way: its time left rolls down under the clock. */ current?: RunningBlock | null }) {
   const { now, active, pause, todayMs, sessionMs, settings, sessions, dayStart } = useWorkClock();
   const s = nexus();
   const idleToday = useMemo(
@@ -56,6 +58,7 @@ export function WorkClockCard({ className, onIdle }: { className?: string; onIdl
   const summary = [active ? `Started ${formatTime(active.startedAt, settings.homeZone, settings.hour12)}` : ""].filter(Boolean).join(" · ") || "ready when you are";
   const held = settings.workAuto && settings.workAutoHoldDay === DateTime.fromMillis(now, { zone: settings.homeZone }).toISODate();
   const working = !!active && !pause;
+  const left = current ? blockClock(current.event, sessions, now) : null;
   const status = !active
     ? settings.workAuto
       ? held ? "Off for today" : "Waiting for activity"
@@ -115,6 +118,7 @@ export function WorkClockCard({ className, onIdle }: { className?: string; onIdl
             {plan ? `Planned ${formatTime(plan.start, settings.homeZone, settings.hour12)} – ${formatTime(plan.end, settings.homeZone, settings.hour12)}` : "Set hours"}
           </button>
         </div>
+        {left && <TimeLeft title={current!.task.title} remainingMs={left.remainingMs} targetMs={left.targetMs} running={working} doneAt={formatTime(now + left.remainingMs, settings.homeZone, settings.hour12)} />}
         <div className="flex gap-2 mt-auto">
           {!active ? (
             <Button size="sm" variant="primary" className="flex-1" icon={<LogIn size={14} />} onClick={() => void s.clockIn()}>{held ? "Resume tracking" : "Clock in"}</Button>

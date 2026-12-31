@@ -91,7 +91,7 @@ export default function Dashboard() {
 
       {/* Level 3: work clock, next appointment and today's progress on one line. */}
       <div className="grid gap-4 md:grid-cols-3">
-        <WorkClockCard onIdle={() => setDetail("idle")} />
+        <WorkClockCard onIdle={() => setDetail("idle")} current={current} />
         <div className="contents">
           {/* Next appointment */}
           <Card>

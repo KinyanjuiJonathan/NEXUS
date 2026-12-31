@@ -16,7 +16,7 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 - Overlay: Tasks and Auto Typer are switched under the work clock and the window keeps its size; the quick settings of the Auto Typer are behind a button when there is little room. Today's idle time is shown beside the work clock.
 - Tasks: Daily routine in the side menu is folded away until it is clicked, and then shows today's activities.
 - After the computer has slept: no "Welcome back, I was working on it" for that absence, and "I was working" leaves it out, including the minutes before it went to sleep. An absence with the computer awake is offered as before.
-- Dashboard, current task: a card shows the time the task still needs. Its digits roll, and its colour drains away as the planned time is used: blue, amber in the last quarter, red in the last tenth. It stands still while the work clock is paused, and says when the task would be done.
+- Dashboard, Work clock: while a task is under way, a card under the clock shows the time the task still needs. Its digits roll, and its colour drains away as the planned time is used: blue, amber in the last quarter, red in the last tenth. It stands still while the work clock is paused, and says when the task would be done.
 - Dashboard: the JSON / Excel button takes the place of AI Schedule. AI Schedule stays in the calendar, under Plan.
 
 ## v1.1.74 (30 December 2026)

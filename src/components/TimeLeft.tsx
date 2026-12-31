@@ -26,7 +26,7 @@ function Drum({ digit, small }: { digit: string; small?: boolean }) {
  * How much of the current task's planned time is left (1.1.75). The digits roll down and the colour drains
  * out of the card with them. It follows the work clock, so it stands still during a break or while away.
  */
-export function TimeLeft({ remainingMs, targetMs, running, doneAt }: { remainingMs: number; targetMs: number; running: boolean; doneAt: string }) {
+export function TimeLeft({ title, remainingMs, targetMs, running, doneAt }: { /** The task it is about. */ title: string; remainingMs: number; targetMs: number; running: boolean; doneAt: string }) {
   const left = targetMs > 0 ? Math.min(1, Math.max(0, remainingMs / targetMs)) : 0;
   const total = Math.ceil(remainingMs / 1000);
   const two = (n: number) => String(n).padStart(2, "0");
@@ -36,8 +36,9 @@ export function TimeLeft({ remainingMs, targetMs, running, doneAt }: { remaining
   return (
     <div
       role="timer"
-      aria-label={up ? "The planned time is used up" : `${hoursMinutes(remainingMs)} left, ${Math.round((1 - left) * 100)}% done${running ? "" : ", paused"}`}
-      className={cx("tl-card mt-2", !running && "tl-still")}
+      title={title}
+      aria-label={up ? `${title}: the planned time is used up` : `${title}: ${hoursMinutes(remainingMs)} left, ${Math.round((1 - left) * 100)}% done${running ? "" : ", paused"}`}
+      className={cx("tl-card", !running && "tl-still")}
       style={{ ["--c" as string]: color }}
     >
       <span className="tl-fill" style={{ width: `${left * 100}%` }} aria-hidden />

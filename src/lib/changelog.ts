@@ -24,7 +24,7 @@ export const CHANGELOG: Release[] = [
       "A task is archived for being postponed only when its turn had come: its time ran out, or you put it off while it was next. Being pushed back because another task ran late no longer counts. Counts start again, and tasks archived under the old rule are offered back.",
       "Overlay: tasks and the Auto Typer switch under the work clock, the window keeps its size, and today's idle time is shown.",
       "After the computer has slept, NEXUS no longer asks whether you were working, and the time asleep cannot be counted as work.",
-      "Dashboard: the current task has a rolling time-left card that empties as its time is used, from blue to amber to red, and stops while the work clock is paused.",
+      "Dashboard: under the work clock, a rolling card shows the time left for the current task. It empties as the time is used, from blue to amber to red, and stops while the clock is paused.",
       "Dashboard: JSON / Excel takes the place of AI Schedule at the top. AI Schedule is still in the calendar, under Plan.",
     ],
   },
