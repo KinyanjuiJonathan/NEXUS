@@ -166,7 +166,13 @@ export function ReleaseControl() {
     setBusy(`preview-${r.tag}`);
     const wait = nexus().toast({ kind: "info", title: `Preparing NEXUS Preview ${version(r.tag)}…`, body: "Copying your data and downloading the preview. It opens by itself next to this NEXUS, which keeps running.", keep: true, ttl: 0 });
     try {
-      await previewOpen(r.previewUrl, r.previewSha256);
+      // the version may have been built again since this list was read, with another installer and checksum
+      const all = await releaseList();
+      setRows(all);
+      const cur = all.find((x) => x.tag === r.tag);
+      if (!cur) throw new Error(`${version(r.tag)} is no longer on GitHub.`);
+      if (isBuilding(cur.notes)) throw new Error(`${version(r.tag)} is being built again right now. Try again in about 15 minutes.`);
+      await previewOpen(cur.previewUrl, cur.previewSha256);
       nexus().dismissToast(wait);
       nexus().toast({ kind: "success", title: "NEXUS Preview is installing", body: "It opens in a moment, with a copy of your data. Work in it as usual and tick off the checks; nothing you do there changes your real data.", ttl: 12_000 });
     } catch (e) {
