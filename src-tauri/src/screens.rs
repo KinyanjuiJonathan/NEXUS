@@ -391,6 +391,9 @@ pub async fn screens_put_away(items: Vec<Item>, minimize: bool) -> CmdResult<usi
 }
 
 #[cfg(windows)]
+pub use win::{is_tab_bar, remote_windows};
+
+#[cfg(windows)]
 mod win {
     use std::collections::{HashMap, HashSet};
     use std::ffi::c_void;
@@ -625,6 +628,20 @@ mod win {
         }
         let title = title_name(&w.title);
         name.is_some_and(|n| n.eq_ignore_ascii_case(title)) || title.replace(' ', "").split('@').next() == Some(id)
+    }
+
+    /// Every window with another computer's screen, whoever opened it.
+    pub fn remote_windows() -> Vec<isize> {
+        windows().into_iter().filter(|w| is_rustdesk(w) && !is_rustdesk_main(w)).map(|w| w.h).collect()
+    }
+    /// NEXUS's tabs, which lie on such a window.
+    pub fn is_tab_bar(h: isize) -> bool {
+        if h == 0 || pid_of(h) != std::process::id() {
+            return false;
+        }
+        let mut text = [0u16; 32];
+        let n = unsafe { GetWindowTextW(hwnd(h), &mut text) }.max(0) as usize;
+        String::from_utf16_lossy(&text[..n]) == "NEXUS tabs"
     }
 
     pub fn open_now(items: &[Item]) -> Vec<String> {

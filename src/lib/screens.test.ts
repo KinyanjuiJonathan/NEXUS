@@ -42,7 +42,7 @@ describe("Screens", () => {
     const out = stackTabs([it0({ id: "a" }), it0({ id: "b" }), it0({ id: "c", monitor: "B" }), it0({ id: "d", kind: "app" })], () => crypto.randomUUID());
     expect(unitsOf(out).map((u) => u.items.map((i) => i.id).join(""))).toEqual(["ab", "c", "d"]);
     expect([tabName("Ann@pc", 1, "full"), tabName("Ann@pc", 1, "short"), tabName("Ann@pc", 1, "number")]).toEqual(["Ann@pc", "Ann", "2"]);
-    expect(normalizeTabs({ style: "x", names: "short", reconnect: false })).toEqual({ style: "line", names: "short", reconnect: false });
+    expect(normalizeTabs({ style: "x", names: "short", reconnect: false })).toEqual({ style: "line", names: "short", reconnect: false, taskbarAway: true });
   });
   it("uses the main monitor when its own is not connected", () => {
     expect(monitorOf(it0({ monitor: "gone" }), M)?.name).toBe("A");

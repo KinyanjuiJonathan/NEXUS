@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Loader2, RefreshCw, X } from "lucide-react";
-import { barAgain, barClose, barPick, barTabs, sharedTabs, tabColor, tabName, type BarTab } from "@/lib/screens";
+import { Loader2, PanelBottom, RefreshCw, X } from "lucide-react";
+import { barAgain, barClose, barPick, barTabs, sharedTabs, showTaskbar, tabColor, tabName, type BarTab } from "@/lib/screens";
 import { isTauri } from "@/data/backend";
 
 /**
@@ -65,7 +65,8 @@ export default function ScreensBar() {
           </div>
         );
       })}
-      {note && <button type="button" title={note} onClick={() => setNote(null)} className="ml-auto px-3 text-danger truncate max-w-[45%]">{note}</button>}
+      {inside && look.taskbarAway && <button type="button" aria-label="Show this PC's taskbar" title="Show this PC's own taskbar. It goes when you click in the remote computer." onClick={() => void showTaskbar().catch(() => {})} className="sb-pc"><PanelBottom size={13} /></button>}
+      {note && <button type="button" title={note} onClick={() => setNote(null)} className="order-first px-3 text-danger truncate max-w-[45%]">{note}</button>}
     </div>
   );
 }

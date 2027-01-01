@@ -68,6 +68,8 @@ export interface ScreenTabs {
   names: "full" | "short" | "number";
   /** Connect again, by itself, a computer that went offline. */
   reconnect: boolean;
+  /** Keep this PC's taskbar away while the mouse is on a remote computer. */
+  taskbarAway: boolean;
 }
 export const TAB_STYLES: { id: ScreenTabs["style"]; label: string }[] = [
   { id: "line", label: "Line on top" },
@@ -75,13 +77,14 @@ export const TAB_STYLES: { id: ScreenTabs["style"]; label: string }[] = [
   { id: "color", label: "A colour each" },
   { id: "plain", label: "Like RustDesk" },
 ];
-export const DEFAULT_TABS: ScreenTabs = { style: "line", names: "full", reconnect: true };
+export const DEFAULT_TABS: ScreenTabs = { style: "line", names: "full", reconnect: true, taskbarAway: true };
 export function normalizeTabs(raw: unknown): ScreenTabs {
   const r = (raw && typeof raw === "object" ? raw : {}) as Partial<ScreenTabs>;
   return {
     style: TAB_STYLES.some((s) => s.id === r.style) ? r.style! : DEFAULT_TABS.style,
     names: r.names === "short" || r.names === "number" ? r.names : "full",
     reconnect: typeof r.reconnect === "boolean" ? r.reconnect : DEFAULT_TABS.reconnect,
+    taskbarAway: typeof r.taskbarAway === "boolean" ? r.taskbarAway : DEFAULT_TABS.taskbarAway,
   };
 }
 /** "Office- Ann@lenovo" → "Office- Ann", or its number in the row. */
@@ -355,13 +358,16 @@ const TABS_KEY = "nexus.screenTabs";
 /** Tell the shell and the bars how tabs are to be. The bars are windows without the NEXUS data: they read it here. */
 export function shareTabs(t: ScreenTabs): void {
   try { localStorage.setItem(TABS_KEY, JSON.stringify(t)); } catch { /* the bars keep the usual look */ }
-  if (native) void invokeSafe("screens_auto_reconnect", { on: t.reconnect }).catch(() => {});
+  if (!native) return;
+  void invokeSafe("screens_auto_reconnect", { on: t.reconnect }).catch(() => {});
+  void invokeSafe("taskbar_keep_away", { on: t.taskbarAway }).catch(() => {});
 }
 export function sharedTabs(): ScreenTabs {
   try { return normalizeTabs(JSON.parse(localStorage.getItem(TABS_KEY) ?? "null")); } catch { return DEFAULT_TABS; }
 }
 
 // what the bar itself uses; it is its own window
+export const showTaskbar = () => (native ? invokeSafe<void>("taskbar_show") : Promise.resolve());
 export const barAgain = (id: string) => (native ? invokeSafe<OpenResult>("screens_bar_again", { id }) : Promise.resolve<OpenResult>({ status: "moved", note: null }));
 export const barTabs = () => (native ? invokeSafe<BarTab[]>("screens_bar_tabs") : Promise.resolve(SAMPLE_COMPUTERS.computers.map((c, i) => ({ id: c.id, label: c.name, open: i < 3, front: i === 0, state: i === 1 ? "off" as const : "" as const }))));
 export const barPick = (id: string) => (native ? invokeSafe<OpenResult>("screens_bar_pick", { id }) : Promise.resolve<OpenResult>({ status: "moved", note: null }));

@@ -20,6 +20,7 @@ export const CHANGELOG: Release[] = [
       "Screens: close a tab and the connection closes and its tab goes. The computer stays in the saved layout, so Open brings it back.",
       "Screens: a computer that went offline is marked red and connected again by itself after some time. This can be switched off, and its tab has a button to do it at once.",
       "Screens: a computer you open in RustDesk itself stays a normal RustDesk window.",
+      "Your own taskbar no longer comes up over a remote computer's taskbar: with the mouse on a RustDesk window it stays hidden, and over every other program it comes up as usual. Only for a taskbar that hides itself; the switch is in Screens.",
       "Screens is on the Dashboard instead of in the side menu: all your saved layouts in a row that scrolls, each with an Open button.",
       "Screens: suggested arrangements, four tab designs for all computers, Duplicate, and Switch to this, which puts your other layout away first.",
       "Screens: choose computers from RustDesk's own list, several at once.",

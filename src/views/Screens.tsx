@@ -502,6 +502,7 @@ export default function Screens() {
             <Segmented size="sm" value={tabs.names} onChange={(names) => setTabs({ names })} options={[{ value: "full", label: "Full" }, { value: "short", label: "Short" }, { value: "number", label: "Numbers" }]} />
           </div>
           <Toggle checked={tabs.reconnect} onChange={(reconnect) => setTabs({ reconnect })} label="Connect again when a computer was offline" description="For computers opened here. When RustDesk has given up, NEXUS closes that window and opens it again: after about a minute, then after 1, 2, 5 and every 10 minutes, and only while you are not typing. A connection the other side ended is left alone." />
+          <Toggle checked={tabs.taskbarAway} onChange={(taskbarAway) => setTabs({ taskbarAway })} label="Keep this PC's taskbar away over remote computers" description="For a Windows taskbar that hides itself. With the mouse on a RustDesk window it stays hidden, so you can click the other computer's taskbar. Over Chrome and every other program it comes up as usual. The button at the end of the tabs shows it. A taskbar that is always visible is not touched." />
         </Card>
       )}
       {adding && <AddWindow monitors={monitors} info={info} have={items.map((i) => i.target.replace(/\s/g, ""))} onClose={() => setAdding(false)} onAdd={(more, placed) => { setAdding(false); 

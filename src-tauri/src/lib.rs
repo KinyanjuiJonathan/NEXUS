@@ -41,6 +41,7 @@ mod win_hello;
 mod sleep;
 mod rustdesk_log;
 mod screens;
+mod taskbar;
 
 use std::sync::atomic::Ordering;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -326,6 +327,8 @@ pub fn run() {
             screens::screens_again,
             screens::screens_auto_reconnect,
             screens::screens_offline,
+            taskbar::taskbar_keep_away,
+            taskbar::taskbar_show,
             relay::relay_point,
             relay::relay_clipboard,
             relay::relay_copy,
@@ -362,6 +365,11 @@ pub fn run() {
             typequest::tq_reset,
             typequest::tq_save_image,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running NEXUS");
+        .build(tauri::generate_context!())
+        .expect("error while running NEXUS")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                taskbar::restore();
+            }
+        });
 }
