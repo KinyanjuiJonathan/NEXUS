@@ -725,6 +725,25 @@ impl Store {
         vacuum_into(&self.conn, target)
     }
 
+    /// Copy another NEXUS's database to `target`, also while that NEXUS runs. The source is opened
+    /// read-only, so nothing in it can change.
+    pub fn copy_read_only(source: impl AsRef<Path>, target: impl AsRef<Path>) -> Result<()> {
+        let (source, target) = (source.as_ref(), target.as_ref());
+        let src = Connection::open_with_flags(source, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        src.busy_timeout(std::time::Duration::from_secs(5))?;
+        let version = migrations::current_version(&src)?;
+        if version > migrations::LATEST {
+            return Err(Error::NewerSchema { found: version, supported: migrations::LATEST });
+        }
+        if version == 0 {
+            return Err(Error::Invalid("there is no NEXUS data in that file yet".into()));
+        }
+        if target.exists() {
+            std::fs::remove_file(target)?;
+        }
+        vacuum_into(&src, target)
+    }
+
     /// Restore from a NEXUS `.db` backup. The current data is first saved to
     /// `safety_copy` so a bad restore can be undone.
     pub fn restore_from(&mut self, source: impl AsRef<Path>, safety_copy: impl AsRef<Path>) -> Result<()> {

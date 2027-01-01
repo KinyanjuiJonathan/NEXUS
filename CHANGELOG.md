@@ -16,8 +16,13 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 - Overlay: Tasks and Auto Typer are switched under the work clock and the window keeps its size; the quick settings of the Auto Typer are behind a button when there is little room. Today's idle time is shown beside the work clock.
 - Tasks: Daily routine in the side menu is folded away until it is clicked, and then shows today's activities.
 - After the computer has slept: no "Welcome back, I was working on it" for that absence, and "I was working" leaves it out, including the minutes before it went to sleep. An absence with the computer awake is offered as before.
-- Dashboard, Work clock: while a task is under way, a card under the clock shows the time the task still needs. Its digits roll, and its colour drains away as the planned time is used: blue, amber in the last quarter, red in the last tenth. It stands still while the work clock is paused, and says when the task would be done.
+- Dashboard, Work clock: while a task is under way, a card under the clock shows the time the task still needs. Its digits roll, and its colour drains away as the planned time is used: blue, amber in the last quarter, red in the last tenth. It stands still while the work clock is paused, and says when the task would be done. With no task running, its place says so.
 - Dashboard: the JSON / Excel button takes the place of AI Schedule. AI Schedule stays in the calendar, under Plan.
+- Calendar, Day: a day is shown as raised cards, like the week, with the times down the side; a longer task has a taller card, and every part of the routine is between them. What is beside the day stays. View, Day as switches between Cards and Hour grid.
+- Calendar: while something is under way, "You are here" is on its card and moves down it as its time passes, with the time left. That is so for tasks, appointments and the parts of the routine, in Week, Day and Agenda (the routine in Week and Day). With nothing under way it stands between the cards as before.
+- Archive: starting an archived task brings it back: it leaves the archive, gets its time today from this minute, and is the current task.
+- NEXUS Preview calls itself that at the logo, in the taskbar, in the tray and on the overlay. Its bar has What's new, a list of what the test build changed: choosing one goes there and shows how to try it, with Works and Problem beside it.
+- NEXUS Preview takes a new copy of the real data every time it starts, and what was done in it before is gone; closing its window ends it instead of leaving it in the tray. The real NEXUS's data is only read.
 
 ## v1.1.74 (30 December 2026)
 

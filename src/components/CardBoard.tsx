@@ -37,6 +37,8 @@ interface Props {
   onMove: (o: Occurrence, start: number, end: number) => Promise<void>;
   onTaskToDay: (taskId: string, day: number) => Promise<void>;
   renderTask: (t: Task) => React.ReactNode;
+  /** One day by itself: the times run down the side, every part of the routine shows, and a longer task has a taller card. */
+  solo?: boolean;
 }
 
 /** Parts of the routine shown between the cards. Breaks are a guide only, and the night has no cards. */
@@ -88,6 +90,18 @@ export function useCardDrop(x: DropOptions) {
   });
   return { over, target };
 }
+
+/** The time now, going down through what is under way: the marker stands as far down the card as its time has gone. 1.1.75. */
+export function Here({ now, start, end, label }: { now: number; start: number; end: number; label: string }) {
+  return (
+    <span className="cb-here" style={{ ["--at" as string]: Math.min(1, Math.max(0, (now - start) / (end - start))) }} aria-hidden>
+      <span className="cb-here-gone" />
+      <span className="cb-here-line" />
+      <span className="cb-here-time tabular">{label}</span>
+    </span>
+  );
+}
+export const HereText = ({ now, end }: { now: number; end: number }) => <span className="text-[11px] font-semibold text-fg whitespace-nowrap tabular"><span className="inline-block h-1.5 w-1.5 rounded-full bg-danger mr-1.5 align-middle" />You are here · {hoursMinutes(Math.max(60_000, end - now))} left</span>;
 
 /** A card's colour: its task's category, its own, or that of its kind. */
 export function useCardColor(byTask: Map<string, Task>, categories: Category[]) {
@@ -164,9 +178,9 @@ export function TodayPanel(p: PanelProps & { /** Beside the day: Now and Next, w
   );
 }
 
-/** The week as a board of raised cards: today lifted out in the middle, the present moment marked on it. 1.1.72. */
+/** The week, or with `solo` one day, as a board of raised cards, with the present moment marked on it. 1.1.72. */
 export function CardBoard(p: Props) {
-  const { days, zone, now, hour12 } = p;
+  const { days, zone, now, hour12, solo } = p;
   const ui = useUI.getState();
   const minute = Math.floor(now / 60_000);
   const byTask = useMemo(() => new Map(p.allTasks.map((t) => [t.id, t])), [p.allTasks]);
@@ -194,11 +208,14 @@ export function CardBoard(p: Props) {
     const col = todayRef.current;
     const mark = nowRef.current;
     if (!col || !mark) return;
-    col.scrollTop = Math.max(0, mark.offsetTop - col.clientHeight * 0.4);
+    col.scrollTop = Math.max(0, col.scrollTop + mark.getBoundingClientRect().top - col.getBoundingClientRect().top - col.clientHeight * 0.4);
     col.parentElement?.scrollIntoView({ inline: "nearest", block: "nearest" });
   }, [onScreen, from, p.toNow]);
 
-  const card = (o: Occurrence, isToday: boolean) => {
+  const here = (start: number, end: number) => <Here now={now} start={start} end={end} label={time(now)} />;
+  const hereText = (end: number) => <HereText now={now} end={end} />;
+
+  const card = (o: Occurrence, roomy: boolean) => {
     const ev = o.event;
     const task = ev.taskId ? byTask.get(ev.taskId) : undefined;
     const status = occStatus(o, task, now);
@@ -210,6 +227,7 @@ export function CardBoard(p: Props) {
     return (
       <div
         key={ev.id + o.start}
+        ref={live ? nowRef : undefined}
         role="button"
         tabIndex={0}
         draggable={status !== "done"}
@@ -221,11 +239,12 @@ export function CardBoard(p: Props) {
           e.dataTransfer.setData(p.dragType, JSON.stringify({ kind: "event", id: ev.id, start: o.start }));
           e.dataTransfer.effectAllowed = "move";
         }}
-        className={cx("cb-card group/card shrink-0", flat && "cb-flat", live && "cb-live", status === "overdue" && "cb-late", !p.match(o) && "!opacity-20")}
-        style={{ ["--c" as string]: colorOf(o) }}
+        className={cx("cb-card group/card shrink-0", flat && "cb-flat", live && "cb-live cb-with-here", status === "overdue" && "cb-late", !p.match(o) && "!opacity-20")}
+        style={{ ["--c" as string]: colorOf(o), minHeight: solo ? Math.min(140, 46 + ((o.end - o.start) / 3600_000) * 20) : undefined }}
       >
+        {live && here(o.start, o.end)}
         <div className="flex items-start gap-1.5 min-w-0">
-          <span className={cx("min-w-0 flex-1 font-semibold leading-snug line-clamp-2 break-words", isToday ? "text-[13.5px]" : "text-[12px]", status === "done" && "line-through text-muted")}>{ev.title}</span>
+          <span className={cx("min-w-0 flex-1 font-semibold leading-snug line-clamp-2 break-words", roomy ? "text-[13.5px]" : "text-[12px]", status === "done" && "line-through text-muted")}>{ev.title}</span>
           <span className="flex items-center gap-1 shrink-0 pt-0.5">
             {status === "done" && <Check size={12} className="text-success" strokeWidth={3.5} aria-label="Completed" />}
             {status === "overdue" && <TriangleAlert size={12} className="text-danger" aria-label="Overdue" />}
@@ -237,64 +256,73 @@ export function CardBoard(p: Props) {
           </span>
         </div>
         <div className="flex items-center gap-2 text-[11px] text-fg-2 tabular mt-0.5">
-          <span className="truncate">{isToday ? range : time(o.start)}</span>
+          <span className="truncate">{roomy ? range : time(o.start)}</span>
           <span className="ml-auto shrink-0">{ev.sched?.record ? `${hoursMinutes(ev.sched.workedMs ?? 0)} worked` : hoursMinutes(o.end - o.start)}</span>
-          {task && task.status !== "done" && isToday && (
+          {task && task.status !== "done" && roomy && (
             <button type="button" onClick={(e) => { e.stopPropagation(); void confirmComplete(task.id); }} aria-label={`Mark “${task.title}” complete`} title="Mark complete" className="shrink-0 h-5 w-5 -my-1 rounded-full border border-current flex items-center justify-center hover:bg-success hover:border-success hover:text-white transition-colors"><Check size={11} strokeWidth={3} /></button>
           )}
         </div>
-        {live && <div className="mt-2 h-1.5 rounded-full bg-black/25 overflow-hidden"><div className="h-full rounded-full bg-accent" style={{ width: `${((now - o.start) / (o.end - o.start)) * 100}%` }} /></div>}
+        {live && <div className="mt-1">{hereText(o.end)}</div>}
       </div>
     );
   };
 
   return (
     <div className="h-full min-h-0 flex flex-col gap-3">
-      <TodayPanel events={p.events} allTasks={p.allTasks} now={now} zone={zone} hour12={hour12} wh={p.wh} routine={p.routine} />
+      {!solo && <TodayPanel events={p.events} allTasks={p.allTasks} now={now} zone={zone} hour12={hour12} wh={p.wh} routine={p.routine} />}
 
       {/* the days */}
       <div className="flex-1 min-h-0 overflow-x-auto scroll-x pb-1">
-        <div className="h-full grid gap-2.5" style={{ gridTemplateColumns: days.map((d) => (d === today ? "minmax(270px, 2.1fr)" : "minmax(132px, 1fr)")).join(" ") }}>
+        <div className="h-full grid gap-2.5" style={{ gridTemplateColumns: solo ? "minmax(0, 1fr)" : days.map((d) => (d === today ? "minmax(270px, 2.1fr)" : "minmax(132px, 1fr)")).join(" ") }}>
           {board.map((b) => {
             const dt = DateTime.fromMillis(b.day, { zone });
             const end = nextDay(b.day, zone);
             const isToday = b.day === today;
             const past = b.day < today;
             const due = tasksForDay(p.tasks, b.day, end);
-            const routine = personal.filter((r) => SHOWN.has(r.kind) && r.start >= b.day && r.start < end && (isToday || r.kind === "gym" || r.kind === "lunch" || r.own?.place === "time"));
+            const routine = solo ? personal.filter((r) => r.end > b.day && r.start < end) : personal.filter((r) => SHOWN.has(r.kind) && r.start >= b.day && r.start < end && (isToday || r.kind === "gym" || r.kind === "lunch" || r.own?.place === "time"));
+            // what is under way carries the marker; with nothing under way it stands between the cards
+            const working = isToday && b.items.some((i) => i.kind === "card" && occStatus(i.occ, i.occ.event.taskId ? byTask.get(i.occ.event.taskId) : undefined, now) === "now");
+            const inRoutine = isToday && !working ? (routine.find((r) => r.start <= now && r.end > now) ?? null) : null;
             // the routine's rows go between the cards, in order of time
-            const rows: { at: number; el: React.ReactNode }[] = routine.map((r) => ({
-              at: r.start,
-              el: <div key={(r.own?.id ?? r.kind) + r.start} className={cx("cb-routine shrink-0", (past || r.end <= now) && "opacity-50")} title={`${r.label} · ${time(r.start)} – ${time(r.end)}`} style={{ ["--c" as string]: routineStyle(r).color }}>{isToday && <span className="shrink-0">{routineStyle(r).icon}</span>}<span className="truncate">{r.label}</span><span className="ml-auto tabular shrink-0">{time(r.start)}</span></div>,
+            const rows: { at: number; el: React.ReactNode; now?: boolean }[] = routine.map((r) => ({
+              at: Math.max(r.start, b.day),
+              el: <div key={(r.own?.id ?? r.kind) + r.start} ref={r === inRoutine ? nowRef : undefined} className={cx("cb-routine shrink-0", r === inRoutine && "cb-with-here", (past || r.end <= now) && "opacity-50")} title={`${r.label} · ${time(r.start)} – ${time(r.end)}`} style={{ ["--c" as string]: routineStyle(r).color }}>{r === inRoutine && here(r.start, r.end)}{(isToday || solo) && <span className="shrink-0">{routineStyle(r).icon}</span>}<span className="truncate">{r.label}</span>{r === inRoutine && hereText(r.end)}<span className="ml-auto tabular shrink-0">{solo ? hoursMinutes(Math.min(r.end, end) - Math.max(r.start, b.day)) : time(r.start)}</span></div>,
             }));
             // a due task without a card of its own, at its time
             for (const t of due) rows.push({ at: t.dueAt!, el: <div key={t.id} className="flex flex-col min-w-0 shrink-0">{p.renderTask(t)}</div> });
             for (const i of b.items) {
               const key = `${b.day}-${i.start}`;
-              if (i.kind === "card") rows.push({ at: i.start, el: card(i.occ, isToday) });
-              else if (i.kind === "now") rows.push({ at: i.start, el: <div key="now" ref={nowRef} role="status" aria-label={`You are here: ${time(now)}`} className="cb-now shrink-0"><span className="cal-now-dot h-2 w-2 rounded-full shrink-0" /><span className="cb-now-label tabular">{time(now)}</span><span className="text-[10px] font-semibold text-danger whitespace-nowrap">You are here</span><span className="cb-now-line" /></div> });
-              else if (isToday)
+              if (i.kind === "card") rows.push({ at: i.start, el: card(i.occ, isToday || !!solo) });
+              else if (i.kind === "now") { if (!working && !inRoutine) rows.push({ at: i.start, now: true, el: <div key="now" ref={nowRef} role="status" aria-label={`You are here: ${time(now)}`} className="cb-now shrink-0"><span className="cal-now-dot h-2 w-2 rounded-full shrink-0" /><span className="cb-now-label tabular">{time(now)}</span><span className="text-[10px] font-semibold text-danger whitespace-nowrap">You are here</span><span className="cb-now-line" /></div> }); }
+              else if (isToday || solo)
                 rows.push({
                   at: i.start,
                   el: (
                     <button key={key} type="button" {...target(key, b.day, i)} onClick={() => ui.openEvent(null, { startAt: i.start, endAt: Math.min(i.end, i.start + 60 * 60_000) })} className={cx("cb-slot shrink-0", over === key && "cb-over")} title={`${time(i.start)} – ${time(i.end)}\nDrop a card here, or click to add something`}>
-                      <Plus size={12} /><span className="truncate">{hoursMinutes(i.end - i.start)} free. Drop a card here</span><span className="ml-auto tabular shrink-0 opacity-80">{time(i.start)}</span>
+                      <Plus size={12} /><span className="truncate">{hoursMinutes(i.end - i.start)} free. Drop a card here</span><span className="ml-auto tabular shrink-0 opacity-80">{solo ? `until ${time(i.end)}` : time(i.start)}</span>
                     </button>
                   ),
                 });
             }
             const dayKey = `day-${b.day}`;
             return (
-              <section key={b.day} aria-label={dt.toFormat("cccc d LLLL")} {...target(dayKey, b.day, null)} className={cx("cb-day min-h-0 flex flex-col", isToday && "cb-today", past && "cb-past", over === dayKey && "cb-over")}>
+              <section key={b.day} aria-label={dt.toFormat("cccc d LLLL")} {...target(dayKey, b.day, null)} className={cx("cb-day min-h-0 flex flex-col", solo && "cb-solo", isToday && "cb-today", past && "cb-past", over === dayKey && "cb-over")}>
                 <header className="flex items-center gap-2 px-2.5 pt-2.5 pb-2 shrink-0">
                   <span className={cx("text-[11px] uppercase tracking-[0.12em] font-semibold", isToday ? "text-accent" : "text-fg-2")}>{isToday ? "Today" : dt.toFormat("ccc")}</span>
                   <span className={cx("h-6 min-w-6 px-1.5 rounded-full flex items-center justify-center text-[14px] font-semibold font-display leading-none tabular", isToday && "cal-today-chip text-white")}>{dt.toFormat("d")}</span>
                   {isToday && <span className="ml-auto text-[11px] text-fg-2 truncate">{dt.toFormat("cccc")}</span>}
                 </header>
                 <div ref={isToday ? todayRef : undefined} className="relative flex-1 min-h-0 overflow-y-auto scroll-y px-2 pb-2.5 flex flex-col gap-2">
-                  {rows.sort((x, y) => x.at - y.at).map((r) => r.el)}
+                  {solo && rows.length === 0 && <p className="text-[13px] text-muted px-2 py-3">Nothing on this day.</p>}
+                  {rows.sort((x, y) => x.at - y.at).map((r, i, all) => solo && !r.now ? (
+                    <div key={i} className="cb-row shrink-0">
+                      <span className="cb-time tabular">{all[i - 1] && !all[i - 1].now && time(all[i - 1].at) === time(r.at) ? "" : time(r.at)}</span>
+                      {r.el}
+                    </div>
+                  ) : r.el)}
                 </div>
-                {!isToday && !past && (
+                {!solo && !isToday && !past && (
                   <button type="button" onClick={() => { const g = b.free[0]; const start = g?.start ?? dt.set({ hour: 9 }).toMillis(); ui.openEvent(null, { startAt: start, endAt: start + 60 * 60_000 }); }} className="cb-slot !px-1.5 m-2 mt-0 shrink-0 justify-center" title="Drop a card here: it keeps its time of day, or takes the first free slot. Click to add something.">
                     <span className="truncate">{b.freeMs ? `${hoursMinutes(b.freeMs)} free` : "No free time"}</span>
                   </button>

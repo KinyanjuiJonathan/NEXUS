@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { DateTime } from "luxon";
-import { Clock, Coffee, LogIn, LogOut, Play } from "lucide-react";
+import { Clock, Coffee, Hourglass, LogIn, LogOut, Play } from "lucide-react";
 import { useNexus, nexus } from "@/store";
 import { useNow } from "@/lib/ticker";
 import { activeSession, openPause, pausedMs, workedBetween, workedMs } from "@/lib/work";
@@ -118,7 +118,11 @@ export function WorkClockCard({ className, onIdle, current }: { className?: stri
             {plan ? `Planned ${formatTime(plan.start, settings.homeZone, settings.hour12)} – ${formatTime(plan.end, settings.homeZone, settings.hour12)}` : "Set hours"}
           </button>
         </div>
-        {left && <TimeLeft title={current!.task.title} remainingMs={left.remainingMs} targetMs={left.targetMs} running={working} doneAt={formatTime(now + left.remainingMs, settings.homeZone, settings.hour12)} />}
+        {left ? (
+          <TimeLeft title={current!.task.title} remainingMs={left.remainingMs} targetMs={left.targetMs} running={working} doneAt={formatTime(now + left.remainingMs, settings.homeZone, settings.hour12)} />
+        ) : (
+          <p className="rounded-[14px] border border-dashed border-line-strong px-3 h-[52px] flex items-center gap-2 text-[11.5px] leading-snug text-muted"><Hourglass size={14} className="shrink-0" />No task is running. Start one, and the time it has left rolls down here.</p>
+        )}
         <div className="flex gap-2 mt-auto">
           {!active ? (
             <Button size="sm" variant="primary" className="flex-1" icon={<LogIn size={14} />} onClick={() => void s.clockIn()}>{held ? "Resume tracking" : "Clock in"}</Button>

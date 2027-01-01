@@ -560,3 +560,22 @@ html.overlay body {
 .tl-small .tl-digit { font-size: 13px; color: var(--text-2); }
 .tl-unit { font-size: 11px; font-weight: 600; color: var(--text-2); align-self: flex-end; margin: 0 3px 2px 0; }
 @media (prefers-reduced-motion: reduce) { .tl-fill { transition: none; } }
+
+/* ---- one day as cards: times down the side, along a rail (1.1.75) */
+.cb-solo { margin-top: 0; }
+.cb-row { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; align-items: start; position: relative; }
+.cb-row::before { content: ""; position: absolute; left: 67px; top: -8px; bottom: 0; width: 2px; border-radius: 2px; background: var(--border); }
+.cb-row > * { position: relative; }
+.cb-time { font-size: 11px; text-align: right; padding-top: 7px; color: var(--text-2); white-space: nowrap; }
+.cb-solo .cb-routine { font-size: 12px; padding: 5px 10px; border-left-width: 3px; border-radius: 4px 9px 9px 4px; background: color-mix(in oklab, var(--c) 9%, transparent); }
+.cb-solo .cb-slot { min-height: 40px; font-size: 12px; }
+.cb-solo .cb-card { padding: 10px 14px 11px; }
+
+/* ---- "You are here", going down through the card that is under way (1.1.75) */
+.cb-with-here { position: relative; padding-left: 76px !important; min-height: 92px; }
+.cb-with-here > :not(.cb-here) { position: relative; z-index: 1; }
+.cb-routine.cb-with-here { min-height: 58px; flex-wrap: wrap; row-gap: 0; align-content: center; }
+.cb-here { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; }
+.cb-here-gone { position: absolute; inset: 0 0 auto 0; height: calc(var(--at) * 100%); background: color-mix(in oklab, black 22%, transparent); }
+.cb-here-line { position: absolute; left: 0; right: 0; top: calc(var(--at) * (100% - 2px)); height: 2px; background: linear-gradient(90deg, var(--danger) 74px, color-mix(in oklab, var(--danger) 30%, transparent) 84px); }
+.cb-here-time { position: absolute; left: 6px; top: calc(11px + var(--at) * (100% - 24px)); transform: translateY(-50%); font-size: 10.5px; font-weight: 700; line-height: 17px; padding: 0 7px; border-radius: 999px; background: var(--danger); color: var(--bg); white-space: nowrap; }

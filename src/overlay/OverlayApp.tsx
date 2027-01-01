@@ -1,3 +1,4 @@
+import { usePreview } from "@/lib/usePreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, CalendarCheck, CalendarClock, Check, CheckCircle2, Flag, Lock, RotateCcw, ChevronDown, ChevronUp, Expand, Keyboard, LayoutDashboard, LogIn, LogOut, Mic, MousePointerClick, Pause, Pin, PinOff, Play, Plus, Shrink, X } from "lucide-react";
 import { useWorkClock } from "@/components/WorkClock";
@@ -69,6 +70,7 @@ function Btn({ label, onClick, active, children, className }: { label: string; o
 }
 
 export default function OverlayApp() {
+  const preview = usePreview();
   const now = useNow();
   const { tasks, events, timers, settings, workSessions, loadError } = useNexus((s) => ({ tasks: s.tasks, events: s.events, timers: s.timers, settings: s.settings, workSessions: s.workSessions, loadError: s.error }));
   const [ov, setOv] = useState<OverlayState>({ visible: true, clickThrough: false, pinned: true });
@@ -281,6 +283,7 @@ export default function OverlayApp() {
     <div data-tauri-drag-region className="drag-region flex items-center gap-1 h-7 px-2 shrink-0">
       <span data-tauri-drag-region className="h-1.5 w-1.5 rounded-full bg-gradient-to-r from-cyan-400 to-violet-500" />
       <span data-tauri-drag-region className="text-[10px] font-bold tracking-[0.3em] text-gradient">NEXUS</span>
+      {preview && <span className="text-[8px] font-bold tracking-[0.1em] text-warning">PREVIEW</span>}
       {face !== "typer" && <AiMaverix className="text-[8px] pointer-events-none" />}
       <Flags height={8} className={cx("pointer-events-none opacity-90", face !== "typer" && "mr-auto")} />
       {face === "typer" && <span data-tauri-drag-region className="mr-auto ml-1.5 whitespace-nowrap text-[9px] font-bold tracking-[0.12em] text-accent">AUTO TYPER</span>}

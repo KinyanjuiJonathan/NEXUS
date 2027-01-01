@@ -18,7 +18,7 @@ use nexus_core::update::{approved_name, bundle_notes, can_roll_back, is_approved
 use serde::Serialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::state::{AppState, CmdResult};
 
@@ -41,6 +41,27 @@ fn token() -> Result<String, String> {
         Ok(t) if !t.trim().is_empty() => Ok(t),
         Ok(_) | Err(keyring::Error::NoEntry) => Err("Connect your GitHub key first (Release control).".into()),
         Err(e) => Err(format!("The GitHub key could not be read ({e}).")),
+    }
+}
+
+/// What this copy calls itself: in the taskbar, the tray and its window titles.
+pub fn app_name(app: &AppHandle) -> &'static str {
+    if is_preview(app) {
+        "NEXUS Preview"
+    } else {
+        "NEXUS"
+    }
+}
+
+/// Name NEXUS Preview's windows as such, so that hovering its icon in the taskbar tells it from NEXUS.
+pub fn name_windows(app: &AppHandle) {
+    if !is_preview(app) {
+        return;
+    }
+    for (label, title) in [("main", "NEXUS Preview"), ("overlay", "NEXUS Preview Overlay")] {
+        if let Some(w) = app.get_webview_window(label) {
+            let _ = w.set_title(title);
+        }
     }
 }
 
@@ -438,18 +459,38 @@ fn run_preview_installer(_path: &Path) -> std::io::Result<()> {
     Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "NEXUS Preview installs on Windows only"))
 }
 
-/// In NEXUS Preview, before the database opens: take the copy of the data the normal NEXUS left,
-/// putting the previous preview data in the backups folder.
+/// In NEXUS Preview, every time it starts: a new copy of the normal NEXUS's data, so that what was
+/// tried last time is gone (1.1.75). The normal NEXUS's database is only read. Returns false when
+/// there is no normal NEXUS on this PC, or it cannot be read: then the Preview keeps what it has.
+pub fn copy_real_data(data_dir: &Path) -> bool {
+    let Some(real) = normal_dir(data_dir).map(|d| d.join("nexus.db")).filter(|p| p.is_file()) else {
+        return false;
+    };
+    let part = data_dir.join("incoming.part");
+    match nexus_core::Store::copy_read_only(&real, &part).map_err(|e| e.to_string()).and_then(|()| std::fs::rename(&part, data_dir.join(INCOMING)).map_err(|e| e.to_string())) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("the data of the normal NEXUS could not be copied: {e}");
+            let _ = std::fs::remove_file(&part);
+            false
+        }
+    }
+}
+
+/// The normal NEXUS's data folder, seen from the Preview's.
+fn normal_dir(data_dir: &Path) -> Option<PathBuf> {
+    let name = data_dir.file_name()?.to_str()?.strip_suffix(PREVIEW_SUFFIX)?;
+    Some(data_dir.parent()?.join(name))
+}
+
+/// In NEXUS Preview, before the database opens: take the copied data in place of what was tried before.
 pub fn take_incoming(data_dir: &Path, db_path: &Path) -> std::io::Result<bool> {
     let incoming = data_dir.join(INCOMING);
     if !incoming.exists() {
         return Ok(false);
     }
     if db_path.exists() {
-        let backups = data_dir.join("backups");
-        std::fs::create_dir_all(&backups)?;
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        std::fs::rename(db_path, backups.join(format!("preview-before-{stamp}.db")))?;
+        std::fs::remove_file(db_path)?;
     }
     for side in ["-wal", "-shm"] {
         let mut p = db_path.as_os_str().to_owned();
@@ -651,7 +692,7 @@ mod tests {
     }
 
     #[test]
-    fn the_preview_takes_the_copied_data_and_keeps_its_old_data_as_a_backup() {
+    fn the_preview_takes_the_copied_data_in_place_of_its_own() {
         let dir = std::env::temp_dir().join(format!("nexus-preview-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("dir");
@@ -664,9 +705,35 @@ mod tests {
         assert_eq!(std::fs::read(&db).expect("db"), b"new");
         assert!(!dir.join(INCOMING).exists());
         assert!(!dir.join("nexus.db-wal").exists());
-        let kept: Vec<_> = std::fs::read_dir(dir.join("backups")).expect("backups").collect();
-        assert_eq!(kept.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(preview_dir(Path::new("/x/Roaming/com.nexus.productivity"), "com.nexus.productivity"), Some(PathBuf::from("/x/Roaming/com.nexus.productivity.preview")));
+    }
+
+    #[test]
+    fn the_preview_starts_from_the_real_data_each_time_and_never_changes_it() {
+        let root = std::env::temp_dir().join(format!("nexus-preview-real-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (normal, preview) = (root.join("com.nexus.productivity"), root.join("com.nexus.productivity.preview"));
+        std::fs::create_dir_all(&preview).expect("dir");
+        assert!(!copy_real_data(&preview), "no normal NEXUS here");
+        assert!(!copy_real_data(&normal), "and never from the normal one");
+        let (real_db, db) = (normal.join("nexus.db"), preview.join("nexus.db"));
+        let value = |p: &Path| nexus_core::Store::open(p).expect("opens").get_setting("mark").expect("reads");
+        // the normal NEXUS is running: its database stays open all along
+        let real = nexus_core::Store::open(&real_db).expect("real");
+        real.set_setting("mark", &serde_json::json!("real")).expect("write");
+        for _ in 0..2 {
+            assert!(copy_real_data(&preview));
+            assert!(take_incoming(&preview, &db).expect("taken"));
+            let trial = nexus_core::Store::open(&db).expect("preview");
+            assert_eq!(trial.get_setting("mark").expect("reads"), Some(serde_json::json!("real")));
+            trial.set_setting("mark", &serde_json::json!("tried")).expect("write");
+        }
+        assert_eq!(real.get_setting("mark").expect("reads"), Some(serde_json::json!("real")));
+        drop(real);
+        // and when it is closed
+        assert!(copy_real_data(&preview) && take_incoming(&preview, &db).expect("taken"));
+        assert_eq!(value(&db), Some(serde_json::json!("real")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

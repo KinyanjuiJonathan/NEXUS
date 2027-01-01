@@ -95,13 +95,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let quick = MenuItem::with_id(app, "quick", "Quick add task…", true, None::<&str>)?;
     let typer_item = MenuItem::with_id(app, "typer", "Auto Typer alone", true, None::<&str>)?;
     let game = MenuItem::with_id(app, "typequest", "TypeQuest (typing game)", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit NEXUS", true, None::<&str>)?;
+    let name = releases::app_name(app);
+    let quit = MenuItem::with_id(app, "quit", format!("Quit {name}"), true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
     let menu = Menu::with_items(app, &[&open, &typer_item, &overlay_item, &click, &quick, &game, &sep, &quit])?;
     let click_handle = click.clone();
 
     let mut builder = TrayIconBuilder::with_id("nexus-tray")
-        .tooltip("NEXUS")
+        .tooltip(name)
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, ev| match ev.id().as_ref() {
@@ -175,6 +176,7 @@ pub fn run() {
             // The database first; reminders, shortcuts and the overlay follow once it is open.
             // A failure here never stops the app: the window shows the recovery screen instead.
             startup::init(&handle);
+            releases::name_windows(&handle);
             if let Err(e) = build_tray(&handle) {
                 log::warn!("the tray icon could not be created: {e}");
             }
@@ -195,7 +197,8 @@ pub fn run() {
                         api.prevent_close();
                         let _ = overlay::set_visible(app, false);
                     }
-                    "main" if setting_bool(app, "closeToTray", true) => {
+                    // closing NEXUS Preview ends it: opened again, it starts from the real data
+                    "main" if !releases::is_preview(app) && setting_bool(app, "closeToTray", true) => {
                         api.prevent_close();
                         let _ = window.hide();
                     }

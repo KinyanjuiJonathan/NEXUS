@@ -441,6 +441,15 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       if (d) await setDelay(taskId, d);
     };
 
+    /** Starting an archived task brings it back: out of the archive, its delays forgotten. Its old times stay gone; it gets one now. 1.1.75. */
+    const takeOut = async (taskId: string) => {
+      const t = get().tasks.find((x) => x.id === taskId && !x.deletedAt && x.status !== "done");
+      if (!t?.archivedAt) return;
+      const ts = now();
+      await saveTask({ ...t, archivedAt: null, updatedAt: ts });
+      await setDelay(taskId, { days: [], keptAt: ts });
+      get().log("task_rescheduled", t.title, "Taken out of the archive: started now", taskId);
+    };
     /** `chosen`: the user picked this time for it, rather than NEXUS moving it along. */
     const saveEvent = async (e: CalendarEvent, chosen = false) => {
       const was = get().events.find((x) => x.id === e.id);
@@ -2184,6 +2193,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       },
 
       async startTaskNow(taskId) {
+        await takeOut(taskId);
         const ts = now();
         const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt && t.status !== "done");
         if (!task) return false;
@@ -2235,6 +2245,7 @@ export function createNexusStore({ backend, now = () => Date.now(), id = () => c
       },
 
       async startAlongside(taskId) {
+        await takeOut(taskId);
         const ts = now();
         const task = get().tasks.find((t) => t.id === taskId && !t.deletedAt && !t.archivedAt && t.status !== "done");
         if (!task) return false;

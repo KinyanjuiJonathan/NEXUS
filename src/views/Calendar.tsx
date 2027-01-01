@@ -22,7 +22,7 @@ import { PRIORITY_META } from "@/components/meta";
 import { confirmComplete } from "@/components/complete";
 import { AiScheduleButton } from "@/components/AiScheduler";
 import { autoBadge, moveHistory } from "@/lib/smart/format";
-import { CardBoard, TAKES_TIME, TodayPanel, useCardColor, useCardDrop } from "@/components/CardBoard";
+import { Here, HereText, CardBoard, TAKES_TIME, TodayPanel, useCardColor, useCardDrop } from "@/components/CardBoard";
 import { boardDay } from "@/lib/cardBoard";
 import { DaySide } from "@/components/DaySide";
 import { dueOnDay, isHighPriority, scheduledTasks, taskCalendarState, tasksForDay, tasksWithoutCard, unscheduledOpenTasks } from "@/lib/calendarTasks";
@@ -874,7 +874,8 @@ function AgendaList({ from, zone, events, tasks, allTasks, categories, now, hour
             <div className="flex flex-col gap-2 min-w-0">
               {[...g.items, ...g.due.map((t) => ({ kind: "due" as const, start: t.dueAt!, task: t }))].sort((x, y) => x.start - y.start).map((it) => {
                 if (it.kind === "due") return <TaskChip key={it.task.id} task={it.task} now={now} zone={zone} hour12={hour12} />;
-                if (it.kind === "now") return <NowRow key="now" now={now} zone={zone} hour12={hour12} />;
+                // what is under way carries the marker itself
+                if (it.kind === "now") return g.items.some((x) => x.kind === "card" && occStatus(x.occ, x.occ.event.taskId ? byTask.get(x.occ.event.taskId) : undefined, now) === "now") ? null : <NowRow key="now" now={now} zone={zone} hour12={hour12} />;
                 if (it.kind === "free") {
                   const k = `slot-${it.start}`;
                   return (
@@ -891,14 +892,15 @@ function AgendaList({ from, zone, events, tasks, allTasks, categories, now, hour
                     key={o.event.id + o.start}
                     draggable={status !== "done"}
                     onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: "event", id: o.event.id, start: o.start })); e.dataTransfer.effectAllowed = "move"; }}
-                    className={cx("cb-card group shrink-0 flex items-center gap-2.5", (status === "done" || status === "past") && "cb-flat", status === "now" && "cb-live", status === "overdue" && "cb-late")}
+                    className={cx("cb-card group shrink-0 flex items-center gap-2.5", (status === "done" || status === "past") && "cb-flat", status === "now" && "cb-live cb-with-here !min-h-[64px]", status === "overdue" && "cb-late")}
                     style={{ ["--c" as string]: colorOf(o) }}
                   >
+                    {status === "now" && <Here now={now} start={o.start} end={o.end} label={time(now)} />}
                     <span className="w-[132px] shrink-0 text-[11px] tabular text-fg-2">{time(o.start)} – {time(o.end)}</span>
                     {o.event.fixed ? <Lock size={12} className="shrink-0 text-fg-2" aria-label="Fixed appointment" /> : <CalendarClock size={12} className="shrink-0 text-fg-2" aria-label="Flexible task" />}
                     <button type="button" className={cx("min-w-0 flex-1 text-left text-sm font-semibold truncate hover:text-accent", status === "done" && "line-through text-muted")} onClick={() => ui.openEvent(o.event.id, undefined, o.seriesStart)}>{o.event.title}</button>
                     <span className="text-[11px] tabular text-fg-2 shrink-0">{hoursMinutes(o.event.sched?.record ? (o.event.sched.workedMs ?? 0) : o.end - o.start)}</span>
-                    {o.event.sched?.record && status !== "done" ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 text-success bg-[color-mix(in_oklab,var(--success)_14%,transparent)]" title="The rest of this task is planned later">Worked</span> : pill(status)}
+                    {o.event.sched?.record && status !== "done" ? <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full whitespace-nowrap shrink-0 text-success bg-[color-mix(in_oklab,var(--success)_14%,transparent)]" title="The rest of this task is planned later">Worked</span> : status === "now" ? <HereText now={now} end={o.end} /> : pill(status)}
                     {task && task.status !== "done" && (
                       <button type="button" onClick={() => void confirmComplete(task.id)} title="Mark the task complete" aria-label={`Mark “${task.title}” complete`} className="h-6 w-6 -my-1 shrink-0 rounded-lg flex items-center justify-center text-fg-2 hover:text-success hover:bg-hover opacity-0 group-hover:opacity-100 focus:opacity-100 transition"><Check size={14} /></button>
                     )}
@@ -1034,6 +1036,26 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: "done", label: "Completed" },
 ];
 
+/** Cards or the hour grid, kept on this PC. */
+function useLook(key: string) {
+  const [look, setLook] = useState<"cards" | "hours">(() => {
+    try {
+      return localStorage.getItem(key) === "hours" ? "hours" : "cards";
+    } catch {
+      return "cards";
+    }
+  });
+  const change = (v: "cards" | "hours") => {
+    setLook(v);
+    try {
+      localStorage.setItem(key, v);
+    } catch {
+      /* not essential */
+    }
+  };
+  return [look, change] as const;
+}
+
 export default function Calendar() {
   const now = useNow();
   const { events, tasks, settings } = useNexus((s) => ({ events: s.events, tasks: s.tasks, settings: s.settings }));
@@ -1065,23 +1087,10 @@ export default function Calendar() {
       /* not essential */
     }
   };
-  /** The week as cards, or on the hour grid. */
-  const [weekAs, setWeekAsState] = useState<"cards" | "hours">(() => {
-    try {
-      return localStorage.getItem("nexus.cal.week") === "hours" ? "hours" : "cards";
-    } catch {
-      return "cards";
-    }
-  });
-  const setWeekAs = (v: "cards" | "hours") => {
-    setWeekAsState(v);
-    try {
-      localStorage.setItem("nexus.cal.week", v);
-    } catch {
-      /* not essential */
-    }
-  };
-  const cards = mode === "week" && weekAs === "cards";
+  /** The day and the week as cards, or on the hour grid. */
+  const [weekAs, setWeekAs] = useLook("nexus.cal.week");
+  const [dayAs, setDayAs] = useLook("nexus.cal.day");
+  const cards = (mode === "week" && weekAs === "cards") || (mode === "day" && dayAs === "cards");
   /** Which way the last step went, so the new days slide in from that side. */
   const [dir, setDir] = useState(0);
   const categories = useNexus((s) => s.categories);
@@ -1173,6 +1182,17 @@ export default function Calendar() {
   const kindLabel = KINDS.find((k) => k.id === kind)!.label;
   const zoneLabel = settings.calendarDisplayZone === "kenya" ? "Kenya EAT" : settings.calendarDisplayZone === "texas" ? `Texas ${zoneAbbr(settings.texasZone, now)}` : settings.homeZone.split("/").pop()!.replace(/_/g, " ");
   const todayPanel = <TodayPanel events={events} allTasks={tasks} now={now} zone={zone} hour12={settings.hour12} wh={wh} routine={settings.routine} />;
+  const board = cards && (
+    <CardBoard
+      solo={mode === "day"}
+      days={days} zone={zone} occ={occ} events={events} tasks={mode === "day" ? shownTasks.filter((t) => t.status === "done") : shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} match={match} toNow={toNow}
+      dragType={DRAG_TYPE}
+      onMove={(o, start, end) => commitMove(o, start, end, zone, settings.hour12)}
+      onTaskToDay={(id, day) => moveTaskToDay(id, day, zone, settings.hour12)}
+      renderTask={(t) => <TaskChip task={t} now={now} zone={zone} hour12={settings.hour12} />}
+    />
+  );
+
   return (
     <div className="h-full flex flex-col gap-2 min-h-0">
       {/* One line: where you are, how you look at it, and three menus for everything else. */}
@@ -1209,10 +1229,10 @@ export default function Calendar() {
                     { value: "texas", label: `Texas ${zoneAbbr(settings.texasZone, now)}`, title: settings.texasZone },
                   ]}
                 />
-                {mode === "week" && (
+                {(mode === "day" || mode === "week") && (
                   <>
-                    <MenuLabel>Week as</MenuLabel>
-                    <Segmented size="sm" value={weekAs} onChange={setWeekAs} options={[{ value: "cards", label: "Cards" }, { value: "hours", label: "Hour grid" }]} />
+                    <MenuLabel>{mode === "day" ? "Day as" : "Week as"}</MenuLabel>
+                    <Segmented size="sm" value={mode === "day" ? dayAs : weekAs} onChange={mode === "day" ? setDayAs : setWeekAs} options={[{ value: "cards", label: "Cards" }, { value: "hours", label: "Hour grid" }]} />
                   </>
                 )}
                 {(mode === "day" || mode === "week") && !cards && (
@@ -1268,19 +1288,13 @@ export default function Calendar() {
           {todayPanel}
           <AgendaList from={anchor} zone={zone} events={events} tasks={foundTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} filtering={filtering} match={match} matchTask={matchTask} />
         </div>
-      ) : cards ? (
-        <CardBoard
-          days={days} zone={zone} occ={occ} events={events} tasks={shownTasks} allTasks={tasks} categories={categories} now={now} hour12={settings.hour12} wh={wh} routine={settings.routine} match={match} toNow={toNow}
-          dragType={DRAG_TYPE}
-          onMove={(o, start, end) => commitMove(o, start, end, zone, settings.hour12)}
-          onTaskToDay={(id, day) => moveTaskToDay(id, day, zone, settings.hour12)}
-          renderTask={(t) => <TaskChip task={t} now={now} zone={zone} hour12={settings.hour12} />}
-        />
-      ) : (
+      ) : cards && mode === "week" ? board : (
         <div className={cx("h-full min-h-0 grid gap-4", mode === "day" && "grid-cols-[minmax(0,1fr)_minmax(270px,340px)] xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]")}>
           <div className="min-w-0 min-h-0">
             {/* beside the day, tasks without a time are in the side column */}
-            <TimeGrid days={days} zone={zone} occ={occ} tasks={mode === "day" ? shownTasks.filter((t) => t.status === "done") : shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
+            {cards ? board : (
+              <TimeGrid days={days} zone={zone} occ={occ} tasks={mode === "day" ? shownTasks.filter((t) => t.status === "done") : shownTasks} allTasks={tasks} now={now} hour12={settings.hour12} texasZone={settings.texasZone} match={match} onStep={step} wh={wh} routine={settings.routine} zoom={zoom} onZoom={setZoom} onShiftDays={shiftDays} categories={categories} toNow={toNow} />
+            )}
           </div>
           {mode === "day" && <DaySide day={days[0]} events={events} allTasks={tasks} now={now} zone={zone} hour12={settings.hour12} wh={wh} routine={settings.routine} matchTask={matchTask} />}
         </div>

@@ -4,6 +4,8 @@ import { createLocalBackend, memoryKV } from "@/data/backend";
 import { createNexusStore } from "@/store/store";
 import { countDue } from "@/components/Usage";
 import { fillDays } from "@/accounts/ui/Users";
+import { currentBlocks } from "./taskClock";
+import { filterTasks } from "./taskViews";
 import { normalizeArchiveRules, noteMove } from "./staleTasks";
 
 const Z = "Africa/Nairobi";
@@ -119,6 +121,23 @@ describe("in the app", () => {
     s().toasts.find((x) => /may belong/.test(x.title))!.action!.run();
     await new Promise((r) => setTimeout(r, 20));
     expect(task(a.id).archivedAt).toBeNull();
+  });
+
+  it("starting an archived task takes it out, puts it on today and makes it the current task", async () => {
+    const { s, clock, add, task } = await setup();
+    const a = await add("Old one");
+    await s().addEvent({ title: "Old one", startAt: at("2026-12-01T15:00"), endAt: at("2026-12-01T16:00"), taskId: a.id, tz: Z, reminders: [], fixed: false });
+    await s().archiveTask(a.id, true);
+    clock.now = at("2026-12-03T10:00");
+    expect(await s().startTaskNow(a.id)).toBe(true);
+    expect(task(a.id)).toMatchObject({ archivedAt: null, status: "in_progress" });
+    expect(s().settings.activeTaskId).toBe(a.id);
+    const live = s().events.filter((e) => e.taskId === a.id && !e.deletedAt);
+    expect(live.map((e) => e.startAt)).toEqual([at("2026-12-03T10:00")]);
+    clock.now = at("2026-12-03T10:05");
+    expect(currentBlocks(s().tasks, s().events, clock.now).map((r) => r.task.id)).toEqual([a.id]);
+    expect(filterTasks(s().tasks, "today", clock.now, Z, s().events).map((t) => t.id)).toContain(a.id);
+    expect(filterTasks(s().tasks, "archive", clock.now, Z, s().events)).toEqual([]);
   });
 
   it("asks the first time, and can be turned off", async () => {

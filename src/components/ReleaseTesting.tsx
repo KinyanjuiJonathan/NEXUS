@@ -1,25 +1,57 @@
-import { useEffect, useState } from "react";
-import { Bug, CheckCircle2, ClipboardCheck, ExternalLink, FlaskConical, Rocket, XCircle } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { create } from "zustand";
+import { Bug, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, FlaskConical, Rocket, Sparkles, X, XCircle } from "lucide-react";
 import { nexus } from "@/store";
 import { useUI, type View } from "@/store/ui";
-import { appFlavor, openTypingLab, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseReport, setOverlayVisible, type Flavor, type ReleaseRow } from "@/lib/platform";
+import { usePreview } from "@/lib/usePreview";
+import { openTypingLab, releaseApprove, releaseKeyStatus, releaseList, releasePublish, releaseReport, setOverlayVisible, type ReleaseRow } from "@/lib/platform";
 import { buildOf, isBuilding, bundleChecks, bundleOf, checksFor, problemReport, readyToPublish, releaseGate, type CheckAction, type CheckMark, type ReleaseCheck } from "@/lib/releaseControl";
 import { isNewer } from "@/lib/updates";
 import { formatWithZone } from "@/lib/time";
 import { confirm } from "./Confirm";
-import { Button, Modal, Textarea, cx } from "./ui";
+import { Button, IconButton, Modal, Textarea, cx } from "./ui";
 
 const TAG = `v${__APP_VERSION__}`;
 const KEY = `nexus.preview.marks.${__APP_VERSION__}`;
 const isNewerTag = (a: string, b: string) => isNewer(a, b);
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function loadMarks(): Record<string, CheckMark> {
+function load<T>(key: string, empty: T): T {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "{}") as Record<string, CheckMark>;
+    return (JSON.parse(localStorage.getItem(key) ?? "null") as T | null) ?? empty;
   } catch {
-    return {};
+    return empty;
   }
+}
+function keep(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* not essential */
+  }
+}
+
+/** The marks, shared by the checklist and the What's new bar. They are kept beside the data, so they stay when the Preview starts again. */
+const useMarks = create<{ marks: Record<string, CheckMark>; mark: (id: string, m: CheckMark | undefined) => void }>((set, get) => ({
+  marks: load<Record<string, CheckMark>>(KEY, {}),
+  mark: (id, m) => {
+    const marks = { ...get().marks };
+    if (m) marks[id] = m;
+    else delete marks[id];
+    keep(KEY, marks);
+    set({ marks });
+  },
+}));
+
+/** What came with this build: the checks that the build tried before it did not have yet. */
+function newInBuild(ids: string[]): Set<string> {
+  const seen = load<{ build: number; ids: string[]; before: string[] | null }>(`${KEY}.seen`, { build: -1, ids: [], before: null });
+  if (seen.build !== __APP_BUILD_NO__) {
+    const before = seen.build < 0 ? null : seen.ids;
+    keep(`${KEY}.seen`, { build: __APP_BUILD_NO__, ids, before });
+    return new Set(before ? ids.filter((x) => !before.includes(x)) : []);
+  }
+  return new Set(seen.before ? ids.filter((x) => !seen.before!.includes(x)) : []);
 }
 
 async function openPlace(a: CheckAction) {
@@ -62,7 +94,7 @@ function CheckRow({ check, mark, onMark }: { check: ReleaseCheck; mark?: CheckMa
  */
 function TestPanel({ onClose }: { onClose: () => void }) {
   const [rows, setRows] = useState<ReleaseRow[] | null>(null);
-  const [marks, setMarks] = useState<Record<string, CheckMark>>(loadMarks);
+  const { marks, mark } = useMarks();
   const [extra, setExtra] = useState("");
   const [key, setKey] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -81,17 +113,6 @@ function TestPanel({ onClose }: { onClose: () => void }) {
   /** The test builds this approval covers: this one and those before it in the bundle. */
   const covered = (bundle?.builds ?? []).filter((b) => !isNewerTag(b.tag, TAG));
   const isNewest = !bundle || bundle.newest?.tag === TAG;
-  const mark = (id: string, m: CheckMark | undefined) => {
-    const next = { ...marks };
-    if (m) next[id] = m;
-    else delete next[id];
-    setMarks(next);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(next));
-    } catch {
-      /* not essential */
-    }
-  };
   const ready = readyToPublish(checks, marks);
   const report = problemReport(checks, marks, extra);
   const done = checks.filter((c) => marks[c.id]).length;
@@ -151,7 +172,7 @@ function TestPanel({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} title={`Test this update · ${__APP_VERSION__}`} width={640}>
       <div className="flex flex-col gap-3">
         <p className="text-xs text-muted leading-relaxed">
-          This is NEXUS Preview: version {__APP_VERSION__} running for real, with a copy of your data. Anything you change here stays here. Try each change below where you'd use it, and mark it.
+          This is NEXUS Preview: version {__APP_VERSION__} running for real, with a copy of your data. Anything you change here stays here, and is gone when the Preview opens again. Try each change below where you'd use it, and mark it.
         </p>
         {checks.length === 0 && <p className="text-sm text-muted">This version has no checklist. Use it as you normally would, then publish or report.</p>}
         {groups.length > 1 && <p className="text-xs text-muted">This version holds the changes of {groups.length} test builds. Their checks are all here.</p>}
@@ -180,19 +201,85 @@ function TestPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The strip that says this is NEXUS Preview, with the checklist one click away. */
+/** What this test build changed, as a list that opens under its button. Choosing one goes there. */
+function WhatsNew({ checks, fresh, onPick, onClose }: { checks: ReleaseCheck[]; fresh: Set<string>; onPick: (c: ReleaseCheck) => void; onClose: () => void }) {
+  const marks = useMarks((s) => s.marks);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const away = (e: PointerEvent) => !box.current?.parentElement?.contains(e.target as Node) && onClose();
+    window.addEventListener("keydown", key);
+    window.addEventListener("pointerdown", away);
+    return () => { window.removeEventListener("keydown", key); window.removeEventListener("pointerdown", away); };
+  }, [onClose]);
+  const order = [...checks].reverse().sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)) || Number(!!marks[a.id]) - Number(!!marks[b.id]));
+  return (
+    <div ref={box} role="menu" aria-label="What's new in this test build" className="absolute right-0 top-full mt-2 z-50 w-[360px] max-h-[60vh] overflow-y-auto scroll-y rounded-2xl border border-line-strong bg-[var(--bg-2)] shadow-2xl p-2">
+      <p className="px-2.5 pt-1.5 pb-2 text-[11px] text-muted">Changed in {__APP_VERSION__}. Choose one to go there and try it.</p>
+      {order.map((c) => (
+        <button key={c.id} type="button" role="menuitem" onClick={() => onPick(c)} className="w-full text-left flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] hover:bg-hover">
+          {marks[c.id]?.mark === "works" ? <CheckCircle2 size={15} className="text-success shrink-0" aria-label="Works" /> : marks[c.id]?.mark === "problem" ? <XCircle size={15} className="text-danger shrink-0" aria-label="Problem" /> : <span className="h-[15px] w-[15px] rounded-full border border-line-strong shrink-0" aria-label="Not checked yet" />}
+          <span className="min-w-0 flex-1">{c.title}</span>
+          {fresh.has(c.id) && <span className="shrink-0 text-[10px] font-semibold text-warning rounded-full px-1.5 bg-[color-mix(in_oklab,var(--warning)_18%,transparent)]">New</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The strip that says this is NEXUS Preview, with what changed and the checklist one click away. Only the Preview has it. */
 export function PreviewBar() {
-  const [flavor, setFlavor] = useState<Flavor | null>(null);
+  const preview = usePreview();
   const [open, setOpen] = useState(false);
-  useEffect(() => void appFlavor().then(setFlavor).catch(() => {}), []);
-  if (!flavor?.preview) return null;
+  const [list, setList] = useState(false);
+  const [picked, setPicked] = useState<string | null>(null);
+  const { marks, mark } = useMarks();
+  const checks = useMemo(() => checksFor(__APP_VERSION__), []);
+  const fresh = useMemo(() => (preview ? newInBuild(checks.map((c) => c.id)) : new Set<string>()), [preview, checks]);
+  const close = useCallback(() => setList(false), []);
+  if (!preview) return null;
+  const left = checks.filter((c) => !marks[c.id]).length;
+  const at = checks.findIndex((c) => c.id === picked);
+  const cur = checks[at] ?? null;
+  const go = (c: ReleaseCheck) => {
+    setPicked(c.id);
+    setList(false);
+    if (c.open) void openPlace(c.open).catch(() => {});
+  };
+  const following = cur ? ([...checks.slice(at + 1), ...checks.slice(0, at)].find((c) => !marks[c.id]) ?? null) : null;
   return (
     <>
-      <div className="relative z-10 flex flex-wrap items-center gap-3 px-4 py-1.5 text-[12px] bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent border-b border-amber-500/40">
-        <FlaskConical size={14} className="text-warning" />
-        <b className="text-warning">NEXUS Preview</b>
-        <span className="text-fg-2">Test build {__APP_VERSION__} with a copy of your data. Your real NEXUS isn't affected.</span>
-        <Button size="sm" variant="primary" className="ml-auto" icon={<ClipboardCheck size={13} />} onClick={() => setOpen(true)}>Test this update</Button>
+      <div className="relative z-40 border-b border-amber-500/40 bg-gradient-to-r from-amber-500/20 via-amber-500/10 to-transparent text-[12px]">
+        <div className="flex flex-wrap items-center gap-3 px-4 py-1.5">
+          <FlaskConical size={14} className="text-warning" />
+          <b className="text-warning">NEXUS Preview</b>
+          <span className="text-fg-2">{__APP_VERSION__}{__APP_BUILD_NO__ > 0 && `, build ${__APP_BUILD_NO__}`}, on a copy of your data. Your real NEXUS isn't changed, and each time this opens it starts from your real data again.</span>
+          <span className="ml-auto flex items-center gap-2">
+            {checks.length > 0 && (
+              <span className="relative">
+                <Button size="sm" variant="soft" icon={<Sparkles size={13} />} aria-haspopup="menu" aria-expanded={list} onClick={() => setList(!list)}>
+                  What's new{left > 0 && <span className="ml-1 tabular text-warning">{left}</span>}
+                  <ChevronDown size={13} className={cx("ml-0.5 transition-transform", list && "rotate-180")} />
+                </Button>
+                {list && <WhatsNew checks={checks} fresh={fresh} onPick={go} onClose={close} />}
+              </span>
+            )}
+            <Button size="sm" variant="primary" icon={<ClipboardCheck size={13} />} onClick={() => setOpen(true)}>Test this update</Button>
+          </span>
+        </div>
+        {cur && (
+          <div role="status" className="flex items-start gap-3 px-4 py-2 border-t border-amber-500/25">
+            <div className="min-w-0 flex-1 max-h-24 overflow-y-auto scroll-y">
+              <b>{cur.title}</b> <span className="text-fg-2 leading-relaxed">{cur.how}</span>
+            </div>
+            <span className="flex items-center gap-1.5 shrink-0">
+              <button type="button" className="ot-chip" aria-pressed={marks[cur.id]?.mark === "works"} onClick={() => mark(cur.id, marks[cur.id]?.mark === "works" ? undefined : { mark: "works" })}>✓ Works</button>
+              <button type="button" className="ot-chip" aria-pressed={marks[cur.id]?.mark === "problem"} onClick={() => { const on = marks[cur.id]?.mark === "problem"; mark(cur.id, on ? undefined : { mark: "problem" }); if (!on) setOpen(true); }} title="Mark it and write down what happened">✗ Problem</button>
+              {following && <Button size="sm" variant="ghost" onClick={() => go(following)}>Next</Button>}
+              <IconButton label="Close this" size={26} onClick={() => setPicked(null)}><X size={13} /></IconButton>
+            </span>
+          </div>
+        )}
       </div>
       {open && <TestPanel onClose={() => setOpen(false)} />}
     </>

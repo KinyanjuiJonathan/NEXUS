@@ -1,3 +1,4 @@
+import { usePreview } from "@/lib/usePreview";
 import { useManagerPc } from "@/lib/managerPc";
 import type { ReactNode } from "react";
 import { motion } from "framer-motion";
@@ -48,11 +49,13 @@ export function TitleBar() {
   const settings = useNexus((s) => s.settings);
   const openCommand = useUI((s) => s.openCommand);
   const overlay = useOverlayState();
+  const preview = usePreview();
   return (
     <header data-tauri-drag-region className="drag-region h-11 shrink-0 flex items-center gap-3 pl-4 pr-1 border-b border-line">
       <div data-tauri-drag-region className="flex items-center gap-2 min-w-[180px]">
         <img src="/logo.svg" alt="" className="h-5 w-5 pointer-events-none" />
         <span data-tauri-drag-region className="font-display font-semibold tracking-[0.25em] text-[13px] text-gradient">NEXUS</span>
+        {preview && <span data-tauri-drag-region className="font-display font-semibold tracking-[0.18em] text-[11px] text-warning border border-[color-mix(in_oklab,var(--warning)_50%,transparent)] rounded-md px-1.5 leading-[18px]">PREVIEW</span>}
         <span data-tauri-drag-region className="hidden lg:flex items-center gap-2 pl-2 border-l border-line pointer-events-none">
           <AiMaverix className="text-[9px]" />
           <VersionBadge className="text-[9px] text-muted" />

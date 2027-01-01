@@ -26,6 +26,10 @@ export const CHANGELOG: Release[] = [
       "After the computer has slept, NEXUS no longer asks whether you were working, and the time asleep cannot be counted as work.",
       "Dashboard: under the work clock, a rolling card shows the time left for the current task. It empties as the time is used, from blue to amber to red, and stops while the clock is paused.",
       "Dashboard: JSON / Excel takes the place of AI Schedule at the top. AI Schedule is still in the calendar, under Plan.",
+      "Calendar, Day: the same raised cards as the week, with the times down the side and the side column as before. The hour grid is still there, under View, Day as.",
+      "Calendar: You are here goes down through the card you are in, a meeting, a task or a part of your routine, as its time passes.",
+      "Starting a task from the archive takes it out, puts it on today and makes it the current task.",
+      "NEXUS Preview: its name is at the logo, in the taskbar and the tray, and What's new lists the changes to try. It starts from your real data each time it opens, and never changes it.",
     ],
   },
   {

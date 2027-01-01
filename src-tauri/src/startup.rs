@@ -67,8 +67,9 @@ pub fn init(app: &AppHandle) {
         state.set_failed(Failure { problem: None, message: format!("The data folder {} could not be created: {e}", data_dir.display()) });
         return;
     }
-    // NEXUS Preview starts from the copy of the data the normal NEXUS left for it.
+    // NEXUS Preview starts from a new copy of the real data every time; what was tried before is gone.
     if crate::releases::is_preview(app) {
+        crate::releases::copy_real_data(&data_dir);
         match crate::releases::take_incoming(&data_dir, &db_path) {
             Ok(true) => log::info!("NEXUS Preview took a fresh copy of the data"),
             Ok(false) => {}
