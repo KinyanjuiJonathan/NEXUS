@@ -157,7 +157,7 @@ fn computers_in(config: &std::path::Path) -> Vec<Computer> {
             Some((used, Computer { name: peer_name(&id, peer.options.alias.trim(), peer.info.hostname.trim()), id }))
         })
         .collect();
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|f| std::cmp::Reverse(f.0));
     found.into_iter().map(|(_, c)| c).collect()
 }
 
