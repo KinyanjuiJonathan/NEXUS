@@ -15,6 +15,7 @@ import { askStart, askMoreTime } from "@/components/taskActions";
 import { TimerReset } from "lucide-react";
 import { GettingStarted } from "@/components/GettingStarted";
 import { WorkClockCard } from "@/components/WorkClock";
+import { ScreensCard } from "@/components/ScreensCard";
 import { SystemMonitor } from "@/components/SystemMonitor";
 import { TypeQuestCard } from "@/typequest/NexusCard";
 import { CurrentTaskStatus } from "@/components/TaskStatus";
@@ -182,6 +183,9 @@ export default function Dashboard() {
           </Card>
         </div>
       </div>
+
+      {/* The saved window layouts, one click away. */}
+      <ScreensCard />
 
       <GettingStarted />
 

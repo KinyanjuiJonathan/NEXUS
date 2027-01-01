@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillIds, freePlace, fromWindow, itemProblem, joinTabs, monitorOf, normalizeLayouts, snapZone, splitArgs, spread, tidyGroups, unitsOf, zoneName, type Monitor, type ScreenItem } from "./screens";
+import { arrangements, normalizeTabs, stackTabs, tabName, fillIds, freePlace, fromWindow, itemProblem, joinTabs, monitorOf, normalizeLayouts, snapZone, splitArgs, spread, tidyGroups, unitsOf, zoneName, type Monitor, type ScreenItem } from "./screens";
 
 const M: Monitor[] = [
   { name: "A", x: 0, y: 0, w: 1920, h: 1040, primary: true },
@@ -20,6 +20,29 @@ describe("Screens", () => {
         if (z.length) expect(z.reduce((a, q) => a + q.w * q.h, 0)).toBeCloseTo(1);
       }
     }
+  });
+  it("suggests arrangements that keep every window and do not overlap", () => {
+    let g = 0;
+    const five = Array.from({ length: 5 }, (_, i) => it0({ id: String(i), target: `10000000${i}` }));
+    const ways = arrangements(five, M, () => `g${g++}`);
+    expect(ways.map((w) => w.id)).toEqual(["even", "big", "grid", "tabs", "tabs-halves", "tabs-screens"]);
+    for (const w of ways) {
+      expect(w.items.map((i) => i.id).sort()).toEqual(["0", "1", "2", "3", "4"]);
+      for (const m of ["A", "B"]) {
+        const z = unitsOf(w.items.filter((i) => i.monitor === m)).map((u) => u.items[0].zone);
+        if (z.length) expect(z.reduce((a, q) => a + q.w * q.h, 0)).toBeCloseTo(1);
+      }
+    }
+    expect(unitsOf(ways.find((w) => w.id === "tabs-halves")!.items).map((u) => u.items.length)).toEqual([3, 2]);
+    // programs cannot be tabs
+    expect(arrangements([...five, it0({ id: "p", kind: "app" })], M, () => "g").some((w) => w.id.startsWith("tabs"))).toBe(false);
+    expect(arrangements([five[0]], M, () => "g")).toEqual([]);
+  });
+  it("saves computers that lie in one place as tabs, and names tabs", () => {
+    const out = stackTabs([it0({ id: "a" }), it0({ id: "b" }), it0({ id: "c", monitor: "B" }), it0({ id: "d", kind: "app" })], () => crypto.randomUUID());
+    expect(unitsOf(out).map((u) => u.items.map((i) => i.id).join(""))).toEqual(["ab", "c", "d"]);
+    expect([tabName("Ann@pc", 1, "full"), tabName("Ann@pc", 1, "short"), tabName("Ann@pc", 1, "number")]).toEqual(["Ann@pc", "Ann", "2"]);
+    expect(normalizeTabs({ style: "x", names: "short", reconnect: false })).toEqual({ style: "line", names: "short", reconnect: false });
   });
   it("uses the main monitor when its own is not connected", () => {
     expect(monitorOf(it0({ monitor: "gone" }), M)?.name).toBe("A");

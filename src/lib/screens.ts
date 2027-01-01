@@ -59,7 +59,36 @@ export interface BarTab {
   label: string;
   open: boolean;
   front: boolean;
+  /** off: the other computer is offline. busy: it is being connected again. */
+  state?: "" | "off" | "busy";
 }
+/** How the tabs look and behave, the same for every computer and every place. 1.1.76. */
+export interface ScreenTabs {
+  style: "line" | "pill" | "color" | "plain";
+  names: "full" | "short" | "number";
+  /** Connect again, by itself, a computer that went offline. */
+  reconnect: boolean;
+}
+export const TAB_STYLES: { id: ScreenTabs["style"]; label: string }[] = [
+  { id: "line", label: "Line on top" },
+  { id: "pill", label: "Rounded" },
+  { id: "color", label: "A colour each" },
+  { id: "plain", label: "Like RustDesk" },
+];
+export const DEFAULT_TABS: ScreenTabs = { style: "line", names: "full", reconnect: true };
+export function normalizeTabs(raw: unknown): ScreenTabs {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Partial<ScreenTabs>;
+  return {
+    style: TAB_STYLES.some((s) => s.id === r.style) ? r.style! : DEFAULT_TABS.style,
+    names: r.names === "short" || r.names === "number" ? r.names : "full",
+    reconnect: typeof r.reconnect === "boolean" ? r.reconnect : DEFAULT_TABS.reconnect,
+  };
+}
+/** "Office- Ann@lenovo" → "Office- Ann", or its number in the row. */
+export const tabName = (label: string, at: number, names: ScreenTabs["names"]) => (names === "number" ? String(at + 1) : names === "short" ? label.split("@")[0].trim() || label : label);
+const TAB_COLORS = ["#38bdf8", "#a78bfa", "#34d399", "#fbbf24", "#f472b6", "#fb923c", "#2dd4bf", "#f87171"];
+/** A computer keeps its colour wherever it stands. */
+export const tabColor = (label: string) => TAB_COLORS[[...label].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % TAB_COLORS.length];
 export interface OpenWindow {
   title: string;
   program: string;
@@ -159,6 +188,50 @@ export function spread(all: ScreenItem[], monitors: Monitor[]): ScreenItem[] {
     });
   });
   return units.flatMap((u, i) => u.items.map((it) => ({ ...it, monitor: out[i].monitor, zone: out[i].zone })));
+}
+
+/** Ways to arrange the windows of a layout, drawn small to choose from. Those that come to the same are offered once. */
+export function arrangements(all: ScreenItem[], monitors: Monitor[], group: () => string): { id: string; label: string; items: ScreenItem[] }[] {
+  const main = monitors.find((m) => m.primary) ?? monitors[0];
+  if (!main || all.length < 2) return [];
+  const units = unitsOf(all);
+  const put = (places: { monitor: string; zone: Zone }[]) => units.flatMap((u, i) => u.items.map((it) => ({ ...it, ...places[i] })));
+  const order = [main, ...monitors.filter((m) => m !== main)];
+  const out: { id: string; label: string; items: ScreenItem[] }[] = [{ id: "even", label: "Side by side", items: spread(all, monitors) }];
+  const n = units.length;
+  if (n > 2) {
+    // the first one large, the others in a column beside it
+    out.push({ id: "big", label: "One large", items: put(units.map((_, i) => ({ monitor: main.name, zone: i ? { x: 2 / 3, y: (i - 1) / (n - 1), w: 1 / 3, h: 1 / (n - 1) } : { x: 0, y: 0, w: 2 / 3, h: 1 } }))) });
+    const cols = Math.ceil(Math.sqrt(n));
+    const rows = Math.ceil(n / cols);
+    out.push({ id: "grid", label: "Grid", items: put(units.map((_, i) => { const row = Math.floor(i / cols); const inRow = Math.min(cols, n - row * cols); return { monitor: main.name, zone: { x: (i % cols) / inRow, y: row / rows, w: 1 / inRow, h: 1 / rows } }; })) });
+  }
+  // computers as tabs; programs and websites cannot be tabs and keep their places
+  const pcs = all.filter((i) => i.kind === "rustdesk");
+  const rest = all.filter((i) => i.kind !== "rustdesk");
+  const tabsOn = (places: { monitor: string; zone: Zone }[]) => {
+    const size = Math.ceil(pcs.length / places.length);
+    return tidyGroups([...places.flatMap((p, k) => { const g = group(); return pcs.slice(k * size, (k + 1) * size).map((i) => ({ ...i, ...p, group: g })); }), ...rest]);
+  };
+  if (pcs.length > 1 && !rest.length) out.push({ id: "tabs", label: "All as tabs", items: tabsOn([{ monitor: main.name, zone: FULL }]) });
+  if (pcs.length > 2 && !rest.length) {
+    out.push({ id: "tabs-halves", label: "Tabs left and right", items: tabsOn([ZONES[1], ZONES[2]].map((z) => ({ monitor: main.name, zone: z.zone }))) });
+    if (order.length > 1) out.push({ id: "tabs-screens", label: "Tabs on each screen", items: tabsOn(order.map((m) => ({ monitor: m.name, zone: FULL }))) });
+  }
+  const shape = (items: ScreenItem[]) => unitsOf(items).map((u) => [u.items.length, u.items[0].monitor, ...Object.values(u.items[0].zone).map((v) => v.toFixed(2))].join()).join("|");
+  return out.filter((a, i) => out.findIndex((b) => shape(b.items) === shape(a.items)) === i);
+}
+
+/** RustDesk windows that were lying in the same place become tabs of one place. */
+export function stackTabs(items: ScreenItem[], group: () => string): ScreenItem[] {
+  const keys = new Map<string, string>();
+  const at = (i: ScreenItem) => items.find((o) => o.kind === "rustdesk" && o.monitor === i.monitor && (["x", "y", "w", "h"] as const).every((d) => Math.abs(o.zone[d] - i.zone[d]) < 0.02))!.id;
+  return tidyGroups(items.map((i) => {
+    if (i.kind !== "rustdesk" || i.group) return i;
+    const k = at(i);
+    if (!keys.has(k)) keys.set(k, group());
+    return { ...i, group: keys.get(k)! };
+  }));
 }
 
 /** The monitor of an item; when that one is not connected, the main one stands in. */
@@ -271,9 +344,25 @@ const SAMPLE_COMPUTERS: RustDeskInfo = { program: null, tabs: true, computers: [
 /** The computers RustDesk knows on this PC: their names and IDs, never their passwords. */
 export const listComputers = () => (native ? invokeSafe<RustDeskInfo>("screens_computers") : Promise.resolve(SAMPLE_COMPUTERS));
 /** The bar with tabs above windows that share a place. */
-export const showBar = (group: string, items: ScreenItem[]) => (native ? invokeSafe<void>("screens_bar", { group, items: items.map(spec) }) : Promise.resolve());
+/** `wanted`: the ones being opened now; of the others only those that are open get a tab. */
+export const showBar = (group: string, items: ScreenItem[], wanted: string[]) => (native ? invokeSafe<void>("screens_bar", { group, items: items.map(spec), wanted }) : Promise.resolve());
+
+/** Of these, the ones whose computer is offline. */
+export const listOffline = (items: ScreenItem[]) => (native ? invokeSafe<string[]>("screens_offline", { items: items.map(spec) }) : Promise.resolve([]));
+export const connectAgain = (i: ScreenItem): Promise<OpenResult> => (native ? invokeSafe<OpenResult>("screens_again", { item: spec(i) }) : Promise.resolve({ status: "failed", note: "This works in the NEXUS app on Windows." }));
+
+const TABS_KEY = "nexus.screenTabs";
+/** Tell the shell and the bars how tabs are to be. The bars are windows without the NEXUS data: they read it here. */
+export function shareTabs(t: ScreenTabs): void {
+  try { localStorage.setItem(TABS_KEY, JSON.stringify(t)); } catch { /* the bars keep the usual look */ }
+  if (native) void invokeSafe("screens_auto_reconnect", { on: t.reconnect }).catch(() => {});
+}
+export function sharedTabs(): ScreenTabs {
+  try { return normalizeTabs(JSON.parse(localStorage.getItem(TABS_KEY) ?? "null")); } catch { return DEFAULT_TABS; }
+}
 
 // what the bar itself uses; it is its own window
-export const barTabs = () => (native ? invokeSafe<BarTab[]>("screens_bar_tabs") : Promise.resolve(SAMPLE_COMPUTERS.computers.map((c, i) => ({ id: c.id, label: c.name, open: i < 3, front: i === 0 }))));
+export const barAgain = (id: string) => (native ? invokeSafe<OpenResult>("screens_bar_again", { id }) : Promise.resolve<OpenResult>({ status: "moved", note: null }));
+export const barTabs = () => (native ? invokeSafe<BarTab[]>("screens_bar_tabs") : Promise.resolve(SAMPLE_COMPUTERS.computers.map((c, i) => ({ id: c.id, label: c.name, open: i < 3, front: i === 0, state: i === 1 ? "off" as const : "" as const }))));
 export const barPick = (id: string) => (native ? invokeSafe<OpenResult>("screens_bar_pick", { id }) : Promise.resolve<OpenResult>({ status: "moved", note: null }));
 export const barClose = (id: string) => (native ? invokeSafe<void>("screens_bar_close", { id }) : Promise.resolve());

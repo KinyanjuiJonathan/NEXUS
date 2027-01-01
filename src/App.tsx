@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { useUpdates } from "@/components/Updates";
 import { checkManagerPc, useManagerPc } from "@/lib/managerPc";
+import { shareTabs } from "@/lib/screens";
 import { useAutoSleep } from "@/lib/useAutoSleep";
 import { useReleaseReminder } from "@/components/ReleaseControl";
 import { useArchiveStale, useUsage } from "@/components/Usage";
@@ -90,6 +91,9 @@ export default function App() {
   }, [routineReady]);
   useAutoSleep();
   useEffect(() => void checkManagerPc(), []);
+  const screenTabs = useNexus((s) => s.settings.screenTabs);
+  const loaded = useNexus((s) => s.ready);
+  useEffect(() => { if (loaded) shareTabs(screenTabs); }, [loaded, screenTabs]);
   const { theme, reducedMotion, error, idleMinutes, ready } = useNexus((s) => ({ theme: s.settings.theme, reducedMotion: s.settings.reducedMotion, error: s.error, idleMinutes: s.settings.idleMinutes, ready: s.ready }));
   const view = useUI((s) => s.view);
   const ambient = useAmbient();
@@ -344,6 +348,8 @@ export default function App() {
       if (isTyping(e) || anyModalOpen() || e.ctrlKey || e.metaKey || e.altKey || ui.typerOnly) return;
       const nav = NAV.find((n) => n.key === e.key && (n.view !== "accounts" || useManagerPc.getState().is));
       if (nav) return ui.setView(nav.view);
+      // Screens is opened from the Dashboard; its key stays
+      if (e.key === "8") return ui.setView("screens");
       if (e.key === ",") return ui.setView("settings");
       if (e.key.toLowerCase() === "n") {
         e.preventDefault();

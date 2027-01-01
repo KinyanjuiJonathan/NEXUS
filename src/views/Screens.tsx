@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppWindow, Check, Eye, Globe, Layers, LayoutGrid, Loader2, MonitorUp, Play, Plus, Trash2, TriangleAlert, X } from "lucide-react";
+import { AppWindow, ArrowLeft, ArrowLeftRight, Check, Copy, RefreshCw, Eye, Globe, Layers, LayoutGrid, Loader2, MonitorUp, Play, Plus, Trash2, TriangleAlert, X } from "lucide-react";
 import { nexus, useNexus } from "@/store";
-import { Button, Card, EmptyState, Field, IconButton, Input, Modal, Segmented, Select, cx } from "@/components/ui";
+import { Button, Card, EmptyState, Field, IconButton, Input, Modal, Segmented, Select, Toggle, cx } from "@/components/ui";
 import {
-  FULL, ZONES, fillIds, freePlace, fromWindow, itemProblem, joinTabs, listComputers, listMonitors, listOpen, listWindows, monitorOf, openItem, programName, putAway, showBar, snapZone, spread, tidyGroups, unitsOf, zoneName,
-  type Monitor, type OpenResult, type OpenWindow, type ScreenItem, type ScreenKind, type RustDeskInfo, type ScreenLayout, type Unit, type Zone,
+  FULL, TAB_STYLES, ZONES, arrangements, connectAgain, fillIds, freePlace, fromWindow, itemProblem, joinTabs, listComputers, listMonitors, listWindows, monitorOf, programName, putAway, snapZone, stackTabs, tabColor, tabName, tidyGroups, unitsOf, zoneName,
+  type Monitor, type OpenWindow, type ScreenItem, type ScreenKind, type RustDeskInfo, type ScreenLayout, type ScreenTabs, type Unit, type Zone,
 } from "@/lib/screens";
 import { native } from "@/lib/platform";
+import { lookAtScreens, openElsewhere, openScreens, problemText, stopOpening, switchScreens, useScreens } from "@/lib/screensRun";
+import { LayoutStrip, MiniScreens } from "@/components/ScreensCard";
+import { useUI } from "@/store/ui";
 
 const KIND: Record<ScreenKind, { label: string; color: string; icon: React.ReactNode }> = {
   app: { label: "Program", color: "#38bdf8", icon: <AppWindow size={13} /> },
@@ -17,7 +20,6 @@ const newId = () => crypto.randomUUID();
 const save = (list: ScreenLayout[]) => nexus().setSetting("screenLayouts", list);
 /** "Ann, Studio and 2 more" */
 const unitName = (u: Unit) => u.items.map((i) => i.label.split("@")[0]).slice(0, 2).join(", ") + (u.items.length > 2 ? ` and ${u.items.length - 2} more` : "");
-const problemText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** A text field that saves when it is left, not on every key. */
 function Text({ value, onSave, ...rest }: { value: string; onSave: (v: string) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange">) {
@@ -182,16 +184,14 @@ function AddWindow({ monitors, info, have, onClose, onAdd }: { monitors: Monitor
 
 export default function Screens() {
   const layouts = useNexus((s) => s.settings.screenLayouts);
-  const [current, setCurrent] = useState<string | null>(null);
+  const tabs = useNexus((s) => s.settings.screenTabs);
+  const { current, open, offline, busy, running: opening, notes, error } = useScreens();
+  const setCurrent = (id: string | null) => useScreens.setState({ current: id });
+  const setError = (e: string | null) => useScreens.setState({ error: e });
   const [monitors, setMonitors] = useState<Monitor[]>([]);
-  const [open, setOpen] = useState<string[]>([]);
   const [picked, setPicked] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const stop = useRef(false);
-  const [notes, setNotes] = useState<Record<string, OpenResult>>({});
-  const [error, setError] = useState<string | null>(null);
+  const running = opening != null;
   const [info, setInfo] = useState<RustDeskInfo | null>(null);
   useEffect(() => {
     const read = () => void listComputers().then((i) => {
@@ -208,13 +208,10 @@ export default function Screens() {
   const items = layout?.items ?? [];
   const item = items.find((i) => i.id === picked) ?? null;
 
-  const latest = useRef(items);
-  latest.current = items;
   const look = useCallback(async () => {
     try {
       setMonitors(await listMonitors());
-      setOpen(await listOpen(latest.current));
-      setError(null);
+      await lookAtScreens(nexus().settings.screenLayouts);
     } catch (e) {
       setError(problemText(e));
     }
@@ -228,39 +225,20 @@ export default function Screens() {
 
   const change = (id: string, patch: Partial<ScreenLayout>) => save(nexus().settings.screenLayouts.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   const changeItem = (id: string, patch: Partial<ScreenItem>) => {
-    setNotes(({ [id]: _, ...rest }) => rest);
+    useScreens.setState((s) => { const { [id]: _, ...rest } = s.notes; return { notes: rest }; });
     // windows that share a place move together
     const group = items.find((i) => i.id === id)?.group;
     return change(layout!.id, { items: nexus().settings.screenLayouts.find((l) => l.id === layout!.id)!.items.map((i) => (i.id === id || (i.group && i.group === group && ("zone" in patch || "monitor" in patch)) ? { ...i, ...patch } : i)) });
   };
   const setItems = (next: ScreenItem[]) => change(layout!.id, { items: tidyGroups(next) });
 
-  /** Opens them one after another; whether all of them did. */
   const run = async (these: ScreenItem[]) => {
-    stop.current = false;
-    let all = true;
-    setRunning(true);
-    try {
-      for (const it of these) {
-        if (stop.current) break;
-        const wrong = itemProblem(it);
-        setBusy(it.id);
-        const r: OpenResult = wrong ? { status: "failed", note: wrong } : await openItem(it).catch((e) => ({ status: "failed", note: problemText(e) }) as OpenResult);
-        setNotes((n) => ({ ...n, [it.id]: r }));
-        if (r.status === "failed") all = false;
-        if (r.status !== "failed") {
-          setOpen((o) => [...new Set([...o, it.id])]);
-          if (it.group) await showBar(it.group, items.filter((x) => x.group === it.group)).catch((e) => setError(problemText(e)));
-        }
-      }
-    } finally {
-      setBusy(null);
-      setRunning(false);
-      void look();
-    }
+    const all = await openScreens(layout!, these);
+    void look();
     return all;
   };
   const away = async (these: ScreenItem[], minimize: boolean) => {
+    setError(null);
     await putAway(these, minimize).catch((e) => setError(problemText(e)));
     setTimeout(() => void look(), 700);
   };
@@ -282,11 +260,27 @@ export default function Screens() {
     try {
       const wins = await listWindows();
       if (!wins.length) return setError(native ? "No other window is open. Open and arrange your programs first." : "This works in the NEXUS app on Windows.");
-      await create(wins.map((w) => fromWindow(w, newId(), info?.computers)));
+      // computers lying in one place, as NEXUS's tabs do, are saved as tabs of that place
+      await create(stackTabs(wins.map((w) => fromWindow(w, newId(), info?.computers)), newId));
     } catch (e) {
       setError(problemText(e));
     }
   };
+  const copy = async (l: ScreenLayout) => {
+    const groups = new Map<string, string>();
+    const items = l.items.map((i) => ({ ...i, id: newId(), group: i.group && (groups.get(i.group) ?? groups.set(i.group, newId()).get(i.group)!) }));
+    const c: ScreenLayout = { ...l, id: newId(), name: `${l.name} copy`, items };
+    await save([...nexus().settings.screenLayouts, c]);
+    setCurrent(c.id);
+    setPicked(null);
+  };
+  const arrange = async (label: string, next: ScreenItem[]) => {
+    const before = items;
+    const id = layout!.id;
+    await change(id, { items: next });
+    nexus().toast({ kind: "info", title: `Arranged: ${label}`, body: "Press Open all to put the windows there.", action: { label: "Undo", run: () => void change(id, { items: before }) }, ttl: 10_000 });
+  };
+  const setTabs = (patch: Partial<ScreenTabs>) => void nexus().setSetting("screenTabs", { ...nexus().settings.screenTabs, ...patch });
   const remove = async (l: ScreenLayout) => {
     const before = nexus().settings.screenLayouts;
     await save(before.filter((x) => x.id !== l.id));
@@ -297,6 +291,7 @@ export default function Screens() {
   const head = (
     <div className="flex flex-wrap items-center gap-3">
       <div className="min-w-0">
+        <button type="button" onClick={() => useUI.getState().setView("dashboard")} className="text-xs text-muted hover:text-fg flex items-center gap-1 mb-0.5"><ArrowLeft size={12} /> Dashboard</button>
         <h1 className="text-xl font-semibold font-display">Screens</h1>
         <p className="text-sm text-muted">Open the windows you work with together, each in its place.</p>
       </div>
@@ -322,17 +317,14 @@ export default function Screens() {
     );
 
   const bad = items.filter((i) => notes[i.id]?.status === "failed").length;
+  const up = items.filter((i) => open.includes(i.id)).length;
+  const elsewhere = openElsewhere(layout, layouts, open).length;
+  const ways = arrangements(items, monitors, newId);
   return (
     <div className="flex flex-col gap-4">
       {head}
       {alert}
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Layouts">
-        {layouts.map((l) => (
-          <button key={l.id} role="tab" aria-selected={l.id === layout.id} disabled={running} onClick={() => { setCurrent(l.id); setPicked(null); }} className={cx("h-9 px-4 rounded-xl text-sm font-medium border transition", l.id === layout.id ? "border-accent text-accent bg-[color-mix(in_oklab,var(--accent)_12%,transparent)]" : "border-line text-fg-2 hover:text-fg hover:bg-hover")}>
-            {l.name} <span className="text-muted text-xs">{l.items.length}</span>
-          </button>
-        ))}
-      </div>
+      <LayoutStrip layouts={layouts} current={layout.id} onPick={(l) => { setCurrent(l.id); setPicked(null); }} onOpen={(l) => { setCurrent(l.id); setPicked(null); void openScreens(l, l.items).then(() => look()); }} />
 
       {info?.tabs && items.some((i) => i.kind === "rustdesk") && (
         <div role="note" className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_oklab,var(--warning)_45%,transparent)] bg-[color-mix(in_oklab,var(--warning)_9%,transparent)] px-4 py-3 text-sm">
@@ -343,15 +335,28 @@ export default function Screens() {
       <Card className="p-4 flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {running ? (
-            <Button variant="primary" size="lg" icon={<Loader2 size={16} className="animate-spin" />} onClick={() => { stop.current = true; }}>Stop after this one</Button>
+            <Button variant="primary" size="lg" icon={<Loader2 size={16} className="animate-spin" />} onClick={stopOpening}>Stop after this one</Button>
           ) : (
             <Button variant="primary" size="lg" icon={<Play size={16} />} disabled={!items.length} onClick={() => void run(items)}>Open all</Button>
           )}
-          <Button variant="outline" icon={<X size={14} />} disabled={running || !open.length} onClick={() => void away(items, false)}>Close all</Button>
-          <Button variant="ghost" icon={<LayoutGrid size={14} />} disabled={running || items.length < 2} onClick={() => void change(layout.id, { items: spread(items, monitors) })} title="Share the windows out evenly over your screens">Spread evenly</Button>
-          <p role="status" className="ml-auto text-xs text-muted">{running ? "Opening one at a time, so each lands in its place" : bad ? <span className="text-danger">{bad} did not open. See the list.</span> : items.length ? `${open.length} of ${items.length} open` : ""}</p>
+          {!running && elsewhere > 0 && <Button variant="outline" icon={<ArrowLeftRight size={14} />} disabled={!items.length} onClick={() => void switchScreens(layout, layouts).then(() => look())} title={`${layout.rest === "close" ? "Closes" : "Minimises"} the ${elsewhere} window${elsewhere === 1 ? "" : "s"} open from your other layouts, then opens this one`}>Switch to this</Button>}
+          <Button variant="outline" icon={<X size={14} />} disabled={running || !up} onClick={() => void away(items, false)}>Close all</Button>
+          <p role="status" className="ml-auto text-xs text-muted">{running ? "Opening one at a time, so each lands in its place" : bad ? <span className="text-danger">{bad} did not open. See the list.</span> : items.length ? `${up} of ${items.length} open` : ""}</p>
         </div>
         {monitors.length > 0 && <Stage monitors={monitors} items={items} open={open} busy={busy} picked={picked} onPick={(id) => setPicked(picked === id ? null : id)} onPlace={(id, monitor, zone) => void changeItem(id, { monitor, zone })} />}
+        {ways.length > 1 && (
+          <div className="flex flex-col gap-1.5">
+            <p className="text-xs font-medium text-fg-2">Suggested arrangements</p>
+            <div className="flex gap-2.5 overflow-x-auto pb-1 [scrollbar-width:thin]">
+              {ways.map((w) => (
+                <button key={w.id} type="button" disabled={running} onClick={() => void arrange(w.label, w.items)} className="w-[132px] shrink-0 rounded-xl border border-line p-2 flex flex-col gap-1.5 text-left hover:border-accent hover:bg-hover transition disabled:opacity-50">
+                  <MiniScreens items={w.items} className="h-10" />
+                  <span className="text-[11px] text-fg-2 truncate w-full">{w.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {monitors.length > 0 && items.length > 0 && <p className="text-xs text-muted text-center">Drag a card: to a side for half the screen, to a corner for a quarter, to the middle for all of it.</p>}
       </Card>
 
@@ -386,7 +391,7 @@ export default function Screens() {
                       <span className="shrink-0" style={{ color: KIND[it.kind].color }} title={KIND[it.kind].label}>{busy === it.id ? <Loader2 size={13} className="animate-spin" /> : KIND[it.kind].icon}</span>
                       <button type="button" className="min-w-0 flex-1 text-left" onClick={() => setPicked(picked === it.id ? null : it.id)} aria-expanded={picked === it.id}>
                         <span className="block text-sm font-medium truncate">{it.label}</span>
-                        <span className={cx("block text-[11px]", wrong || n?.status === "failed" ? "text-danger" : n?.note ? "text-warning" : "text-muted")}>{wrong ?? n?.note ?? (tabs ? (isOpen ? "Open" : "Closed") : `${where}${isOpen ? " · open" : ""}`)}</span>
+                        <span className={cx("block text-[11px]", wrong || n?.status === "failed" ? "text-danger" : n?.note ? "text-warning" : "text-muted")}>{wrong ?? (offline.includes(it.id) && isOpen ? "Offline" : null) ?? n?.note ?? (tabs ? (isOpen ? "Open" : "Closed") : `${where}${isOpen ? " · open" : ""}`)}</span>
                       </button>
                       {wrong && it.kind === "rustdesk" && (info?.computers.length ?? 0) > 0 && (
                         <Select className="!w-52" aria-label={`Which computer is ${it.label}`} value="" onChange={(e) => void changeItem(it.id, { target: e.target.value })}>
@@ -394,6 +399,7 @@ export default function Screens() {
                           {info!.computers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                         </Select>
                       )}
+                      {offline.includes(it.id) && isOpen && <Button size="sm" variant="soft" icon={<RefreshCw size={13} />} disabled={running} onClick={() => void connectAgain(it).then((r) => { if (r.status === "failed") setError(r.note); void look(); }, (e) => setError(problemText(e)))}>Connect again</Button>}
                       {!tabs && buttons}
                       <IconButton label={`Close “${it.label}”`} size={28} disabled={running || !isOpen} className="disabled:opacity-30" onClick={() => void away([it], false)}><X size={14} /></IconButton>
                     </div>
@@ -465,11 +471,39 @@ export default function Screens() {
                 <Segmented size="sm" value={layout.rest} onChange={(rest) => void change(layout.id, { rest })} options={[{ value: "close", label: "Close" }, { value: "minimize", label: "Minimise" }]} />
               </div>
               <p className="text-xs text-muted">Pick a window to change it.</p>
-              <Button variant="danger" size="sm" className="self-start" icon={<Trash2 size={13} />} disabled={running} onClick={() => void remove(layout)}>Delete layout</Button>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" icon={<Copy size={13} />} disabled={running} onClick={() => void copy(layout)}>Duplicate</Button>
+                <Button variant="danger" size="sm" icon={<Trash2 size={13} />} disabled={running} onClick={() => void remove(layout)}>Delete layout</Button>
+              </div>
             </>
           )}
         </Card>
       </div>
+      {layouts.some((l) => l.items.some((i) => i.kind === "rustdesk")) && (
+        <Card className="p-4 flex flex-col gap-4">
+          <div>
+            <h2 className="text-sm font-semibold">Computer tabs</h2>
+            <p className="text-xs text-muted">The same for every computer and every layout. Open tabs change at once.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {TAB_STYLES.map((s) => (
+              <button key={s.id} type="button" aria-pressed={tabs.style === s.id} onClick={() => setTabs({ style: s.id })} className={cx("rounded-xl border p-2.5 flex flex-col gap-2 text-left transition", tabs.style === s.id ? "border-accent bg-[color-mix(in_oklab,var(--accent)_10%,transparent)]" : "border-line hover:border-line-strong")}>
+                <span aria-hidden className="block w-full h-7 rounded-md overflow-hidden pointer-events-none">
+                  <span className="sb-bar !h-7" data-inside data-look={s.id}>
+                    {["Office@pc-1", "Studio@pc-2", "Reception@pc-3"].map((n, i) => <span key={n} className="sb-tab" data-open data-front={i === 0 || undefined} style={{ ["--c" as string]: tabColor(n) }}><span className="flex-1 min-w-0 flex items-center gap-2 pl-3"><span className="sb-dot" /><span className="truncate">{tabName(n, i, tabs.names)}</span></span></span>)}
+                  </span>
+                </span>
+                <span className="text-xs text-fg-2">{s.label}</span>
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs font-medium text-fg-2">Names</p>
+            <Segmented size="sm" value={tabs.names} onChange={(names) => setTabs({ names })} options={[{ value: "full", label: "Full" }, { value: "short", label: "Short" }, { value: "number", label: "Numbers" }]} />
+          </div>
+          <Toggle checked={tabs.reconnect} onChange={(reconnect) => setTabs({ reconnect })} label="Connect again when a computer was offline" description="For computers opened here. When RustDesk has given up, NEXUS closes that window and opens it again: after about a minute, then after 1, 2, 5 and every 10 minutes, and only while you are not typing. A connection the other side ended is left alone." />
+        </Card>
+      )}
       {adding && <AddWindow monitors={monitors} info={info} have={items.map((i) => i.target.replace(/\s/g, ""))} onClose={() => setAdding(false)} onAdd={(more, placed) => { setAdding(false); 
         // what was open keeps its place; the rest goes where there is room
         let all = items;

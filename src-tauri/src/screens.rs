@@ -226,19 +226,22 @@ pub struct Tab {
     pub label: String,
     pub open: bool,
     pub front: bool,
+    /// RustDesk only: "off" when the other computer is offline, "busy" while NEXUS connects again.
+    pub state: &'static str,
 }
 
-/// Show the bar for windows that share a place, or bring it up to date. It goes when the last of them closes.
+/// Show the bar for windows that share a place, or bring it up to date: tabs for those that are open, and for
+/// the `wanted` ones, which are being opened. It goes when the last of them closes.
 #[tauri::command]
-pub async fn screens_bar(app: tauri::AppHandle, group: String, items: Vec<Item>) -> CmdResult<()> {
+pub async fn screens_bar(app: tauri::AppHandle, group: String, items: Vec<Item>, wanted: Vec<String>) -> CmdResult<()> {
     if group.is_empty() || group.len() > 64 || !group.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("This is not a group of windows.".into());
     }
     #[cfg(windows)]
-    return win::bar(&app, &group, items).map_err(|e| e.to_string());
+    return win::bar(&app, &group, items, &wanted).map_err(|e| e.to_string());
     #[cfg(not(windows))]
     {
-        let _ = (app, items);
+        let _ = (app, items, wanted);
         Err(ELSEWHERE.into())
     }
 }
@@ -266,6 +269,52 @@ pub async fn screens_bar_pick(window: tauri::WebviewWindow, id: String) -> CmdRe
     {
         let _ = (window, id);
         Err(ELSEWHERE.into())
+    }
+}
+
+/// Connect again, whether RustDesk has given up or not: a tab's button.
+#[tauri::command]
+pub async fn screens_bar_again(window: tauri::WebviewWindow, id: String) -> CmdResult<Opened> {
+    #[cfg(windows)]
+    {
+        let Some(item) = win::item_of(window.label(), &id) else { return Err("This tab is no longer in the layout.".into()) };
+        return tauri::async_runtime::spawn_blocking(move || win::again(&item)).await.map_err(|e| e.to_string());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, id);
+        Err(ELSEWHERE.into())
+    }
+}
+
+/// The same from the Screens page.
+#[tauri::command]
+pub async fn screens_again(item: Item) -> CmdResult<Opened> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || win::again(&item)).await.map_err(|e| e.to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = item;
+        Err(ELSEWHERE.into())
+    }
+}
+
+/// Whether computers that went offline are connected again by themselves.
+#[tauri::command]
+pub fn screens_auto_reconnect(on: bool) {
+    AUTO.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+static AUTO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The ids of the items whose computer is offline.
+#[tauri::command]
+pub async fn screens_offline(items: Vec<Item>) -> CmdResult<Vec<String>> {
+    #[cfg(windows)]
+    return tauri::async_runtime::spawn_blocking(move || win::offline(&items)).await.map_err(|e| e.to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = items;
+        Ok(Vec::new())
     }
 }
 
@@ -319,12 +368,12 @@ pub async fn screens_open_now(items: Vec<Item>) -> CmdResult<Vec<String>> {
 
 /// Open one item, or bring its window back to its place when it is open already.
 #[tauri::command]
-pub async fn screens_open(item: Item) -> CmdResult<Opened> {
+pub async fn screens_open(app: tauri::AppHandle, item: Item) -> CmdResult<Opened> {
     #[cfg(windows)]
-    return tauri::async_runtime::spawn_blocking(move || win::open(&item)).await.map_err(|e| e.to_string());
+    return tauri::async_runtime::spawn_blocking(move || win::open(&app, &item)).await.map_err(|e| e.to_string());
     #[cfg(not(windows))]
     {
-        let _ = item;
+        let _ = (app, item);
         Err(ELSEWHERE.into())
     }
 }
@@ -343,11 +392,12 @@ pub async fn screens_put_away(items: Vec<Item>, minimize: bool) -> CmdResult<usi
 
 #[cfg(windows)]
 mod win {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::ffi::c_void;
     use std::path::{Path, PathBuf};
     use std::process::Command;
     use std::sync::{LazyLock, Mutex, MutexGuard};
+    use std::sync::atomic::Ordering::Relaxed;
     use std::time::{Duration, Instant};
 
     use windows::core::{w, PCWSTR, PWSTR};
@@ -356,20 +406,48 @@ mod win {
     use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
     use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
     use tauri::{Emitter, Manager};
+    use windows::Win32::System::SystemInformation::GetTickCount;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE,
-        GW_HWNDPREV, GW_OWNER, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, WM_CLOSE, WS_EX_TOOLWINDOW,
+        GW_HWNDPREV, GW_OWNER, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWMINNOACTIVE, SW_SHOWNA, WM_CLOSE, WS_EX_TOOLWINDOW,
         WS_EX_TOPMOST,
     };
 
-    use super::{peer_name, place_of, rustdesk_config, rustdesk_id, title_name, web_address, zone_of, Item, Monitor, OpenWindow, Opened, Peer, Tab, on_its_bar, BAR, BAR_PREFIX, TABS_EVENT};
+    use crate::rustdesk_log::{Links, Tail};
+
+    use super::{peer_name, place_of, rustdesk_config, rustdesk_id, title_name, web_address, zone_of, Item, Monitor, OpenWindow, Opened, Peer, Tab, AUTO, on_its_bar, BAR, BAR_PREFIX, TABS_EVENT};
 
     /// The window NEXUS opened for an item, with its process: Windows uses window numbers again.
     static OURS: LazyLock<Mutex<HashMap<String, (isize, u32)>>> = LazyLock::new(Default::default);
     /// One at a time, so that a new window is never taken for another item's.
     static OPENING: Mutex<()> = Mutex::new(());
+
+    /// What RustDesk's log says about its connections.
+    static LINKS: LazyLock<Mutex<(Links, Tail)>> = LazyLock::new(Default::default);
+    static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+    /// Items being connected again: their tab stays although the window is gone for a moment.
+    static AGAIN: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Default::default);
+    /// By item: how often NEXUS tried, and when it may again.
+    static TRIES: LazyLock<Mutex<HashMap<String, (usize, u64)>>> = LazyLock::new(Default::default);
+    /// RustDesk windows without a bar, to be connected again too.
+    static ALONE: LazyLock<Mutex<Vec<Item>>> = LazyLock::new(Default::default);
+    /// Minutes between tries. The last one goes on.
+    const WAITS: [u64; 4] = [1, 2, 5, 10];
+
+    fn now_ms() -> u64 {
+        START.elapsed().as_millis() as u64
+    }
+    fn read_log() {
+        let Some(dir) = rustdesk_config().and_then(|c| c.parent().map(|p| p.join("log"))) else { return };
+        let now = now_ms();
+        let mut l = lock(&LINKS);
+        for line in l.1.new_lines(&dir) {
+            l.0.line(&line, now);
+        }
+    }
 
     fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
         m.lock().unwrap_or_else(|e| e.into_inner())
@@ -502,14 +580,22 @@ mod win {
             .collect()
     }
 
-    /// The item's own window, if it is still open.
+    /// The window NEXUS opened for an item, if it is still open. Only these get tabs and are connected again:
+    /// a computer opened in RustDesk itself stays as RustDesk shows it.
+    fn ours(item: &Item) -> Option<isize> {
+        let (h, pid) = lock(&OURS).get(&item.id).copied()?;
+        // RustDesk hides a window that is closed, and uses it again
+        if unsafe { IsWindow(hwnd(h)).as_bool() && IsWindowVisible(hwnd(h)).as_bool() } && pid_of(h) == pid {
+            return Some(h);
+        }
+        lock(&OURS).remove(&item.id);
+        None
+    }
+
+    /// The same for what was asked for by name, such as Open and Close: then also one opened by hand.
     fn own(item: &Item, all: &[Win]) -> Option<isize> {
-        let known = lock(&OURS).get(&item.id).copied();
-        if let Some((h, pid)) = known {
-            if unsafe { IsWindow(hwnd(h)) }.as_bool() && pid_of(h) == pid {
-                return Some(h);
-            }
-            lock(&OURS).remove(&item.id);
+        if let Some(h) = ours(item) {
+            return Some(h);
         }
         // a connection opened by hand, or before NEXUS was started again
         if item.kind != "rustdesk" {
@@ -611,11 +697,25 @@ mod win {
         Opened { status: "failed", note: Some(note.into()) }
     }
 
-    pub fn open(item: &Item) -> Opened {
+    pub fn open(app: &tauri::AppHandle, item: &Item) -> Opened {
+        let done = open_it(item);
+        if item.kind == "rustdesk" {
+            watch(app);
+        }
+        done
+    }
+    fn open_it(item: &Item) -> Opened {
         let _one = lock(&OPENING);
         let before = windows();
         if let Some(h) = own(item, &before) {
+            remember(item);
             return settle(item, h, "moved");
+        }
+        if item.kind == "rustdesk" {
+            // from here on its log is followed
+            read_log();
+            lock(&LINKS).0.asked(&item.target, now_ms());
+            remember(item);
         }
         let (exe, args) = match command(item, &before) {
             Ok(c) => c,
@@ -638,6 +738,108 @@ mod win {
             None if item.kind == "rustdesk" => failed("No window of its own appeared. In RustDesk turn off Settings, General, Other, Open connection in new tab, close its window with the tabs, and try again."),
             None => failed("It was started, but no window appeared in time."),
         }
+    }
+
+    fn remember(item: &Item) {
+        if item.kind == "rustdesk" && item.group.is_empty() {
+            let mut alone = lock(&ALONE);
+            alone.retain(|i| i.id != item.id);
+            alone.push(item.clone());
+        }
+    }
+
+    pub fn offline(items: &[Item]) -> Vec<String> {
+        let l = lock(&LINKS);
+        items.iter().filter(|i| i.kind == "rustdesk" && l.0.is_down(&i.target)).map(|i| i.id.clone()).collect()
+    }
+
+    /// Close a connection's window and open it again, where it was, behind what it was behind.
+    pub fn again(item: &Item) -> Opened {
+        if !lock(&AGAIN).insert(item.id.clone()) {
+            return failed("It is being connected already.");
+        }
+        let done = connect_again(item);
+        lock(&AGAIN).remove(&item.id);
+        done
+    }
+    fn connect_again(item: &Item) -> Opened {
+        let Some(h) = own(item, &windows()) else { return open_it(item) };
+        let using = unsafe { GetForegroundWindow() };
+        let (place, zoomed, small) = unsafe { (rect(h), IsZoomed(hwnd(h)).as_bool(), IsIconic(hwnd(h)).as_bool()) };
+        // the tab that is in front of it, if it is not itself in front
+        let beside: Vec<isize> = lock(&BARS).values().find(|b| b.open.contains(&h)).map(|b| b.open.clone()).unwrap_or_default();
+        let front = front_of(&beside).filter(|f| *f != h);
+        if unsafe { PostMessageW(hwnd(h), WM_CLOSE, WPARAM(0), LPARAM(0)) }.is_err() {
+            return failed("Its window could not be closed.");
+        }
+        let asked = Instant::now();
+        while unsafe { IsWindow(hwnd(h)).as_bool() && IsWindowVisible(hwnd(h)).as_bool() } {
+            if asked.elapsed() > Duration::from_secs(6) {
+                return failed("RustDesk did not close its window. It may be asking something.");
+            }
+            wait(100);
+        }
+        wait(400);
+        let done = open_it(item);
+        if let Some(new) = own(item, &windows()) {
+            unsafe {
+                if small {
+                    let _ = ShowWindowAsync(hwnd(new), SW_SHOWMINNOACTIVE);
+                } else if zoomed {
+                    let _ = ShowWindowAsync(hwnd(new), SW_MAXIMIZE);
+                } else if let Some(r) = place {
+                    let _ = SetWindowPos(hwnd(new), HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+                if let Some(f) = front {
+                    let _ = SetWindowPos(hwnd(new), hwnd(f), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+                // back to what was being used
+                if using.0 as isize != h && IsWindow(using).as_bool() {
+                    let _ = SetForegroundWindow(using);
+                }
+            }
+        }
+        done
+    }
+
+    fn untouched_ms() -> u32 {
+        let mut info = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        if unsafe { GetLastInputInfo(&mut info) }.as_bool() {
+            unsafe { GetTickCount() }.wrapping_sub(info.dwTime)
+        } else {
+            0
+        }
+    }
+
+    /// Connects again what RustDesk has given up on: one at a time, and only while nobody is typing, because a
+    /// new window comes to the front for a moment.
+    fn reconnect() {
+        read_log();
+        let mut items: Vec<Item> = lock(&BARS).values().flat_map(|b| b.items.iter().filter(|i| i.kind == "rustdesk").cloned().collect::<Vec<_>>()).collect();
+        {
+            let mut alone = lock(&ALONE);
+            if OPENING.try_lock().is_ok() && lock(&AGAIN).is_empty() {
+                alone.retain(|i| ours(i).is_some());
+            }
+            items.extend(alone.iter().cloned());
+        }
+        let now = now_ms();
+        let due = {
+            let links = lock(&LINKS);
+            let mut tries = lock(&TRIES);
+            tries.retain(|id, _| items.iter().any(|i| i.id == *id && links.0.is_down(&i.target)) || lock(&AGAIN).contains(id));
+            items.into_iter().find(|i| links.0.given_up(&i.target, now) && tries.get(&i.id).is_none_or(|t| t.1 <= now))
+        };
+        let Some(item) = due else { return };
+        if !AUTO.load(Relaxed) || !lock(&AGAIN).is_empty() || ours(&item).is_none() || untouched_ms() < 4_000 {
+            return;
+        }
+        {
+            let mut tries = lock(&TRIES);
+            let t = tries.entry(item.id.clone()).or_insert((0, 0));
+            *t = (t.0 + 1, now + WAITS[t.0.min(WAITS.len() - 1)] * 60_000);
+        }
+        std::thread::spawn(move || again(&item));
     }
 
     /// The window the program opened. Programs that keep to one window give the one they have.
@@ -736,6 +938,8 @@ mod win {
         /// Its open windows, and the one that was in front.
         open: Vec<isize>,
         front: isize,
+        /// Items whose window was open, and how many looks it has been gone since.
+        seen: HashMap<String, u8>,
     }
     /// By window label.
     static BARS: LazyLock<Mutex<HashMap<String, Bar>>> = LazyLock::new(Default::default);
@@ -746,10 +950,12 @@ mod win {
     }
 
     fn tabs(items: &[Item], all: &[Win]) -> Vec<Tab> {
-        let windows: Vec<Option<isize>> = items.iter().map(|i| own(i, all)).collect();
+        let windows: Vec<Option<isize>> = items.iter().map(ours).collect();
         // EnumWindows goes from the front to the back
         let front = all.iter().map(|w| w.h).find(|h| windows.contains(&Some(*h)) && !unsafe { IsIconic(hwnd(*h)) }.as_bool());
-        items.iter().zip(windows).map(|(i, h)| Tab { id: i.id.clone(), label: i.label.clone(), open: h.is_some(), front: h.is_some() && h == front }).collect()
+        let (links, again) = (lock(&LINKS), lock(&AGAIN));
+        let state = |i: &Item| if again.contains(&i.id) { "busy" } else if i.kind == "rustdesk" && links.0.is_down(&i.target) { "off" } else { "" };
+        items.iter().zip(windows).map(|(i, h)| Tab { id: i.id.clone(), label: i.label.clone(), open: h.is_some(), front: h.is_some() && h == front, state: state(i) }).collect()
     }
 
     pub fn tabs_of(label: &str) -> Vec<Tab> {
@@ -757,7 +963,8 @@ mod win {
         tabs(&items, &windows())
     }
 
-    pub fn bar(app: &tauri::AppHandle, group: &str, items: Vec<Item>) -> tauri::Result<()> {
+    pub fn bar(app: &tauri::AppHandle, group: &str, items: Vec<Item>, wanted: &[String]) -> tauri::Result<()> {
+        let items: Vec<Item> = items.into_iter().filter(|i| wanted.contains(&i.id) || lock(&AGAIN).contains(&i.id) || ours(i).is_some()).collect();
         let Some(first) = items.first() else { return Ok(()) };
         let all = monitors();
         let Some(m) = all.iter().find(|m| m.name == first.monitor).or_else(|| all.iter().find(|m| m.primary)).or(all.first()) else { return Ok(()) };
@@ -765,7 +972,7 @@ mod win {
         let inside = items.iter().all(|i| i.kind == "rustdesk");
         let (x, y, cx, cy) = if inside { on_its_bar(x, y, cx, m.scale) } else { (x, y, cx, (BAR * m.scale).round() as i32) };
         let label = format!("{BAR_PREFIX}{group}");
-        lock(&BARS).insert(label.clone(), Bar { items, sent: Vec::new(), empty: 0, inside, open: Vec::new(), front: 0 });
+        lock(&BARS).insert(label.clone(), Bar { items, sent: Vec::new(), empty: 0, inside, open: Vec::new(), front: 0, seen: HashMap::new() });
         let (w, new) = match app.get_webview_window(&label) {
             Some(w) => (w, false),
             None => (
@@ -811,7 +1018,7 @@ mod win {
             }
             return Opened { status: "moved", note: None };
         }
-        let done = open(&item);
+        let done = open_it(&item);
         if let (true, Some(last), Some(h)) = (done.status != "failed", last, own(&item, &windows())) {
             same_place(h, last);
         }
@@ -922,6 +1129,7 @@ mod win {
         let app = app.clone();
         std::thread::spawn(move || loop {
             let all = windows();
+            reconnect();
             let labels: Vec<String> = lock(&BARS).keys().cloned().collect();
             for label in &labels {
                 look(&app, label, &all);
@@ -934,7 +1142,7 @@ mod win {
                 }
             }
             let bars = lock(&BARS);
-            if bars.is_empty() {
+            if bars.is_empty() && lock(&ALONE).is_empty() {
                 *lock(&WATCHING) = false;
                 return;
             }
@@ -947,8 +1155,27 @@ mod win {
             lock(&BARS).remove(label);
             return;
         };
+        // a closed window takes its tab with it; one that did not open yet keeps its tab
+        let closed: Vec<String> = {
+            let here: Vec<(String, bool)> = items.iter().map(|i| (i.id.clone(), ours(i).is_some())).collect();
+            let again = lock(&AGAIN).clone();
+            let mut bars = lock(&BARS);
+            let Some(b) = bars.get_mut(label) else { return };
+            for (id, open) in here {
+                if open || again.contains(&id) {
+                    b.seen.insert(id, 0);
+                } else if let Some(n) = b.seen.get_mut(&id) {
+                    *n += 1;
+                }
+            }
+            let closed: Vec<String> = b.seen.iter().filter(|(_, n)| **n >= 2).map(|(id, _)| id.clone()).collect();
+            b.seen.retain(|id, _| !closed.contains(id));
+            b.items.retain(|i| !closed.contains(&i.id));
+            closed
+        };
+        let items: Vec<Item> = items.into_iter().filter(|i| !closed.contains(&i.id)).collect();
         let now = tabs(&items, all);
-        let open: Vec<isize> = items.iter().filter_map(|i| own(i, all)).collect();
+        let open: Vec<isize> = items.iter().filter_map(ours).collect();
         let opening = OPENING.try_lock().is_err();
         let (changed, over, inside) = {
             let mut bars = lock(&BARS);
@@ -959,7 +1186,7 @@ mod win {
                 b.sent.clone_from(&now);
             }
             b.open.clone_from(&open);
-            (changed, b.empty >= 4, b.inside)
+            (changed, b.empty >= 4 || b.items.is_empty(), b.inside)
         };
         if over {
             lock(&BARS).remove(label);

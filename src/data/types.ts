@@ -5,7 +5,7 @@ import type { Routine } from "@/lib/routine";
 import type { ReleaseLimit } from "@/lib/releaseControl";
 import type { ArchiveRules, TaskDelays } from "@/lib/staleTasks";
 import type { AmbientSettings } from "@/lib/ambient";
-import type { ScreenLayout } from "@/lib/screens";
+import type { ScreenLayout, ScreenTabs } from "@/lib/screens";
 
 /** fifo: in the order tasks were added. priority: critical first. shortest: quickest first. deadline: nearest deadline first. */
 export type SchedOrder = "fifo" | "priority" | "shortest" | "deadline";
@@ -336,6 +336,8 @@ export interface Settings {
   asleepSpells: [number, number][];
   /** Windows to open together, each in its place on a screen. 1.1.75. */
   screenLayouts: ScreenLayout[];
+  /** The tabs of computers that share a place. 1.1.76. */
+  screenTabs: ScreenTabs;
   /** Ambient mode: drift between overview pages when the app is left alone. */
   ambient: AmbientSettings;
   /** The version that ran last time, to notice an update. */

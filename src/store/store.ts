@@ -42,7 +42,7 @@ import { formatTime, formatWithZone } from "@/lib/time";
 import type { ImportedTask } from "@/lib/taskImport";
 import { heldBlock, planPostpone, type PostponePlan, type PostponeTo } from "@/lib/smart/postpone";
 import { DEFAULT_RELEASE_LIMIT, normalizeReleaseLimit } from "@/lib/releaseControl";
-import { normalizeLayouts } from "@/lib/screens";
+import { DEFAULT_TABS, normalizeLayouts, normalizeTabs } from "@/lib/screens";
 import { DEFAULT_ARCHIVE_RULES, hadItsTurn, normalizeArchiveRules, noteMove, staleReason, type TaskDelay } from "@/lib/staleTasks";
 import type { SchedOrder } from "@/data/types";
 
@@ -71,6 +71,7 @@ export const DEFAULT_SETTINGS: Settings = {
   turnsCounted: false,
   asleepSpells: [],
   screenLayouts: [],
+  screenTabs: DEFAULT_TABS,
   ambient: DEFAULT_AMBIENT,
   lastVersion: null,
   previousVersion: null,
@@ -364,6 +365,7 @@ function mergeSettings(raw: Partial<Settings>): Settings {
   s.archiveRules = normalizeArchiveRules(raw.archiveRules);
   if (!Array.isArray(s.asleepSpells)) s.asleepSpells = [];
   s.screenLayouts = normalizeLayouts(raw.screenLayouts);
+  s.screenTabs = normalizeTabs(raw.screenTabs);
   s.sleepWhenAway = normalizeSleep(raw.sleepWhenAway);
   s.releaseLimit = normalizeReleaseLimit(raw.releaseLimit);
   if (!s.taskDelays || typeof s.taskDelays !== "object" || Array.isArray(s.taskDelays)) s.taskDelays = {};

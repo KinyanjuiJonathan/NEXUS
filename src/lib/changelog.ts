@@ -16,7 +16,12 @@ export const CHANGELOG: Release[] = [
     title: "RustDesk computers by name, several in one place",
     changes: [
       "Screens: RustDesk computers are found by their name, so no ID has to be typed. Layouts you saved before get their IDs by themselves.",
-      "Screens: put several computers in one place, as tabs. The tabs are on RustDesk's own bar, left of its + and window buttons, so there is one bar. They follow the window when you move it, and a closed one opens when you press its tab.",
+      "Screens: put several computers in one place, as tabs. The tabs are on RustDesk's own bar, left of its + and window buttons, so there is one bar. They follow the window when you move it.",
+      "Screens: close a tab and the connection closes and its tab goes. The computer stays in the saved layout, so Open brings it back.",
+      "Screens: a computer that went offline is marked red and connected again by itself after some time. This can be switched off, and its tab has a button to do it at once.",
+      "Screens: a computer you open in RustDesk itself stays a normal RustDesk window.",
+      "Screens is on the Dashboard instead of in the side menu: all your saved layouts in a row that scrolls, each with an Open button.",
+      "Screens: suggested arrangements, four tab designs for all computers, Duplicate, and Switch to this, which puts your other layout away first.",
       "Screens: choose computers from RustDesk's own list, several at once.",
       "Screens: cards stand where the windows are; some were drawn a little to the side.",
       "Release control refreshes by itself, every minute and when you come back to NEXUS, and Preview always takes the newest build. After a version was built again it could say that the download did not match its checksum.",

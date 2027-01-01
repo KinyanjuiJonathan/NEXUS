@@ -39,6 +39,7 @@ mod hello;
 #[cfg(windows)]
 mod win_hello;
 mod sleep;
+mod rustdesk_log;
 mod screens;
 
 use std::sync::atomic::Ordering;
@@ -321,6 +322,10 @@ pub fn run() {
             screens::screens_bar_tabs,
             screens::screens_bar_pick,
             screens::screens_bar_close,
+            screens::screens_bar_again,
+            screens::screens_again,
+            screens::screens_auto_reconnect,
+            screens::screens_offline,
             relay::relay_point,
             relay::relay_clipboard,
             relay::relay_copy,
