@@ -2,6 +2,15 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.76 (1 January 2027)
+
+**RustDesk computers by name, several in one place**
+- Screens: a RustDesk window shows the computer's name, not its ID, so windows saved with Save what is open asked for an ID. NEXUS now finds the ID by that name in the list RustDesk keeps on this PC. It uses the names and IDs only; passwords stay with RustDesk. Layouts saved by 1.1.75 are filled in by themselves. A computer that is not found can be chosen from a list.
+- Screens: several computers can share one place, as tabs. Their windows lie in the same spot, with a bar above them: press a tab to bring that computer to the front, or to open it when it is closed. The bar goes when the last of them closes. Open them, Only these and moving the card work for all of them at once.
+- Screens, Add a window: RustDesk's computers are listed by name, and several can be added at once, together as tabs or each by itself.
+- Screens: says so when RustDesk is set to open every connection in one window. That setting has to be off for windows to get their own places.
+- Screens: RustDesk's own window with the list of computers is saved as a program. A window is put back in its place when the program moves it just after opening. Cards were drawn to the side when they only shared their left edge; they now stand where the windows are.
+
 ## v1.1.75 (31 December 2026)
 
 **A calmer calendar and a work order that follows**

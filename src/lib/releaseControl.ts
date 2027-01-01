@@ -87,6 +87,11 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.76": [
+    { id: "rustdesk-names", title: "RustDesk computers by name", how: "In RustDesk turn off Settings, General, Other, Open connection in new tab, and close its window with the tabs. Open Screens: your computers no longer ask for an ID. Press Open on one of them: it opens in its place.", open: "screens" },
+    { id: "rustdesk-tabs", title: "Several computers in one place", how: "In Screens press Add a window, RustDesk, tick three computers and leave Put these in one place on. Press Open them: all three open in the same spot, with a bar above. Press the tabs to switch between them, close one with its X, and press its tab to open it again.", open: "screens" },
+    { id: "only-these", title: "Only these", how: "Press Only these on a group: its computers stay and the other windows of the layout close. Then press Open all.", open: "screens" },
+  ],
   "1.1.75": [
     { id: "no-repeats", title: "Each task once on the calendar", how: "Open the calendar in Week. Nothing is listed above the cards any more: every planned task is only its card. Look at Day, Month and Agenda too.", open: "calendar" },
     { id: "work-order-time", title: "The work order follows a changed time", how: "Open Tasks, Work order. Click a task of 3 hours, change its minutes to 120 and save. It now takes 2 hours in the list, and the tasks after it start earlier. Undo puts it back.", open: "tasks" },

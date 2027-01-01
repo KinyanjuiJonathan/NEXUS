@@ -12,10 +12,11 @@ const RegionPicker = lazy(() => import("./region/RegionPicker"));
 const RegionFrame = lazy(() => import("./region/RegionFrame"));
 const TypeQuestApp = lazy(() => import("./typequest"));
 const LabApp = lazy(() => import("./lab/LabApp"));
+const ScreensBar = lazy(() => import("./screens-bar"));
 
-async function detectWindow(): Promise<"main" | "overlay" | "region" | "frame" | "typequest" | "lab"> {
+async function detectWindow(): Promise<"main" | "overlay" | "region" | "frame" | "typequest" | "lab" | "tabs"> {
   // one picker window per monitor: region-0, region-1, …
-  const named = (label: string | null) => (label === "overlay" ? "overlay" : label === "frame" ? "frame" : label === "typequest" ? "typequest" : label === "lab" ? "lab" : label?.startsWith("region") ? "region" : "main");
+  const named = (label: string | null) => (label === "overlay" ? "overlay" : label === "frame" ? "frame" : label === "typequest" ? "typequest" : label === "lab" ? "lab" : label?.startsWith("region") ? "region" : label?.startsWith("tabs") ? "tabs" : "main");
   if (isTauri()) {
     const { getCurrentWebviewWindow } = await import("@tauri-apps/api/webviewWindow");
     return named(getCurrentWebviewWindow().label);
@@ -44,6 +45,15 @@ async function boot() {
     createRoot(document.getElementById("root")!).render(
       <Suspense fallback={null}>
         <RegionPicker />
+      </Suspense>,
+    );
+    return;
+  }
+  if (kind === "tabs") {
+    // The bar above windows that share a place (Screens): no data, no app shell.
+    createRoot(document.getElementById("root")!).render(
+      <Suspense fallback={null}>
+        <ScreensBar />
       </Suspense>,
     );
     return;

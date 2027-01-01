@@ -11,6 +11,17 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.76",
+    date: "2027-01-01",
+    title: "RustDesk computers by name, several in one place",
+    changes: [
+      "Screens: RustDesk computers are found by their name, so no ID has to be typed. Layouts you saved before get their IDs by themselves.",
+      "Screens: put several computers in one place, as tabs. A bar above them switches between them, and a closed one opens when you press its tab.",
+      "Screens: choose computers from RustDesk's own list, several at once.",
+      "Screens: cards stand where the windows are; some were drawn a little to the side.",
+    ],
+  },
+  {
     version: "1.1.75",
     date: "2026-12-31",
     title: "A calmer calendar and a work order that follows",

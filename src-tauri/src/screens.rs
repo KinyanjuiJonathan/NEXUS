@@ -27,6 +27,12 @@ pub struct Item {
     pub target: String,
     pub monitor: String,
     pub zone: Zone,
+    /// Windows with the same group share one place, as tabs under a bar. Empty: a window by itself.
+    #[serde(default)]
+    pub group: String,
+    /// Its name on that bar.
+    #[serde(default)]
+    pub label: String,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -37,7 +43,13 @@ pub struct Monitor {
     pub w: i32,
     pub h: i32,
     pub primary: bool,
+    /// 1.0 at 100 %, 1.5 at 150 %.
+    pub scale: f64,
 }
+
+/// How high the bar above windows that share a place is, before the monitor's scale.
+#[cfg_attr(not(windows), allow(dead_code))]
+const BAR: f64 = 34.0;
 
 #[derive(Clone, Debug, Serialize)]
 pub struct OpenWindow {
@@ -80,6 +92,186 @@ fn rustdesk_id(s: &str) -> Option<&str> {
 fn web_address(s: &str) -> Option<&str> {
     let low = s.to_ascii_lowercase();
     ((low.starts_with("https://") || low.starts_with("http://")) && !s.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"')).then_some(s)
+}
+
+// ---------------------------------------------------------------- RustDesk's computers
+
+/// A computer RustDesk knows, by the name its windows carry.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Computer {
+    pub id: String,
+    pub name: String,
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct RustDesk {
+    /// Where its program is, if it was found.
+    pub program: Option<String>,
+    /// Whether it opens connections as tabs of one window (its own default). Then none gets a window of its own.
+    pub tabs: bool,
+    /// Last used first.
+    pub computers: Vec<Computer>,
+}
+
+/// What is read of the file RustDesk keeps for each computer. Everything else in it, the password too, is skipped.
+#[derive(Default, Deserialize)]
+struct Peer {
+    #[serde(default)]
+    info: PeerInfo,
+    #[serde(default)]
+    options: PeerOptions,
+}
+#[derive(Default, Deserialize)]
+struct PeerInfo {
+    #[serde(default)]
+    hostname: String,
+}
+#[derive(Default, Deserialize)]
+struct PeerOptions {
+    #[serde(default)]
+    alias: String,
+}
+
+/// The name RustDesk puts on a connection's tab and window: the alias or the ID, with the computer's own name.
+fn peer_name(id: &str, alias: &str, hostname: &str) -> String {
+    let label = if alias.is_empty() { id } else { alias };
+    if hostname.is_empty() || label.to_lowercase().contains(&hostname.to_lowercase()) {
+        label.into()
+    } else {
+        format!("{label}@{hostname}")
+    }
+}
+
+fn computers_in(config: &std::path::Path) -> Vec<Computer> {
+    let Ok(dir) = std::fs::read_dir(config.join("peers")) else { return Vec::new() };
+    let mut found: Vec<(std::time::SystemTime, Computer)> = dir
+        .flatten()
+        .filter_map(|f| {
+            let path = f.path();
+            let id = path.file_stem()?.to_str()?.to_string();
+            if path.extension()?.to_str()? != "toml" || rustdesk_id(&id).is_none() || id.starts_with("base64_") {
+                return None;
+            }
+            let peer: Peer = toml::from_str(&std::fs::read_to_string(&path).ok()?).unwrap_or_default();
+            let used = f.metadata().and_then(|m| m.modified()).unwrap_or(std::time::UNIX_EPOCH);
+            Some((used, Computer { name: peer_name(&id, peer.options.alias.trim(), peer.info.hostname.trim()), id }))
+        })
+        .collect();
+    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.into_iter().map(|(_, c)| c).collect()
+}
+
+/// RustDesk's "Open connection in new tab" is on unless it was turned off.
+fn opens_tabs(config: &std::path::Path) -> bool {
+    #[derive(Default, Deserialize)]
+    struct Local {
+        #[serde(default)]
+        options: std::collections::HashMap<String, toml::Value>,
+    }
+    let local: Local = std::fs::read_to_string(config.join("RustDesk_local.toml")).ok().and_then(|s| toml::from_str(&s).ok()).unwrap_or_default();
+    local.options.get("enable-open-new-connections-in-tabs").and_then(|v| v.as_str()) != Some("N")
+}
+
+/// A window's title without what RustDesk adds to the connection's name.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn title_name(title: &str) -> &str {
+    title.split(" - Remote Desktop").next().unwrap_or(title).trim()
+}
+
+fn rustdesk_config() -> Option<std::path::PathBuf> {
+    std::env::var_os("APPDATA").map(|d| std::path::Path::new(&d).join("RustDesk").join("config"))
+}
+
+/// The computers RustDesk knows on this PC, so that nobody has to type an ID.
+#[tauri::command]
+pub async fn screens_computers() -> CmdResult<RustDesk> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let config = rustdesk_config();
+        RustDesk {
+            #[cfg(windows)]
+            program: win::rustdesk_program(),
+            #[cfg(not(windows))]
+            program: None,
+            tabs: config.as_deref().is_some_and(opens_tabs),
+            computers: config.as_deref().map(computers_in).unwrap_or_default(),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+// ---------------------------------------------------------------- the bar above windows that share a place
+
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const BAR_PREFIX: &str = "tabs-";
+/// Sent to a bar when its tabs changed (payload: `Vec<Tab>`).
+#[cfg_attr(not(windows), allow(dead_code))]
+const TABS_EVENT: &str = "nexus://tabs";
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Tab {
+    pub id: String,
+    pub label: String,
+    pub open: bool,
+    pub front: bool,
+}
+
+/// Show the bar for windows that share a place, or bring it up to date. It goes when the last of them closes.
+#[tauri::command]
+pub async fn screens_bar(app: tauri::AppHandle, group: String, items: Vec<Item>) -> CmdResult<()> {
+    if group.is_empty() || group.len() > 64 || !group.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("This is not a group of windows.".into());
+    }
+    #[cfg(windows)]
+    return win::bar(&app, &group, items).map_err(|e| e.to_string());
+    #[cfg(not(windows))]
+    {
+        let _ = (app, items);
+        Err(ELSEWHERE.into())
+    }
+}
+
+#[tauri::command]
+pub async fn screens_bar_tabs(window: tauri::WebviewWindow) -> CmdResult<Vec<Tab>> {
+    #[cfg(windows)]
+    return Ok(win::tabs_of(window.label()));
+    #[cfg(not(windows))]
+    {
+        let _ = window;
+        Err(ELSEWHERE.into())
+    }
+}
+
+/// A tab was pressed: bring its window to the front, opening it first when it is closed.
+#[tauri::command]
+pub async fn screens_bar_pick(window: tauri::WebviewWindow, id: String) -> CmdResult<Opened> {
+    #[cfg(windows)]
+    {
+        let label = window.label().to_string();
+        return tauri::async_runtime::spawn_blocking(move || win::pick(&label, &id)).await.map_err(|e| e.to_string());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, id);
+        Err(ELSEWHERE.into())
+    }
+}
+
+/// The X of a tab: close its window.
+#[tauri::command]
+pub async fn screens_bar_close(window: tauri::WebviewWindow, id: String) -> CmdResult<()> {
+    #[cfg(windows)]
+    {
+        if let Some(item) = win::item_of(window.label(), &id) {
+            win::put_away(&[item], false);
+        }
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, id);
+        Err(ELSEWHERE.into())
+    }
 }
 
 #[cfg(not(windows))]
@@ -151,13 +343,15 @@ mod win {
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS};
     use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, MonitorFromWindow, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
     use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
+    use tauri::{Emitter, Manager};
+    use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
     use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE};
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE,
-        GW_OWNER, HWND_TOP, SWP_ASYNCWINDOWPOS, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW,
+        EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE,
+        GW_OWNER, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW,
     };
 
-    use super::{place_of, rustdesk_id, web_address, zone_of, Item, Monitor, OpenWindow, Opened};
+    use super::{peer_name, place_of, rustdesk_config, rustdesk_id, title_name, web_address, zone_of, Item, Monitor, OpenWindow, Opened, Peer, Tab, BAR, BAR_PREFIX, TABS_EVENT};
 
     /// The window NEXUS opened for an item, with its process: Windows uses window numbers again.
     static OURS: LazyLock<Mutex<HashMap<String, (isize, u32)>>> = LazyLock::new(Default::default);
@@ -186,7 +380,9 @@ mod win {
             return None;
         }
         let r = info.monitorInfo.rcWork;
-        Some(Monitor { name: wide(&info.szDevice), x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, primary: info.monitorInfo.dwFlags & 1 != 0 })
+        let (mut dpi, mut dpi_y) = (96u32, 96u32);
+        let _ = unsafe { GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &mut dpi, &mut dpi_y) };
+        Some(Monitor { name: wide(&info.szDevice), x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top, primary: info.monitorInfo.dwFlags & 1 != 0, scale: f64::from(dpi.max(48)) / 96.0 })
     }
 
     unsafe extern "system" fn add_monitor(m: HMONITOR, _: HDC, _: *mut RECT, list: LPARAM) -> BOOL {
@@ -306,10 +502,30 @@ mod win {
         if item.kind != "rustdesk" {
             return None;
         }
-        all.iter().find(|w| is_connection(w, &item.target)).map(|w| w.h)
+        let name = window_name(&item.target);
+        all.iter().find(|w| is_connection(w, &item.target, name.as_deref())).map(|w| w.h)
     }
-    fn is_connection(w: &Win, id: &str) -> bool {
-        file_name(&w.program).starts_with("rustdesk") && !id.is_empty() && w.title.replace(' ', "").contains(id)
+
+    /// The name RustDesk's window for this ID carries, read from the file it keeps for that computer.
+    fn window_name(id: &str) -> Option<String> {
+        let id = rustdesk_id(id).filter(|i| !i.contains(':'))?;
+        let text = std::fs::read_to_string(rustdesk_config()?.join("peers").join(format!("{id}.toml"))).ok()?;
+        let peer: Peer = toml::from_str(&text).ok()?;
+        Some(peer_name(id, peer.options.alias.trim(), peer.info.hostname.trim()))
+    }
+    fn is_rustdesk(w: &Win) -> bool {
+        file_name(&w.program).starts_with("rustdesk")
+    }
+    /// RustDesk's own window, with the list of computers.
+    fn is_rustdesk_main(w: &Win) -> bool {
+        is_rustdesk(w) && w.title.trim().eq_ignore_ascii_case("rustdesk")
+    }
+    fn is_connection(w: &Win, id: &str, name: Option<&str>) -> bool {
+        if !is_rustdesk(w) || is_rustdesk_main(w) || id.is_empty() {
+            return false;
+        }
+        let title = title_name(&w.title);
+        name.is_some_and(|n| n.eq_ignore_ascii_case(title)) || title.replace(' ', "").split('@').next() == Some(id)
     }
 
     pub fn open_now(items: &[Item]) -> Vec<String> {
@@ -333,6 +549,10 @@ mod win {
     }
 
     // ------------------------------------------------------------ opening
+
+    pub fn rustdesk_program() -> Option<String> {
+        rustdesk(&windows()).map(|p| p.to_string_lossy().into_owned())
+    }
 
     fn rustdesk(all: &[Win]) -> Option<PathBuf> {
         if let Some(w) = all.iter().find(|w| file_name(&w.program) == "rustdesk.exe") {
@@ -402,7 +622,7 @@ mod win {
         }
         match new_window(item, &exe, &before) {
             Some(h) => settle(item, h, "opened"),
-            None if item.kind == "rustdesk" => failed("No window of its own appeared. In RustDesk turn off Settings, General, Other, Open connection in new tab, and check the ID."),
+            None if item.kind == "rustdesk" => failed("No window of its own appeared. In RustDesk turn off Settings, General, Other, Open connection in new tab, close its window with the tabs, and try again."),
             None => failed("It was started, but no window appeared in time."),
         }
     }
@@ -410,6 +630,7 @@ mod win {
     /// The window the program opened. Programs that keep to one window give the one they have.
     fn new_window(item: &Item, exe: &Path, before: &[Win]) -> Option<isize> {
         let name = file_name(&exe.to_string_lossy());
+        let connection = if item.kind == "rustdesk" { window_name(&item.target) } else { None };
         let started = Instant::now();
         let limit = Duration::from_secs(20);
         while started.elapsed() < limit {
@@ -420,7 +641,9 @@ mod win {
             let fresh = |w: &&&Win| !before.iter().any(|b| b.h == w.h);
             let found = if item.kind == "rustdesk" {
                 // the ID in the title says it for certain; RustDesk's own main window is never it
-                mine.iter().find(|w| is_connection(w, &item.target)).or_else(|| mine.iter().filter(fresh).find(|w| started.elapsed() > Duration::from_secs(5) && !w.title.trim().eq_ignore_ascii_case("rustdesk")))
+                mine.iter().find(|w| is_connection(w, &item.target, connection.as_deref())).or_else(|| mine.iter().filter(fresh).find(|w| started.elapsed() > Duration::from_secs(5) && !is_rustdesk_main(w)))
+            } else if name.starts_with("rustdesk") {
+                mine.iter().find(|w| is_rustdesk_main(w))
             } else {
                 mine.iter().find(fresh).or_else(|| if started.elapsed() > Duration::from_secs(8) { mine.first() } else { None })
             };
@@ -442,16 +665,28 @@ mod win {
         let Some(m) = chosen.or_else(|| all.iter().find(|m| m.primary)).or(all.first()) else {
             return failed("No monitor was found.");
         };
-        if let Err(e) = put(h, m, item.zone) {
+        // windows that share a place leave room for their bar
+        let bar = if item.group.is_empty() { 0 } else { (BAR * m.scale).round() as i32 };
+        let mut done = put(h, m, item.zone, bar);
+        if done.is_ok() && status == "opened" {
+            // some programs, RustDesk too, go back to their last place a moment after they open
+            wait(900);
+            let (x, y, _, _) = place_of(m, item.zone);
+            if seen(h).is_some_and(|r| (r.left - x).abs() > 12 || (r.top - y - bar).abs() > 12) {
+                done = put(h, m, item.zone, bar);
+            }
+        }
+        if let Err(e) = done {
             return failed(if e.code().0 as u32 == 0x8007_0005 { "It is open, but it runs as administrator, and Windows does not let NEXUS move it.".to_string() } else { format!("It is open, but it could not be moved: {}", e.message()) });
         }
         Opened { status, note: chosen.is_none().then(|| "Its monitor is not connected, so it is on the main one.".to_string()) }
     }
 
-    fn put(h: isize, m: &Monitor, zone: super::Zone) -> windows::core::Result<()> {
+    fn put(h: isize, m: &Monitor, zone: super::Zone, bar: i32) -> windows::core::Result<()> {
         let w = hwnd(h);
         let (x, y, cx, cy) = place_of(m, zone);
-        let whole = zone.x < 0.01 && zone.y < 0.01 && zone.w > 0.99 && zone.h > 0.99;
+        let (y, cy) = (y + bar, (cy - bar).max(90));
+        let whole = bar == 0 && zone.x < 0.01 && zone.y < 0.01 && zone.w > 0.99 && zone.h > 0.99;
         unsafe {
             if IsIconic(w).as_bool() || IsZoomed(w).as_bool() {
                 let _ = ShowWindowAsync(w, SW_RESTORE);
@@ -475,6 +710,155 @@ mod win {
         }
         Ok(())
     }
+
+    // ------------------------------------------------------------ the bars
+
+    struct Bar {
+        items: Vec<Item>,
+        sent: Vec<Tab>,
+        /// Looks in a row at which none of its windows was open.
+        empty: u8,
+    }
+    /// By window label.
+    static BARS: LazyLock<Mutex<HashMap<String, Bar>>> = LazyLock::new(Default::default);
+    static WATCHING: Mutex<bool> = Mutex::new(false);
+
+    pub fn item_of(label: &str, id: &str) -> Option<Item> {
+        lock(&BARS).get(label)?.items.iter().find(|i| i.id == id).cloned()
+    }
+
+    fn tabs(items: &[Item], all: &[Win]) -> Vec<Tab> {
+        let windows: Vec<Option<isize>> = items.iter().map(|i| own(i, all)).collect();
+        // EnumWindows goes from the front to the back
+        let front = all.iter().map(|w| w.h).find(|h| windows.contains(&Some(*h)) && !unsafe { IsIconic(hwnd(*h)) }.as_bool());
+        items.iter().zip(windows).map(|(i, h)| Tab { id: i.id.clone(), label: i.label.clone(), open: h.is_some(), front: h.is_some() && h == front }).collect()
+    }
+
+    pub fn tabs_of(label: &str) -> Vec<Tab> {
+        let items = lock(&BARS).get(label).map(|b| b.items.clone()).unwrap_or_default();
+        tabs(&items, &windows())
+    }
+
+    pub fn bar(app: &tauri::AppHandle, group: &str, items: Vec<Item>) -> tauri::Result<()> {
+        let Some(first) = items.first() else { return Ok(()) };
+        let all = monitors();
+        let Some(m) = all.iter().find(|m| m.name == first.monitor).or_else(|| all.iter().find(|m| m.primary)).or(all.first()) else { return Ok(()) };
+        let (x, y, cx, _) = place_of(m, first.zone);
+        let label = format!("{BAR_PREFIX}{group}");
+        lock(&BARS).insert(label.clone(), Bar { items, sent: Vec::new(), empty: 0 });
+        let (w, new) = match app.get_webview_window(&label) {
+            Some(w) => (w, false),
+            None => (
+                tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::App("index.html?window=tabs".into()))
+                    .title("NEXUS tabs")
+                    .inner_size(400.0, BAR)
+                    .decorations(false)
+                    .resizable(false)
+                    .shadow(false)
+                    .skip_taskbar(true)
+                    .focused(false)
+                    .visible(false)
+                    .background_color(tauri::window::Color(10, 15, 28, 255))
+                    .build()?,
+                true,
+            ),
+        };
+        // twice: moving to a monitor with another scale changes the size
+        for _ in 0..2 {
+            w.set_position(tauri::PhysicalPosition::new(x, y))?;
+            w.set_size(tauri::PhysicalSize::new(cx.max(1) as u32, (BAR * m.scale).round() as u32))?;
+        }
+        if new {
+            w.show()?;
+        }
+        watch(app);
+        Ok(())
+    }
+
+    pub fn pick(label: &str, id: &str) -> Opened {
+        let Some(item) = item_of(label, id) else { return failed("This tab is no longer in the layout.") };
+        if let Some(h) = own(&item, &windows()) {
+            unsafe {
+                if IsIconic(hwnd(h)).as_bool() {
+                    let _ = ShowWindowAsync(hwnd(h), SW_RESTORE);
+                }
+                let _ = SetForegroundWindow(hwnd(h));
+            }
+            return Opened { status: "moved", note: None };
+        }
+        open(&item)
+    }
+
+    /// Keeps the bars in step with their windows for as long as there are bars. A thread of its own:
+    /// timers in a hidden web page are slowed down.
+    fn watch(app: &tauri::AppHandle) {
+        let mut on = lock(&WATCHING);
+        if *on {
+            return;
+        }
+        *on = true;
+        drop(on);
+        let app = app.clone();
+        std::thread::spawn(move || loop {
+            wait(600);
+            let all = windows();
+            let labels: Vec<String> = lock(&BARS).keys().cloned().collect();
+            for label in labels {
+                look(&app, &label, &all);
+            }
+            let bars = lock(&BARS);
+            if bars.is_empty() {
+                *lock(&WATCHING) = false;
+                return;
+            }
+        });
+    }
+
+    fn look(app: &tauri::AppHandle, label: &str, all: &[Win]) {
+        let Some(items) = lock(&BARS).get(label).map(|b| b.items.clone()) else { return };
+        let Some(w) = app.get_webview_window(label) else {
+            lock(&BARS).remove(label);
+            return;
+        };
+        let now = tabs(&items, all);
+        let open: Vec<isize> = items.iter().filter_map(|i| own(i, all)).collect();
+        let opening = OPENING.try_lock().is_err();
+        let (changed, over) = {
+            let mut bars = lock(&BARS);
+            let Some(b) = bars.get_mut(label) else { return };
+            b.empty = if open.is_empty() && !opening { b.empty.saturating_add(1) } else { 0 };
+            let changed = b.sent != now;
+            if changed {
+                b.sent.clone_from(&now);
+            }
+            (changed, b.empty >= 4)
+        };
+        if over {
+            lock(&BARS).remove(label);
+            let _ = w.close();
+            return;
+        }
+        if changed {
+            let _ = app.emit_to(label, TABS_EVENT, &now);
+        }
+        // it goes away with its windows when they are all minimised
+        let any = open.is_empty() || open.iter().any(|h| !unsafe { IsIconic(hwnd(*h)) }.as_bool());
+        let shown = w.is_visible().unwrap_or(true);
+        if any != shown {
+            let _ = if any { w.show() } else { w.hide() };
+        }
+        // and comes up with them; not over one that fills the screen
+        let front = unsafe { GetForegroundWindow() }.0 as isize;
+        if any && open.contains(&front) {
+            if let (Ok(at), Ok(size), Some(r)) = (w.outer_position(), w.outer_size(), seen(front)) {
+                if r.top >= at.y + size.height as i32 - 4 {
+                    if let Ok(h) = w.hwnd() {
+                        let _ = unsafe { SetWindowPos(hwnd(h.0 as isize), HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS) };
+                    }
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -482,7 +866,7 @@ mod tests {
     use super::*;
 
     fn screen() -> Monitor {
-        Monitor { name: "B".into(), x: -1920, y: 40, w: 1920, h: 1040, primary: false }
+        Monitor { name: "B".into(), x: -1920, y: 40, w: 1920, h: 1040, primary: false, scale: 1.0 }
     }
 
     #[test]
@@ -495,6 +879,30 @@ mod tests {
         let third = |i: f64| place_of(&screen(), Zone { x: i / 3.0, y: 0.0, w: 1.0 / 3.0, h: 1.0 });
         assert_eq!(third(0.0).0 + third(0.0).2, third(1.0).0);
         assert_eq!(third(2.0).0 + third(2.0).2, 0);
+    }
+
+    #[test]
+    fn rustdesk_computers_are_found_by_the_name_of_their_window() {
+        let dir = std::env::temp_dir().join(format!("nexus-rustdesk-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("peers")).expect("dir");
+        let put = |id: &str, text: &str| std::fs::write(dir.join("peers").join(format!("{id}.toml")), text).expect("write");
+        put("123456789", "password = [1, 2, 3]\nview_style = 'adaptive'\n\n[options]\nalias = 'Office- Ann'\nos-password = 'x'\n\n[info]\nusername = 'ann'\nhostname = 'lenovom'\nplatform = 'Windows'\n");
+        put("987654321", "password = []\n\n[info]\nusername = ''\nhostname = 'studio'\n");
+        put("555000111", "not toml at all [");
+        std::fs::write(dir.join("peers").join("notes.txt"), "").expect("write");
+        let mut all = computers_in(&dir);
+        all.sort_by(|a, b| a.id.cmp(&b.id));
+        let names: Vec<_> = all.iter().map(|c| (c.id.as_str(), c.name.as_str())).collect();
+        assert_eq!(names, vec![("123456789", "Office- Ann@lenovom"), ("555000111", "555000111"), ("987654321", "987654321@studio")]);
+        assert_eq!(title_name("Office- Ann@lenovom - Remote Desktop - RustDesk"), "Office- Ann@lenovom");
+        assert_eq!(peer_name("1", "Studio PC", "studio"), "Studio PC");
+        // tabs are RustDesk's default
+        assert!(opens_tabs(&dir));
+        std::fs::write(dir.join("RustDesk_local.toml"), "remote_id = ''\n[options]\nenable-open-new-connections-in-tabs = 'N'\n").expect("write");
+        assert!(!opens_tabs(&dir));
+        assert!(computers_in(&dir.join("none")).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
