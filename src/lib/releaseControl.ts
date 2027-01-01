@@ -89,7 +89,7 @@ export interface ReleaseCheck {
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
   "1.1.76": [
     { id: "rustdesk-names", title: "RustDesk computers by name", how: "In RustDesk turn off Settings, General, Other, Open connection in new tab, and close its window with the tabs. Open Screens: your computers no longer ask for an ID. Press Open on one of them: it opens in its place.", open: "screens" },
-    { id: "rustdesk-tabs", title: "Several computers in one place", how: "In Screens press Add a window, RustDesk, tick three computers and leave Put these in one place on. Press Open them: all three open in the same spot, with a bar above. Press the tabs to switch between them, close one with its X, and press its tab to open it again.", open: "screens" },
+    { id: "rustdesk-tabs", title: "Several computers in one place", how: "In Screens press Add a window, RustDesk, tick three computers and leave Put these in one place on. Press Open them: all three open in the same spot, and there is one bar: the tabs at the left, RustDesk's + and window buttons at the right. Press the tabs to switch. Drag the window by the gap before the +, and maximise it: the tabs go with it. Close one with its X, and press its tab to open it again.", open: "screens" },
     { id: "only-these", title: "Only these", how: "Press Only these on a group: its computers stay and the other windows of the layout close. Then press Open all.", open: "screens" },
   ],
   "1.1.75": [

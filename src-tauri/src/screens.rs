@@ -50,6 +50,18 @@ pub struct Monitor {
 /// How high the bar above windows that share a place is, before the monitor's scale.
 #[cfg_attr(not(windows), allow(dead_code))]
 const BAR: f64 = 34.0;
+/// RustDesk's own bar, and what stays free at its right: +, minimise, maximise, close (27 each, after a
+/// margin of 10) and a little to drag the window by. From its source, tabbar_widget.dart.
+#[cfg_attr(not(windows), allow(dead_code))]
+const RD_BAR: f64 = 28.0;
+#[cfg_attr(not(windows), allow(dead_code))]
+const RD_FREE: f64 = 10.0 + 4.0 * 27.0 + 36.0;
+
+/// Where the tabs go on the bar of a RustDesk window that is seen at (x, y) and is `w` wide.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn on_its_bar(x: i32, y: i32, w: i32, scale: f64) -> (i32, i32, i32, i32) {
+    (x, y, (w - (RD_FREE * scale).round() as i32).max((80.0 * scale) as i32), (RD_BAR * scale).round() as i32)
+}
 
 #[derive(Clone, Debug, Serialize)]
 pub struct OpenWindow {
@@ -348,10 +360,11 @@ mod win {
     use windows::Win32::UI::Shell::{AssocQueryStringW, ASSOCF_IS_PROTOCOL, ASSOCSTR_EXECUTABLE};
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible, IsZoomed, PostMessageW, SetForegroundWindow, SetWindowPos, ShowWindowAsync, GWL_EXSTYLE,
-        GW_OWNER, HWND_TOP, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, WM_CLOSE, WS_EX_TOOLWINDOW,
+        GW_HWNDPREV, GW_OWNER, HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNA, WM_CLOSE, WS_EX_TOOLWINDOW,
+        WS_EX_TOPMOST,
     };
 
-    use super::{peer_name, place_of, rustdesk_config, rustdesk_id, title_name, web_address, zone_of, Item, Monitor, OpenWindow, Opened, Peer, Tab, BAR, BAR_PREFIX, TABS_EVENT};
+    use super::{peer_name, place_of, rustdesk_config, rustdesk_id, title_name, web_address, zone_of, Item, Monitor, OpenWindow, Opened, Peer, Tab, on_its_bar, BAR, BAR_PREFIX, TABS_EVENT};
 
     /// The window NEXUS opened for an item, with its process: Windows uses window numbers again.
     static OURS: LazyLock<Mutex<HashMap<String, (isize, u32)>>> = LazyLock::new(Default::default);
@@ -665,8 +678,8 @@ mod win {
         let Some(m) = chosen.or_else(|| all.iter().find(|m| m.primary)).or(all.first()) else {
             return failed("No monitor was found.");
         };
-        // windows that share a place leave room for their bar
-        let bar = if item.group.is_empty() { 0 } else { (BAR * m.scale).round() as i32 };
+        // windows that share a place leave room for their bar; on RustDesk's the tabs lie on its own
+        let bar = if item.group.is_empty() || item.kind == "rustdesk" { 0 } else { (BAR * m.scale).round() as i32 };
         let mut done = put(h, m, item.zone, bar);
         if done.is_ok() && status == "opened" {
             // some programs, RustDesk too, go back to their last place a moment after they open
@@ -718,6 +731,11 @@ mod win {
         sent: Vec<Tab>,
         /// Looks in a row at which none of its windows was open.
         empty: u8,
+        /// The tabs lie on RustDesk's own bar, and follow the window in front.
+        inside: bool,
+        /// Its open windows, and the one that was in front.
+        open: Vec<isize>,
+        front: isize,
     }
     /// By window label.
     static BARS: LazyLock<Mutex<HashMap<String, Bar>>> = LazyLock::new(Default::default);
@@ -744,12 +762,14 @@ mod win {
         let all = monitors();
         let Some(m) = all.iter().find(|m| m.name == first.monitor).or_else(|| all.iter().find(|m| m.primary)).or(all.first()) else { return Ok(()) };
         let (x, y, cx, _) = place_of(m, first.zone);
+        let inside = items.iter().all(|i| i.kind == "rustdesk");
+        let (x, y, cx, cy) = if inside { on_its_bar(x, y, cx, m.scale) } else { (x, y, cx, (BAR * m.scale).round() as i32) };
         let label = format!("{BAR_PREFIX}{group}");
-        lock(&BARS).insert(label.clone(), Bar { items, sent: Vec::new(), empty: 0 });
+        lock(&BARS).insert(label.clone(), Bar { items, sent: Vec::new(), empty: 0, inside, open: Vec::new(), front: 0 });
         let (w, new) = match app.get_webview_window(&label) {
             Some(w) => (w, false),
             None => (
-                tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::App("index.html?window=tabs".into()))
+                tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::App(if inside { "index.html?window=tabs&inside=1" } else { "index.html?window=tabs" }.into()))
                     .title("NEXUS tabs")
                     .inner_size(400.0, BAR)
                     .decorations(false)
@@ -766,7 +786,7 @@ mod win {
         // twice: moving to a monitor with another scale changes the size
         for _ in 0..2 {
             w.set_position(tauri::PhysicalPosition::new(x, y))?;
-            w.set_size(tauri::PhysicalSize::new(cx.max(1) as u32, (BAR * m.scale).round() as u32))?;
+            w.set_size(tauri::PhysicalSize::new(cx.max(1) as u32, cy.max(1) as u32))?;
         }
         if new {
             w.show()?;
@@ -777,7 +797,12 @@ mod win {
 
     pub fn pick(label: &str, id: &str) -> Opened {
         let Some(item) = item_of(label, id) else { return failed("This tab is no longer in the layout.") };
+        // the window may have been moved or resized: the next one comes where the last one was
+        let last = lock(&BARS).get(label).filter(|b| b.inside).and_then(|b| front_of(&b.open));
         if let Some(h) = own(&item, &windows()) {
+            if let Some(last) = last.filter(|l| *l != h) {
+                same_place(h, last);
+            }
             unsafe {
                 if IsIconic(hwnd(h)).as_bool() {
                     let _ = ShowWindowAsync(hwnd(h), SW_RESTORE);
@@ -786,7 +811,103 @@ mod win {
             }
             return Opened { status: "moved", note: None };
         }
-        open(&item)
+        let done = open(&item);
+        if let (true, Some(last), Some(h)) = (done.status != "failed", last, own(&item, &windows())) {
+            same_place(h, last);
+        }
+        done
+    }
+
+    fn same_place(h: isize, as_this: isize) {
+        unsafe {
+            if IsZoomed(hwnd(as_this)).as_bool() {
+                let _ = ShowWindowAsync(hwnd(h), SW_MAXIMIZE);
+                return;
+            }
+            if IsZoomed(hwnd(h)).as_bool() || IsIconic(hwnd(h)).as_bool() {
+                let _ = ShowWindowAsync(hwnd(h), SW_RESTORE);
+                wait(150);
+            }
+            if let (Some(to), Some(now)) = (rect(as_this), rect(h)) {
+                if to != now {
+                    let _ = SetWindowPos(hwnd(h), HWND_TOP, to.left, to.top, to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                }
+            }
+        }
+    }
+
+    /// The one of these windows that lies on top. Cheap: it only asks Windows for the order.
+    fn front_of(open: &[isize]) -> Option<isize> {
+        let mut order: Vec<isize> = Vec::new();
+        let _ = unsafe { EnumWindows(Some(add_window), LPARAM(std::ptr::from_mut(&mut order) as isize)) };
+        order.into_iter().find(|h| open.contains(h) && unsafe { IsWindowVisible(hwnd(*h)).as_bool() && !IsIconic(hwnd(*h)).as_bool() })
+    }
+
+    /// Keeps the tabs on the bar of the RustDesk window in front: its place, its width, and just above it.
+    fn follow(app: &tauri::AppHandle, label: &str) {
+        let Some((open, last)) = lock(&BARS).get(label).filter(|b| b.inside).map(|b| (b.open.clone(), b.front)) else { return };
+        if open.is_empty() {
+            return;
+        }
+        let Some(me) = app.get_webview_window(label).and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize) else { return };
+        let mut front = front_of(&open);
+        // RustDesk's minimise button puts away the whole place, not only the tab in front
+        if last != 0 && unsafe { IsIconic(hwnd(last)) }.as_bool() && front.is_some() {
+            for h in open.iter().filter(|h| !unsafe { IsIconic(hwnd(**h)) }.as_bool()) {
+                let _ = unsafe { ShowWindowAsync(hwnd(*h), SW_MINIMIZE) };
+            }
+            front = None;
+        }
+        if let Some(b) = lock(&BARS).get_mut(label) {
+            b.front = front.unwrap_or(0);
+        }
+        let to = front.and_then(|h| {
+            let r = seen(h)?;
+            let on = unsafe { MonitorFromWindow(hwnd(h), MONITOR_DEFAULTTONEAREST) };
+            let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+            if !unsafe { GetMonitorInfoW(on, &mut info) }.as_bool() {
+                return None;
+            }
+            let (all, work) = (info.rcMonitor, info.rcWork);
+            let zoomed = unsafe { IsZoomed(hwnd(h)) }.as_bool();
+            // in full screen RustDesk has no bar
+            if !zoomed && r.left <= all.left && r.top <= all.top && r.right >= all.right && r.bottom >= all.bottom {
+                return None;
+            }
+            let (x, y, right) = if zoomed { (r.left.max(work.left), r.top.max(work.top), r.right.min(work.right)) } else { (r.left, r.top, r.right) };
+            Some((h, on_its_bar(x, y, right - x, monitor(on)?.scale)))
+        });
+        unsafe {
+            let shown = IsWindowVisible(hwnd(me)).as_bool();
+            let Some((front, (x, y, cx, cy))) = to else {
+                if shown {
+                    let _ = ShowWindowAsync(hwnd(me), SW_HIDE);
+                }
+                return;
+            };
+            if rect(me).is_none_or(|r| (r.left, r.top, r.right - r.left, r.bottom - r.top) != (x, y, cx, cy)) {
+                let _ = SetWindowPos(hwnd(me), HWND_TOP, x, y, cx, cy, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            }
+            // above everything only while it is being used, so that a click in RustDesk never covers it;
+            // otherwise right above its window, under whatever covers that
+            let active = GetForegroundWindow().0 as isize;
+            let on_top = GetWindowLongW(hwnd(me), GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 != 0;
+            let after = if active == front || active == me {
+                (!on_top).then_some(HWND_TOPMOST)
+            } else {
+                match GetWindow(hwnd(front), GW_HWNDPREV) {
+                    Ok(p) if p.0 as isize == me && !on_top => None,
+                    Ok(p) if p.0 as isize != me && GetWindowLongW(p, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 => Some(p),
+                    _ => Some(HWND_NOTOPMOST),
+                }
+            };
+            if let Some(after) = after {
+                let _ = SetWindowPos(hwnd(me), after, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+            }
+            if !shown {
+                let _ = ShowWindowAsync(hwnd(me), SW_SHOWNA);
+            }
+        }
     }
 
     /// Keeps the bars in step with their windows for as long as there are bars. A thread of its own:
@@ -800,11 +921,17 @@ mod win {
         drop(on);
         let app = app.clone();
         std::thread::spawn(move || loop {
-            wait(600);
             let all = windows();
             let labels: Vec<String> = lock(&BARS).keys().cloned().collect();
-            for label in labels {
-                look(&app, &label, &all);
+            for label in &labels {
+                look(&app, label, &all);
+            }
+            // tabs on a window's own bar have to keep up with it while it is dragged
+            for _ in 0..12 {
+                wait(50);
+                for label in &labels {
+                    follow(&app, label);
+                }
             }
             let bars = lock(&BARS);
             if bars.is_empty() {
@@ -823,7 +950,7 @@ mod win {
         let now = tabs(&items, all);
         let open: Vec<isize> = items.iter().filter_map(|i| own(i, all)).collect();
         let opening = OPENING.try_lock().is_err();
-        let (changed, over) = {
+        let (changed, over, inside) = {
             let mut bars = lock(&BARS);
             let Some(b) = bars.get_mut(label) else { return };
             b.empty = if open.is_empty() && !opening { b.empty.saturating_add(1) } else { 0 };
@@ -831,7 +958,8 @@ mod win {
             if changed {
                 b.sent.clone_from(&now);
             }
-            (changed, b.empty >= 4)
+            b.open.clone_from(&open);
+            (changed, b.empty >= 4, b.inside)
         };
         if over {
             lock(&BARS).remove(label);
@@ -840,6 +968,9 @@ mod win {
         }
         if changed {
             let _ = app.emit_to(label, TABS_EVENT, &now);
+        }
+        if inside {
+            return;
         }
         // it goes away with its windows when they are all minimised
         let any = open.is_empty() || open.iter().any(|h| !unsafe { IsIconic(hwnd(*h)) }.as_bool());
@@ -879,6 +1010,14 @@ mod tests {
         let third = |i: f64| place_of(&screen(), Zone { x: i / 3.0, y: 0.0, w: 1.0 / 3.0, h: 1.0 });
         assert_eq!(third(0.0).0 + third(0.0).2, third(1.0).0);
         assert_eq!(third(2.0).0 + third(2.0).2, 0);
+    }
+
+    #[test]
+    fn tabs_leave_rustdesks_buttons_free() {
+        assert_eq!(on_its_bar(100, 50, 900, 1.0), (100, 50, 746, 28));
+        // at 150 % everything in RustDesk is half as large again
+        assert_eq!(on_its_bar(-960, 0, 960, 1.5), (-960, 0, 960 - 231, 42));
+        assert_eq!(on_its_bar(0, 0, 160, 1.0).2, 80);
     }
 
     #[test]

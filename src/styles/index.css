@@ -585,6 +585,8 @@ html.overlay body {
 .sb-tab { display: flex; align-items: center; min-width: 0; flex: 0 1 220px; border-radius: 8px 8px 0 0; border: 1px solid transparent; border-bottom: 0; }
 .sb-tab:hover { background: var(--hover); }
 .sb-tab[data-front] { color: var(--text); font-weight: 600; background: color-mix(in oklab, var(--accent) 24%, var(--bg-2)); border-color: color-mix(in oklab, var(--accent) 55%, transparent); box-shadow: inset 0 2px 0 var(--accent); }
+.sb-bar[data-inside] { padding: 0; gap: 0; font-size: 11.5px; }
+.sb-bar[data-inside] .sb-tab { border: 0; border-right: 1px solid var(--border); border-radius: 0; flex-basis: 200px; }
 .sb-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; border: 1px solid var(--muted); }
 .sb-tab[data-open] .sb-dot { background: var(--success); border-color: var(--success); }
 .sb-x { margin-right: 6px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; opacity: 0; flex-shrink: 0; }

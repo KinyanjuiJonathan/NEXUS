@@ -16,7 +16,7 @@ export const CHANGELOG: Release[] = [
     title: "RustDesk computers by name, several in one place",
     changes: [
       "Screens: RustDesk computers are found by their name, so no ID has to be typed. Layouts you saved before get their IDs by themselves.",
-      "Screens: put several computers in one place, as tabs. A bar above them switches between them, and a closed one opens when you press its tab.",
+      "Screens: put several computers in one place, as tabs. The tabs are on RustDesk's own bar, left of its + and window buttons, so there is one bar. They follow the window when you move it, and a closed one opens when you press its tab.",
       "Screens: choose computers from RustDesk's own list, several at once.",
       "Screens: cards stand where the windows are; some were drawn a little to the side.",
     ],

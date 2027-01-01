@@ -4,10 +4,13 @@ import { barClose, barPick, barTabs, type BarTab } from "@/lib/screens";
 import { isTauri } from "@/data/backend";
 
 /**
- * The bar above windows that share a place (Screens, 1.1.76): a tab for each, like a browser's. It is a window
+ * The bar for windows that share a place (Screens, 1.1.76): a tab for each, like a browser's. For RustDesk it
+ * lies on RustDesk's own bar, left of its buttons; for other windows above them. It is a window
  * of its own without the NEXUS data; the shell tells it which are open (src-tauri/src/screens.rs).
  */
 export default function ScreensBar() {
+  // on RustDesk's own bar it is lower and has its shape
+  const inside = new URLSearchParams(location.search).has("inside");
   const [tabs, setTabs] = useState<BarTab[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -40,7 +43,7 @@ export default function ScreensBar() {
   };
 
   return (
-    <div role="tablist" aria-label="Windows in this place" className="sb-bar">
+    <div role="tablist" aria-label="Windows in this place" className="sb-bar" data-inside={inside || undefined}>
       {tabs.map((t) => (
         <div key={t.id} className="sb-tab" data-front={t.front || undefined} data-open={t.open || undefined}>
           <button type="button" role="tab" aria-selected={t.front} title={t.open ? t.label : `${t.label}: press to open it`} onClick={() => void pick(t)} className="flex-1 min-w-0 h-full flex items-center gap-2 pl-3 text-left">
