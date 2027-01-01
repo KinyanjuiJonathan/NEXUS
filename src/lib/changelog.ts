@@ -19,7 +19,7 @@ export const CHANGELOG: Release[] = [
       "Screens: put several computers in one place, as tabs. The tabs are on RustDesk's own bar, left of its + and window buttons, so there is one bar. They follow the window when you move it, and a closed one opens when you press its tab.",
       "Screens: choose computers from RustDesk's own list, several at once.",
       "Screens: cards stand where the windows are; some were drawn a little to the side.",
-      "Release control: Preview always takes the newest build. After a version was built again it could say that the download did not match its checksum.",
+      "Release control refreshes by itself, every minute and when you come back to NEXUS, and Preview always takes the newest build. After a version was built again it could say that the download did not match its checksum.",
     ],
   },
   {

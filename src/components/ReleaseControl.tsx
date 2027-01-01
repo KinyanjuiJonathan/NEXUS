@@ -1,5 +1,5 @@
 import { checkManagerPc } from "@/lib/managerPc";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, ChevronDown, Circle, Eye, Hourglass, KeyRound, Package, RefreshCw, RotateCcw, Rocket, ShieldCheck, Undo2 } from "lucide-react";
 import { nexus, useNexus } from "@/store";
 import { useUI } from "@/store/ui";
@@ -127,6 +127,29 @@ export function ReleaseControl() {
       if (c) void load();
     });
   }, []);
+  // The list keeps itself up to date: every minute while it is on screen, and on coming back to NEXUS.
+  const working = useRef(false);
+  working.current = busy !== null;
+  useEffect(() => {
+    if (!native || !connected) return;
+    let last = Date.now();
+    let gone = false;
+    const again = (after: number) => {
+      if (working.current || document.hidden || Date.now() - last < after) return;
+      last = Date.now();
+      void releaseList().then((r) => { if (!gone && !working.current) { setRows(r); setProblem(null); } }).catch(() => {});
+    };
+    const back = () => again(5_000);
+    const timer = setInterval(() => again(55_000), 60_000);
+    window.addEventListener("focus", back);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      gone = true;
+      clearInterval(timer);
+      window.removeEventListener("focus", back);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [connected]);
 
   if (!native || connected === null) return null;
   if (!connected) return <Connect onDone={() => { setConnected(true); void checkManagerPc(); void load(); }} />;

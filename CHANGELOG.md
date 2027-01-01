@@ -10,7 +10,7 @@ NEXUS stays on version 1: every release is a 1.x.y number, raised by one step ea
 - Screens, Add a window: RustDesk's computers are listed by name, and several can be added at once, together as tabs or each by itself.
 - Screens: says so when RustDesk is set to open every connection in one window. That setting has to be off for windows to get their own places.
 - Screens: RustDesk's own window with the list of computers is saved as a program. A window is put back in its place when the program moves it just after opening. Cards were drawn to the side when they only shared their left edge; they now stand where the windows are.
-- Release control: Preview reads the version again before downloading. When it had been built again since the page was opened, the old checksum was compared with the new file, and the preview was refused.
+- Release control: the list refreshes by itself every minute while it is open, and on coming back to NEXUS. Preview reads the version again before downloading. When it had been built again since the page was opened, the old checksum was compared with the new file, and the preview was refused.
 
 ## v1.1.75 (31 December 2026)
 
