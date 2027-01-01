@@ -47,7 +47,7 @@ export function TypeQuestCard() {
     return (
       <Card>
         <CardHeader title="TypeQuest" subtitle="Touch typing, as a game" icon={<Gamepad2 size={16} />} />
-        <div className="flex flex-wrap items-center gap-4">
+        <div className="px-5 flex flex-wrap items-center gap-4">
           <p className="text-sm text-muted flex-1 min-w-[240px]">
             Learn to type quickly and accurately without looking at the keyboard: races, a space defence, stories, code hacking and a campaign of eight worlds. It opens in its own window and never gets in the way of your work.
           </p>
@@ -55,7 +55,7 @@ export function TypeQuestCard() {
             Play TypeQuest
           </Button>
         </div>
-        <p className="text-xs text-muted mt-3">Shortcut: {keys}. Time in the game counts as a break, not as work.</p>
+        <p className="px-5 pb-4 text-xs text-muted mt-3">Shortcut: {keys}. Time in the game counts as a break, not as work.</p>
       </Card>
     );
   }
@@ -72,7 +72,7 @@ export function TypeQuestCard() {
           </Button>
         }
       />
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+      <div className="px-5 flex flex-wrap items-center gap-x-6 gap-y-4">
         <ProgressRing value={Math.min(1, view.minutes / Math.max(1, view.goal))} size={72} stroke={7} gradientId="tq-goal">
           <div className="text-center leading-none">
             <div className="text-lg font-semibold tabular">{Math.floor(view.minutes)}</div>
@@ -99,7 +99,7 @@ export function TypeQuestCard() {
           ))}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2 mt-4">
+      <div className="px-5 pb-4 flex flex-wrap items-center gap-2 mt-4">
         {view.resume && (
           <Button size="sm" variant="soft" icon={<Play size={14} />} onClick={() => launchTypeQuest("resume")} title={view.resume}>
             Carry on where you stopped

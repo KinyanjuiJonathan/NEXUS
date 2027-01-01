@@ -184,9 +184,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* The saved window layouts, one click away. */}
-      <ScreensCard />
-
       <GettingStarted />
 
       {/* Level 3: system performance. */}
@@ -203,6 +200,9 @@ export default function Dashboard() {
 
       {/* The typing game: today's practice and the buttons that open it. */}
       <TypeQuestCard />
+
+      {/* The saved window layouts, one click away. */}
+      <ScreensCard />
 
       {/* Level 5: what is next, and the last seven days. */}
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] gap-4 items-stretch">
