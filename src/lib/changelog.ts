@@ -11,6 +11,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.77",
+    date: "2027-01-02",
+    title: "Every place keeps its own tabs",
+    changes: [
+      "Screens: with tabs in more than one place, a bar could show the tabs of another place, hide its own computers, and say “This tab is no longer in the layout”. Each bar now shows only its own computers.",
+      "Screens: a message on the tab bar goes away by itself after a few seconds.",
+    ],
+  },
+  {
     version: "1.1.76",
     date: "2027-01-01",
     title: "RustDesk computers by name, several in one place",

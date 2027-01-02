@@ -87,6 +87,9 @@ export interface ReleaseCheck {
  * NEXUS Preview shows the list for its own version.
  */
 export const RELEASE_CHECKS: Record<string, ReleaseCheck[]> = {
+  "1.1.77": [
+    { id: "own-tabs", title: "Every place keeps its own tabs", how: "Open a layout with tabs in two places, such as three computers at the top left and two below. Each bar shows only its own computers. Switch tabs in one place, then close one: the other bar does not change.", open: "screens" },
+  ],
   "1.1.76": [
     { id: "rustdesk-names", title: "RustDesk computers by name", how: "In RustDesk turn off Settings, General, Other, Open connection in new tab, and close its window with the tabs. Open Screens: your computers no longer ask for an ID. Press Open on one of them: it opens in its place.", open: "screens" },
     { id: "rustdesk-tabs", title: "Several computers in one place", how: "In Screens press Add a window, RustDesk, tick three computers and leave Put these in one place on. Press Open them: all three open in the same spot, and there is one bar: the tabs at the left, RustDesk's + and window buttons at the right. Press the tabs to switch. Drag the window by the gap before the +, and maximise it: the tabs go with it. Close one with its X: it closes, and its tab goes.", open: "screens" },

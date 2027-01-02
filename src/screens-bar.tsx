@@ -23,10 +23,13 @@ export default function ScreensBar() {
     const changed = () => setLook(sharedTabs());
     window.addEventListener("storage", changed);
     if (isTauri())
-      void import("@tauri-apps/api/event").then(async ({ listen }) => {
-        const stop = await listen<BarTab[]>("nexus://tabs", (e) => setTabs(e.payload));
-        if (gone) stop();
-        else off = stop;
+      // through this window: a plain listen() also gets what is sent to the bars of the other places
+      void import("@tauri-apps/api/webviewWindow").then(async ({ getCurrentWebviewWindow }) => {
+        const stop = await getCurrentWebviewWindow().listen<BarTab[]>("nexus://tabs", (e) => setTabs(e.payload));
+        if (gone) return stop();
+        off = stop;
+        // what changed before it was listening
+        void barTabs().then(setTabs).catch(() => {});
       });
     return () => { gone = true; off?.(); window.removeEventListener("storage", changed); };
   }, []);
@@ -41,8 +44,16 @@ export default function ScreensBar() {
       setNote(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(null);
+      // whatever happened, show the tabs as they are
+      void barTabs().then(setTabs).catch(() => {});
     }
   };
+  // a message lies over the tabs' room: it goes by itself
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 8000);
+    return () => clearTimeout(t);
+  }, [note]);
   const pick = (t: BarTab) => {
     if (busy) return;
     if (t.open) setTabs((all) => all.map((x) => ({ ...x, front: x.id === t.id })));

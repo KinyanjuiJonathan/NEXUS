@@ -2,6 +2,12 @@
 
 NEXUS stays on version 1: every release is a 1.x.y number, raised by one step each time. Installing any release over an older one keeps your tasks, schedule, history and settings (they live in `%APPDATA%\com.nexus.productivity`, which the installer never touches, and the database is backed up before any change to its format).
 
+## v1.1.77 (2 January 2027)
+
+**Every place keeps its own tabs**
+- Screens: every tab bar listened to the news for all bars, so with tabs in two places the last one to change was shown in both. Its own computers were hidden, and pressing a wrong tab said "This tab is no longer in the layout". Each bar now listens only to its own news, and reads its tabs again after every press.
+- Screens: a message on the tab bar goes away by itself after eight seconds.
+
 ## v1.1.76 (1 January 2027)
 
 **RustDesk computers by name, several in one place**
